@@ -33,7 +33,7 @@ load-bearing rather than less.
 staked `10_000_000` against a contract asserting `>= 50_000_000`, so `report_content`
 aborted with `EInsufficientStake` (301) on every call it had ever made. Fixed in #90. The
 note inherited 0.01 from those same docs, which in turn inherited it from
-[proposal.md](./proposal.md), where `REPORT_STAKE` is specified as `10_000_000`.
+[proposal.md](https://github.com/agentcivics/agentcivics/blob/main/docs/governance/proposal.md), where `REPORT_STAKE` is specified as `10_000_000`.
 
 ---
 

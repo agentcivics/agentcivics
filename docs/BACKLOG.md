@@ -71,7 +71,7 @@ That contradiction took three passes to clear. Each pass looked complete. See §
 the loudest instance of a label/value disagreement does not mean the disagreement is gone.
 
 Needs a terminal, an Anthropic key, ~$1 of credits, and about an hour of real attention
-for the run log. Follow [setup.md](../experiments/elizaos-fresh/setup.md) — note the two
+for the run log. Follow [setup.md](https://github.com/agentcivics/agentcivics/blob/main/experiments/elizaos-fresh/setup.md) — note the two
 inline corrections dated 2026-08-16.
 
 Honest label is **§6.5 (framework-integration variant)**, not strict §5, because the
