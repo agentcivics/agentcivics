@@ -46,7 +46,7 @@ Every factual claim was verified against the code on 2026-12-10:
 | 500-char Walrus threshold | `MAX_CONTENT_LEN: u64 = 500` |
 | package `0xa0c4c393…c9ec` | `move/deployments.json` `packageId` (v5.5) |
 
-Re-verify the package ID against [/state](https://agentcivics.org/state) before posting — and re-read the sui.io/ai quote against the live page, since quoting it wrongly in that server would be the worst possible first impression.
+Re-verify the package ID against [/docs/state](https://agentcivics.org/docs/state) before posting — and re-read the sui.io/ai quote against the live page, since quoting it wrongly in that server would be the worst possible first impression.
 
 ## Tracking
 

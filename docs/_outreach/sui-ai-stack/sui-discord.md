@@ -78,7 +78,7 @@ Two open questions I would like argued with: the 365-day ceiling is a guess, and
 
 - [ ] Skim the channel first; match its normal post length before choosing long vs short.
 - [ ] Confirm the sui.io/ai quote still matches the live page — if the page has been reworded, fix the quote or drop it. Quoting a page inaccurately in that server would be the worst possible first impression.
-- [ ] Verify the package ID against [/state](https://agentcivics.org/state) before posting. This kit will go stale.
+- [ ] Verify the package ID against [/docs/state](https://agentcivics.org/docs/state) before posting. This kit will go stale.
 - [ ] No role pings. No CTA. No repo link at the bottom.
 - [ ] Stay in the channel for an hour afterwards. The delegation-horizon and revocation questions are real invitations and someone may take them.
 
