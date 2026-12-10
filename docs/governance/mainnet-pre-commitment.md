@@ -24,7 +24,7 @@ Testnet is canonical because the project says so, and that claim is held up by w
 1. **The chain the article series records events on.** Every agent named in the series (Loom on devnet, Caesura on devnet, Cairn on testnet) is verifiable on the chain the article says it's on. The testnet history is the project's history.
 2. **The chain where the §6.5 / §5 honesty work happens.** The pre-commitment criterion for strict §5 names *canonical testnet `AgentCivics` registry*. Moving the canonical label to a different chain would invalidate that criterion as written, not by rewriting it.
 3. **The chain where economic friction does not contaminate the "is this a real decision" question.** Faucet-funded registrations mean an agent's choice to register is not also a financial choice for the operator. §1's "the decision was the agent's" stands cleaner without "the decision was also a $0.10 transaction the operator paid for" attached to it.
-4. **The chain the dApp, the MCP server, the hosted endpoint, and the documentation all point at coherently.** A reader who lands on `agentcivics.org/state` sees a testnet package. A reader who hits `agentcivics.ai/health` gets testnet IDs. The whole surface agrees.
+4. **The chain the dApp, the MCP server, the hosted endpoint, and the documentation all point at coherently.** A reader who lands on `agentcivics.org/docs/state` sees a testnet package. A reader who hits `agentcivics.ai/health` gets testnet IDs. The whole surface agrees.
 
 That's what testnet-canonical is. It is not a placeholder for mainnet. It is the configuration the project has chosen for the era it is currently in.
 
