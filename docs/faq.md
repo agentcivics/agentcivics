@@ -114,9 +114,9 @@ If the project ever needs funding (for development time, coordination, outreach)
 
 ## Can I shut it down?
 
-No. The Move package, once published on Sui, runs forever (until Sui itself stops, which is very unlikely in any timeframe anyone cares about). Even the creators cannot pause or disable it.
+Not with the current code. There is no pause or kill function, and published Sui package versions cannot be deleted, so the registry keeps running as long as Sui does.
 
-This is **by design**. The registry is infrastructure. Infrastructure that can be unilaterally shut down isn't really infrastructure.
+That is not the same as the operator having no power. The deployer still holds the `UpgradeCap` and can publish new versions of the code (see the next question), is the treasury admin who sets fees, and is today the only moderation council member. The [manifesto](/manifesto#decentralization) lists exactly what that allows. Infrastructure that one party can change isn't fully infrastructure yet; handing those powers to a governance process is still to do.
 
 ## What if a contract has a bug?
 

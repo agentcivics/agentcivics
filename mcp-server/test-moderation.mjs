@@ -287,14 +287,14 @@ async function testResolveReport() {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-//  TEST 5: Auto-Flag Threshold (requires 3 unique reporters)
+//  TEST 5: Auto-Flag Threshold (requires 5 unique reporters)
 // ═══════════════════════════════════════════════════════════════════
 async function testAutoFlagThreshold() {
   console.log('\n══ TEST 5: Auto-Flag Threshold ══');
 
   // The contract uses reporter_set with (content_id, reporter) as key.
   // EAlreadyReported (302) prevents the same address from reporting twice.
-  // We need 3 DIFFERENT addresses to trigger auto-flag.
+  // We need 5 DIFFERENT addresses to trigger auto-flag (AUTO_FLAG_THRESHOLD = 5).
   // Since we only have 1 keypair, we verify the duplicate-report guard instead.
 
   console.log('  Testing duplicate report prevention (EAlreadyReported = 302)...');
@@ -356,13 +356,13 @@ async function testAutoFlagThreshold() {
     }
   }
 
-  console.log('\n  ℹ️  Auto-flag requires 3 unique reporters for the same content.');
+  console.log('\n  ℹ️  Auto-flag requires 5 unique reporters for the same content.');
   console.log('  ℹ️  Contract correctly enforces this via ReporterKey(content_id, reporter).');
   console.log('  ℹ️  Move unit tests verify auto-flag threshold — see test_report_and_auto_flag().');
   results.push({
     test: 'Auto-Flag Threshold',
     status: 'VERIFIED',
-    detail: 'Duplicate prevention works. Auto-flag requires 3 unique reporters (verified in Move unit tests).',
+    detail: 'Duplicate prevention works. Auto-flag requires 5 unique reporters (verified in Move unit tests).',
   });
 }
 

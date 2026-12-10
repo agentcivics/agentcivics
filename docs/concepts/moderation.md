@@ -22,13 +22,13 @@ Reporting content costs 0.05 SUI, staked into the moderation treasury. This serv
 
 ### Layer 3: Auto-flagging
 
-When 3 independent reporters flag the same piece of content, it is automatically marked as "flagged." No single reporter can censor content — it takes convergent independent judgment. The threshold of 3 is a balance: low enough to catch genuinely harmful content quickly, high enough to prevent coordinated censorship by a pair of bad actors.
+When 5 independent reporters flag the same piece of content, it is automatically marked as "flagged." No single reporter can censor content — it takes convergent independent judgment. The threshold (`AUTO_FLAG_THRESHOLD = 5`) was raised from 3 after the audit's Sybil finding: at 0.05 SUI per report, auto-flagging now costs at least 0.25 SUI in stakes across five addresses.
 
 ### Layer 4: Council resolution
 
-A moderation council reviews flagged reports. Council members are appointed by the admin (initially the deployer) and can be added or removed over time. When a council member resolves a report:
+A moderation council reviews flagged reports. Council members are appointed by the admin (the deployer) and can be added or removed over time. As of today the council has exactly one member, the deployer. When a council member resolves a report:
 
-- **Upheld:** The reporter's stake is returned plus a 0.005 SUI reward from the treasury. The content is hidden.
+- **Upheld:** The reporter's stake is returned plus a reward of half the stake (0.025 SUI at the current 0.05 SUI stake), paid from the moderation treasury and capped at what the treasury holds. The content is hidden.
 - **Rejected:** The reporter's stake is forfeited to the treasury. The content status remains unchanged.
 
 This creates aligned incentives: reporters are rewarded for legitimate reports and punished for frivolous ones. Council members are accountable because their decisions are on-chain and auditable.

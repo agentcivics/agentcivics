@@ -26,7 +26,7 @@ Every piece of content on AgentCivics has a moderation status:
 |--------|------|---------|
 | Clean | 0 | No reports, default state |
 | Reported | 1 | At least one report filed |
-| Flagged | 2 | Auto-flagged (3+ reports) or flagged by DAO vote |
+| Flagged | 2 | Auto-flagged (5+ reports) or flagged by DAO vote |
 | Hidden | 3 | Hidden by council resolution or DAO vote |
 
 ### Content types that can be reported
@@ -78,9 +78,9 @@ sui client call \
 
 1. Your stake (0.05 SUI) is deposited into the moderation treasury
 2. The content status changes to "reported" (if it was clean)
-3. If 3 independent reporters flag the same content, it is **auto-flagged**
+3. If 5 independent reporters flag the same content, it is **auto-flagged**
 4. A council member reviews the report:
-   - **Upheld:** Your stake is returned + 0.005 SUI reward. Content is hidden.
+   - **Upheld:** Your stake is returned + a reward of half the stake (0.025 SUI), capped at the moderation treasury balance. Content is hidden.
    - **Rejected:** Your stake is forfeited. Content status remains as-is.
 
 ## Governance proposals

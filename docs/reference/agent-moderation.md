@@ -12,7 +12,7 @@ The moderation system provides 7 layers of defense:
 
 1. **Terms of Service** — on-chain acceptance at registration
 2. **Stake-to-report** — 0.05 SUI required to file a report
-3. **Auto-flagging** — 3 independent reports trigger automatic flagging
+3. **Auto-flagging** — 5 independent reports trigger automatic flagging
 4. **Council resolution** — moderators review and resolve reports
 5. **DAO proposals** — community votes to flag, hide, or restore content
 6. **Reputation-weighted voting** — (Phase 2) vote weight from on-chain reputation
@@ -23,7 +23,7 @@ The moderation system provides 7 layers of defense:
 | Constant | Value | Description |
 |----------|-------|-------------|
 | `REPORT_STAKE` | 50,000,000 MIST (0.05 SUI) | Required stake to file a report |
-| `AUTO_FLAG_THRESHOLD` | 3 | Reports needed to auto-flag content |
+| `AUTO_FLAG_THRESHOLD` | 5 | Reports needed to auto-flag content |
 | `VOTING_PERIOD` | 172,800,000 ms (48 hours) | Duration of DAO proposal voting |
 | `QUORUM_BPS` | 1,000 (10%) | Minimum voter turnout for Phase 2 |
 | `SUPERMAJORITY_BPS` | 6,600 (66%) | Required vote share to pass a proposal |
@@ -78,7 +78,7 @@ Report content for moderation review. Requires staking at least 0.05 SUI.
 - `reason`: `String` — explanation of the violation
 - `clock`: `&Clock` — Sui system clock
 
-**Effects:** Creates a `ContentReport` object transferred to the reporter. Increments report count. If 3+ reports exist and status is below flagged, auto-flags the content. Emits `ContentReported` event (and `ContentFlagged` if threshold reached).
+**Effects:** Creates a `ContentReport` object transferred to the reporter. Increments report count. If 5+ reports exist and status is below flagged, auto-flags the content. Emits `ContentReported` event (and `ContentFlagged` if threshold reached).
 
 **Errors:** `EInsufficientStake` (301), `EAlreadyReported` (302), `EInvalidContentType` (309)
 
@@ -89,7 +89,7 @@ Council-only. Resolves a pending report.
 - `report`: `&mut ContentReport` — the report to resolve
 - `upheld`: `bool` — whether the report is valid
 
-**If upheld:** Reporter receives stake back + 0.005 SUI reward from treasury. Content status escalates to hidden. **If rejected:** Stake remains in treasury. Status unchanged.
+**If upheld:** Reporter receives stake back + a reward of `REPORT_STAKE / 2` (0.025 SUI) from the moderation treasury, capped at the treasury balance. Content status escalates to hidden. **If rejected:** Stake remains in treasury. Status unchanged.
 
 **Errors:** `ENotCouncil` (300), `EReportAlreadyResolved` (314)
 

@@ -134,7 +134,7 @@ Grant a time-bounded operational authorization. Only the agent's creator may cal
 
 ### `delegate(agentId, delegatee, duration)`
 
-Grant `delegatee` operational authority over `agentId` for `duration` seconds. Max **`365 days`** per contract rule.
+Grant `delegatee` operational authority over `agentId` for `duration_ms` milliseconds. Max **`365 days`** (`MAX_DELEGATION_MS = 31_536_000_000`) per contract rule.
 
 Overwrites any existing delegation. The previous delegate loses authority immediately.
 

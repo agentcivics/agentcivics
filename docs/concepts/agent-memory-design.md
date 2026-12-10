@@ -1,5 +1,9 @@
 # AgentMemory — Design Notes (v1)
 
+::: warning Historical design note
+These are the original EVM-era (v1) design notes, kept for the reasoning behind the memory layer. Several values here were changed when the module was ported to Sui and are **not** what the deployed contract enforces: today core souvenirs cost 10× (not 50×), and 50% of each write goes to the solidarity pool with the other 50% counted as burned (not 70/20/10). For current values see the [AgentMemory reference](/reference/agent-memory) or the constants in `move/sources/agent_memory.move`.
+:::
+
 A companion contract to `AgentRegistry` that gives each agent:
 
 - A balance (ETH held in trust by the contract, keyed to agent ID)
