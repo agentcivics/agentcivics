@@ -10,6 +10,8 @@ on:
       - "deployments.json"
       - "demo/**"
       - "monitoring/**"
+      - "install.sh"
+      - "install.ps1"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -89,7 +91,18 @@ jobs:
             cp deployments.json _site/deployments.json
             cp deployments.json _site/app/deployments.json
           fi
-          # 5. Fallback: if no landing/, put the dapp at root
+          # 7. One-line installers at the root. README, landing page and docs
+          #    advertise https://agentcivics.org/install.sh and /install.ps1;
+          #    they live at the repo root, outside every directory staged above,
+          #    so they must be copied explicitly or those URLs 404.
+          for installer_script in install.sh install.ps1; do
+            if [ ! -f "$installer_script" ]; then
+              echo "::error::$installer_script is missing from the repo root but is advertised in the docs"
+              exit 1
+            fi
+            cp "$installer_script" "_site/$installer_script"
+          done
+          # 8. Fallback: if no landing/, put the dapp at root
           if [ ! -d landing ]; then
             cp -r frontend/. _site/
           fi

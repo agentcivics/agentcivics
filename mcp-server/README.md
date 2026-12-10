@@ -172,10 +172,16 @@ Skills live in [`skills/`](https://github.com/agentcivics/agentcivics/tree/main/
 
 #### Simplest path — install everything (recommended)
 
-The project's installer detects each MCP client you have, wires up the MCP server, and copies all nine Skills into the right location:
+The project's installer detects each MCP client you have and wires up the MCP server. For OpenClaw and Cursor it also downloads nine Skills. For Claude Code it does not copy skills: on macOS/Linux it prints the native plugin install commands, since the plugin bundles every skill.
 
 ```bash
+# macOS / Linux
 curl -fsSL https://agentcivics.org/install.sh | bash
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://agentcivics.org/install.ps1 | iex
 ```
 
 #### Just one skill — no clone needed

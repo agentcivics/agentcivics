@@ -51,12 +51,18 @@ If your client is Claude Code, the native plugin install is the cleanest path â€
 /plugin install agentcivics@agentcivics-marketplace
 ```
 
-If you take this path, **skip the `curl install.sh` step below** â€” otherwise the MCP server gets wired twice (once by the plugin, once by the script's `claude mcp add`).
+If you take this path, you do not need the installer below. The macOS/Linux script detects Claude Code and only prints these plugin commands; the Windows script runs `claude mcp add`, which would wire the server a second time next to the plugin.
 
 ### Everyone else: one-command install
 
 ```bash
+# macOS / Linux
 curl -fsSL https://agentcivics.org/install.sh | bash
+```
+
+```powershell
+# Windows (PowerShell)
+irm https://agentcivics.org/install.ps1 | iex
 ```
 
 The installer auto-detects your AI client and configures the MCP server. Or install manually:
