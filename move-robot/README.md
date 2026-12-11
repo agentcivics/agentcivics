@@ -220,9 +220,30 @@ A full run takes about two minutes on a laptop.
 `config::authorize_upgrade` and `config::commit_upgrade` skip the version
 guard on purpose: the admin can always upgrade through any published
 version, even if a later version had a bug that made its own functions
-unusable. A deploy script must build the upgrade as one transaction:
-`config::authorize_upgrade` (admin), the `Upgrade` command with the
-returned ticket, then `config::commit_upgrade` with the receipt. Plain
+unusable. An upgrade is one transaction: `config::authorize_upgrade`
+(admin), the `Upgrade` command with the returned ticket, then
+`config::commit_upgrade` with the receipt. Plain
 `sui client upgrade --upgrade-capability` does not work, because the cap is
 inside `Config`. Every upgrade must also raise `VERSION` in `config.move`;
 then the admin runs `migrate`.
+
+`scripts/deploy-robot.mjs` builds these transactions for a council whose
+members sign on separate machines: publish, deposit, verify, upgrade,
+migrate, the admin hand-over and the fees. The procedure for the council's
+members is [docs/runbooks/robot-package-council.md](../docs/runbooks/robot-package-council.md).
+
+Two checks guard upgrades, in CI and in the tool
+(`node scripts/check-robot-upgrade-rules.mjs`):
+
+- `authorize_upgrade`, `commit_upgrade`, `assert_admin` and `accept_admin`
+  must stay exactly as merged (comments and spacing aside), because the
+  first two stay callable in every published version and rely on the
+  other two. Changing one means changing the pinned text in that script,
+  in the same pull request.
+- `VERSION` must be above the last published version, read from
+  `move-robot/deployments.<network>.json`. Nothing is published yet, so
+  today this check passes and says so.
+
+`node scripts/test-deploy-robot-localnet.mjs` runs the whole council
+procedure on two throwaway local networks (ports 9520/9521 and 9530/9531),
+with three members per council signing through the tool's own commands.

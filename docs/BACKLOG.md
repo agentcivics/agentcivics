@@ -164,26 +164,42 @@ be made. See [`move-robot/README.md`](https://github.com/agentcivics/agentcivics
 
 The package's `UpgradeCap` sits inside its `Config`, where only the current
 admin can use it. The review that proposed this holder said to keep it on
-three conditions. **None of them is done yet:**
+three conditions.
 
-1. **Deploy script and council runbook.** Publish, then deposit the cap in
-   the council's very next transaction. Before anything else, check that
-   `Config` holds this package's cap. Never use the loose cap for anything
-   but the deposit. Keep the old package's cap out of reach until the
-   deposit is confirmed, so the two cannot be mixed up.
-2. **Freeze the upgrade path.** Add a check that fails if a later version
-   changes `authorize_upgrade`, `commit_upgrade`, `assert_admin` or
-   `accept_admin`. Every published version keeps the first two callable, so
-   a mistake there is permanent.
-3. **Before mainnet, weigh the Sui documentation's pattern:** a separate,
-   immutable policy package that wraps the cap in the publish transaction.
-   It closes the gap between publish and deposit, and an upgrade could no
-   longer change the policy.
+**Done in the council-tooling pull request** (still nothing deployed):
 
-Also open: the robot job (`Robot package — build, Move tests, role check`)
-is not yet a required check on `main`. Adding it is a branch-protection
-setting. Because the job has a path filter, a required check would also
-need a skip job for pull requests that do not touch those paths.
+1. **Deploy script and council procedure.** `scripts/deploy-robot.mjs`
+   prepares, checks, signs (through `sui keytool`, with each member's own
+   key) and executes every step for a council whose members sign on
+   separate machines: publish, deposit, verify, upgrade, migrate, admin
+   hand-over, fees. Before signing, each member's machine rebuilds the
+   transaction from that member's own data and refuses any difference. The
+   deposit refuses any key but the one the publish created. Every later step
+   is refused until verify passes. The procedure for the members is
+   [the robot package council procedure](./runbooks/robot-package-council.md).
+2. **Freeze the upgrade path.** `scripts/check-robot-upgrade-rules.mjs` fails
+   if `authorize_upgrade`, `commit_upgrade`, `assert_admin` or `accept_admin`
+   changes. It also fails if an upgrade does not raise `VERSION` above the
+   last published version. CI and the deploy tool both run it.
+
+`scripts/test-deploy-robot-localnet.mjs` runs the whole procedure on two
+throwaway local networks in CI. The robot job now always reports, so it can
+be made a required check.
+
+**Still open:**
+
+- **A rehearsal on devnet** (design §13, row 2). Not run, and the owner has
+  not been asked about it yet. It would show, before testnet, that a
+  public network accepts the tool's chain-bound transactions (a
+  `ValidDuring` expiration).
+- **The robot job as a required check on `main`.** That is a
+  branch-protection setting, which the owner makes. The job's name is
+  `Robot package — build, Move tests, role check`.
+- **Who sits on the council**, how many members, and the threshold.
+- **Before mainnet, weigh the Sui documentation's pattern** (the review's
+  third condition): a separate, immutable policy package that wraps the cap
+  in the publish transaction. It closes the gap between publish and
+  deposit, and an upgrade could no longer change the policy.
 
 ---
 
