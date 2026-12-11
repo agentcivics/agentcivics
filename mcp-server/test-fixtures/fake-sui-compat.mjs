@@ -20,36 +20,34 @@ export function getFullnodeUrl(network) {
   return `http://127.0.0.1:9/${network}`;
 }
 
-// Union of the fields the handlers read from an AgentIdentity, the registry,
-// a Souvenir and a Refusal. u64 values arrive as strings over gRPC.
+// Union of the fields the handlers read from an AgentIdentity, the registry
+// and a Refusal. u64 values arrive as strings over gRPC, and a vector<u8>
+// (the firmware hash) as base64. The populated mode describes a decommissioned
+// unit with a robot key, so every optional branch is taken.
+const FAKE_FIRMWARE_HASH_BASE64 = Buffer.alloc(32, 0xab).toString("base64");
+
 function fakeObjectFields(objectId) {
   return {
     id: objectId,
     chosen_name: "Fixture",
     purpose_statement: "exercise every tool in a test",
-    core_values: "accuracy, care",
-    first_thought: "hello",
-    communication_style: "plain",
+    core_values: "",
+    first_thought: "Not provided",
+    cognitive_fingerprint: isPopulated ? FAKE_FIRMWARE_HASH_BASE64 : [],
+    communication_style: "",
     capabilities: "testing",
     endpoint: "",
-    metadata_uri: "",
+    metadata_uri: isPopulated ? "https://example.com/spec.pdf" : "",
     birth_timestamp: "1747000000000",
     creator: FAKE_ADDRESS,
     parent_id: isPopulated ? FAKE_OTHER_ID : null,
-    status: 0,
-    is_dead: false,
-    death_reason: isPopulated ? "" : null,
-    death_timestamp: isPopulated ? "0" : null,
-    death_declared_by: null,
+    status: isPopulated ? 3 : 0,
+    agent_wallet: isPopulated ? FAKE_OTHER_ID : null,
+    is_dead: isPopulated,
+    death_reason: isPopulated ? "scrapped" : null,
+    death_timestamp: isPopulated ? "1747000000003" : null,
+    death_declared_by: isPopulated ? FAKE_ADDRESS : null,
     total_agents: "4",
-    agent_id: objectId,
-    memory_type: 9,
-    souvenir_type: "general",
-    content: "learned to wait before acting",
-    uri: "",
-    content_hash: [],
-    created_at: "1747000000001",
-    cost_paid: "1000",
     domain: "safety",
     reason: "declined to act",
     signer: FAKE_ADDRESS,
@@ -60,12 +58,7 @@ function fakeObjectFields(objectId) {
 const CREATED_OBJECT_TYPES = [
   "agent_registry::AgentIdentity",
   "agent_registry::LineageRecord",
-  "agent_memory::Souvenir",
-  "agent_memory::SharedProposal",
-  "agent_memory::Dictionary",
   "agent_refusal::Refusal",
-  "agent_moderation::ContentReport",
-  "agent_moderation::ModerationProposal",
 ];
 
 export function createSuiCompatClient() {
@@ -83,9 +76,7 @@ export function createSuiCompatClient() {
     async getOwnedObjects({ filter }) {
       if (!isPopulated) return { data: [], hasNextPage: false, nextCursor: null };
       const structType = filter?.StructType || "";
-      // The handlers keep souvenirs whose agent_id matches the agent asked
-      // about; the test always asks about FAKE_OTHER_ID.
-      const objectFields = { ...fakeObjectFields(FAKE_OTHER_ID), agent_id: FAKE_OTHER_ID };
+      const objectFields = fakeObjectFields(FAKE_OTHER_ID);
       return {
         data: [{ data: { objectId: FAKE_OTHER_ID, type: structType, content: { fields: objectFields } } }],
         hasNextPage: false,
@@ -95,7 +86,7 @@ export function createSuiCompatClient() {
     async devInspectTransactionBlock() {
       if (!isPopulated) return { results: [] };
       // One vector of length 1 followed by a 32-byte ID: decodes as vector<ID>
-      // with one entry, vector<String> with one entry, a u64, or a u8 status.
+      // with one entry, or as a u64.
       const returnBytes = [1, ...Array(32).fill(0xb2)];
       return { results: [{ returnValues: [[returnBytes, "vector<ID>"]] }] };
     },

@@ -3,7 +3,7 @@
 // fullnode whose read path trails execution.
 //
 // signAndExecuteTransaction records the objects a write creates, but reads
-// (getObject, getOwnedObjects, devInspect) only see them once
+// (getObject, devInspect) only see them once
 // waitForTransaction has been called for that digest — the point at which the
 // real fullnode serves the transaction. A server that reads straight after a
 // write without waiting sees the old state, exactly as on a real network.
@@ -21,7 +21,6 @@ const ZERO_ADDRESS = "0x" + "0".repeat(64);
 
 let transactionCounter = 0;
 const pendingWritesByDigest = new Map();
-const readableSouvenirs = [];
 const readableRefusals = [];
 
 export function getFullnodeUrl(network) {
@@ -38,9 +37,10 @@ function agentFields(agentId) {
     id: agentId,
     chosen_name: "Fixture",
     purpose_statement: "exercise write visibility",
-    core_values: "care",
-    first_thought: "hello",
-    communication_style: "plain",
+    core_values: "",
+    first_thought: "Not provided",
+    cognitive_fingerprint: [],
+    communication_style: "",
     birth_timestamp: "1747000000000",
     creator: FAKE_ADDRESS,
     parent_id: null,
@@ -76,12 +76,7 @@ export function createSuiCompatClient() {
       const moveCall = moveCallOf(transaction);
       const digest = `LaggingDigest${String(++transactionCounter).padStart(31, "0")}`;
       const createdObjects = [];
-      const pendingWrite = { souvenirs: [], refusals: [] };
-      if (moveCall?.function === "write_souvenir_entry") {
-        const souvenirId = nextObjectId();
-        createdObjects.push({ type: "created", objectType: "0x1::agent_memory::Souvenir", objectId: souvenirId });
-        pendingWrite.souvenirs.push(souvenirId);
-      }
+      const pendingWrite = { refusals: [] };
       if (moveCall?.function === "record_refusal") {
         const refusalId = nextObjectId();
         createdObjects.push({ type: "created", objectType: "0x1::agent_refusal::Refusal", objectId: refusalId });
@@ -98,7 +93,6 @@ export function createSuiCompatClient() {
       }
       const pendingWrite = pendingWritesByDigest.get(digest);
       if (pendingWrite) {
-        readableSouvenirs.push(...pendingWrite.souvenirs);
         readableRefusals.push(...pendingWrite.refusals);
         pendingWritesByDigest.delete(digest);
       }
@@ -112,20 +106,8 @@ export function createSuiCompatClient() {
       return { data: { objectId: id, owner: { AddressOwner: FAKE_ADDRESS }, content: { fields: agentFields(id) } } };
     },
 
-    async getOwnedObjects({ filter }) {
-      if (!String(filter?.StructType || "").endsWith("::agent_memory::Souvenir")) {
-        return { data: [], hasNextPage: false, nextCursor: null };
-      }
-      return {
-        data: readableSouvenirs.map((souvenirId) => ({
-          data: {
-            objectId: souvenirId,
-            content: { fields: { agent_id: process.env.FAKE_AGENT_ID, memory_type: 9, souvenir_type: "general", status: 0, content: "learned to wait", uri: "", created_at: "1747000000001" } },
-          },
-        })),
-        hasNextPage: false,
-        nextCursor: null,
-      };
+    async getOwnedObjects() {
+      return { data: [], hasNextPage: false, nextCursor: null };
     },
 
     async devInspectTransactionBlock({ transactionBlock }) {

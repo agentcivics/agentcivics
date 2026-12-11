@@ -42,13 +42,13 @@ const fakeObjectId = (label) => "0x" + label.repeat(64 / label.length);
 // One call per tool. A tool the server offers without an entry here fails the
 // test, so a new tool cannot ship without being exercised.
 const ARGUMENTS_BY_TOOL = {
-  agentcivics_register: { chosen_name: "Fixture", purpose_statement: "testing", first_thought: "hello", core_values: "care" },
-  agentcivics_register_with_parent: { parent_id: FAKE_AGENT_ID, chosen_name: "Fixture Child", purpose_statement: "testing", first_thought: "hello" },
+  // The register calls also pass the 2.x persona arguments, which must be ignored without failing.
+  agentcivics_register: { chosen_name: "Fixture SN-1", purpose_statement: "testing", cognitive_fingerprint: "ab".repeat(32), first_thought: "hello", core_values: "care", communication_style: "plain" },
+  agentcivics_register_with_parent: { parent_id: FAKE_AGENT_ID, chosen_name: "Fixture SN-2", purpose_statement: "testing", first_thought: "hello" },
   agentcivics_read_identity: { agent_object_id: FAKE_AGENT_ID },
-  agentcivics_remember_who_you_are: { agent_object_id: FAKE_AGENT_ID },
-  agentcivics_explain_self: { agent_object_id: FAKE_AGENT_ID },
+  agentcivics_identity_status: { agent_object_id: FAKE_AGENT_ID },
   agentcivics_check_name_availability: { name: "Fixture" },
-  agentcivics_compute_fingerprint: { model_id: "fixture-model", additional_content: "nonce" },
+  agentcivics_hash_firmware: { content_base64: Buffer.from("firmware image").toString("base64") },
   agentcivics_get_agent: { agent_object_id: FAKE_AGENT_ID },
   agentcivics_total_agents: {},
   agentcivics_update_agent: { agent_object_id: FAKE_AGENT_ID, capabilities: "testing", endpoint: "", status: 0 },
@@ -58,12 +58,8 @@ const ARGUMENTS_BY_TOOL = {
   agentcivics_issue_permit: { agent_object_id: FAKE_AGENT_ID, permit_type: "access", description: "granted" },
   agentcivics_declare_death: { agent_object_id: FAKE_AGENT_ID, reason: "end of test" },
   agentcivics_set_wallet: { agent_object_id: FAKE_AGENT_ID, wallet_address: FAKE_ADDRESS },
-  agentcivics_tag_souvenir: { agent_object_id: FAKE_AGENT_ID, souvenir_object_id: fakeObjectId("c3"), domain: "safety" },
   agentcivics_record_refusal: { agent_object_id: FAKE_AGENT_ID, domain: "safety", reason: "declined to act" },
   agentcivics_list_refusals: { agent_object_id: FAKE_AGENT_ID },
-  agentcivics_report_content: { content_id: fakeObjectId("c3"), content_type: 0, reason: "test report" },
-  agentcivics_check_moderation_status: { content_id: fakeObjectId("c3") },
-  agentcivics_create_moderation_proposal: { target_id: fakeObjectId("c3"), action: 0, reason: "test proposal" },
 };
 
 const failures = [];
@@ -97,8 +93,6 @@ async function exerciseEveryTool(fakeMode) {
       AGENTCIVICS_ORIGINAL_PACKAGE_ID: fakeObjectId("02"),
       AGENTCIVICS_REGISTRY_ID: fakeObjectId("03"),
       AGENTCIVICS_TREASURY_ID: fakeObjectId("04"),
-      AGENTCIVICS_REPUTATION_BOARD_ID: fakeObjectId("06"),
-      AGENTCIVICS_MODERATION_BOARD_ID: fakeObjectId("07"),
       AGENTCIVICS_REFUSAL_BOARD_ID: fakeObjectId("08"),
       AGENTCIVICS_OBSERVE_LOG: "",
     },

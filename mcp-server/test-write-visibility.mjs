@@ -13,7 +13,7 @@
  * write from reads until waitForTransaction is called for its digest. Nothing
  * leaves the machine. The test checks, through the official SDK client:
  *
- *   1. record_refusal, then list_refusals and explain_self, count the refusal;
+ *   1. record_refusal, then list_refusals and identity_status, count the refusal;
  *   2. when the fullnode never catches up, the write tool fails with an error
  *      that says the transaction succeeded, names its digest and created
  *      object, and says not to send it again — the write is not hidden.
@@ -58,8 +58,6 @@ async function startServer({ waitMode }) {
       AGENTCIVICS_ORIGINAL_PACKAGE_ID: fakeObjectId("02"),
       AGENTCIVICS_REGISTRY_ID: fakeObjectId("03"),
       AGENTCIVICS_TREASURY_ID: fakeObjectId("04"),
-      AGENTCIVICS_REPUTATION_BOARD_ID: fakeObjectId("06"),
-      AGENTCIVICS_MODERATION_BOARD_ID: fakeObjectId("07"),
       AGENTCIVICS_REFUSAL_BOARD_ID: fakeObjectId("08"),
       AGENTCIVICS_OBSERVE_LOG: "",
     },
@@ -89,10 +87,10 @@ async function startServer({ waitMode }) {
       `list_refusals straight after record_refusal returned ${JSON.stringify(refusalListing.structuredContent)}`,
     );
 
-    const selfExplanation = await sdkClient.callTool({ name: "agentcivics_explain_self", arguments: {} });
+    const identityStatus = await sdkClient.callTool({ name: "agentcivics_identity_status", arguments: {} });
     expect(
-      selfExplanation.structuredContent?.refusals?.count === 1,
-      `explain_self straight after record_refusal counted ${JSON.stringify(selfExplanation.structuredContent?.refusals)} refusals`,
+      identityStatus.structuredContent?.declinedActions?.count === 1,
+      `identity_status straight after record_refusal counted ${JSON.stringify(identityStatus.structuredContent?.declinedActions)} declined actions`,
     );
   } finally {
     await sdkClient.close();
