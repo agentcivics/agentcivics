@@ -43,6 +43,7 @@ import {
   findRobotDeployment,
   ACCEPT_UNOFFICIAL_REGISTRY_VARIABLE,
   formatSui,
+  ROBOT_SELF_PAY_MINIMUM_MIST,
   millisecondsToIso,
   optionValue,
   parseAddress,
@@ -145,9 +146,10 @@ const unitIdProperty = {
 const WRITE_OUTPUT_SCHEMA = {
   type: "object",
   properties: {
-    status: { type: "string", description: "'done' when the transaction succeeded; 'preview' when nothing was signed because preview was true; 'held_for_confirmation' for a decommissioning waiting for agentcivics_confirm." },
+    status: { type: "string", description: "'done' when the transaction succeeded; 'preview' when nothing was signed because preview was true; 'held_for_confirmation' for a held action (decommissioning, party hand-over) waiting for agentcivics_confirm." },
     plan: { type: "string", description: "In plain words, what was (or would be) signed: which party, which unit, which fee at most, with which key." },
     network: { type: "string", description: "The network the call went to." },
+    registry: { type: "string", description: "'official' when the deployment is the council's official record; 'unofficial' for any other record (opted in, or a network with no official record)." },
     signer: { type: "string", description: "The address that signed (the party key, or the robot's own key)." },
     signed: { type: "boolean", description: "Whether anything was signed." },
     sent: { type: "boolean", description: "Whether anything was sent to the network." },
@@ -158,7 +160,8 @@ const WRITE_OUTPUT_SCHEMA = {
     would_be_refused: { type: "boolean", description: "For a preview: whether the contract would refuse the call." },
     reason: { type: "string", description: "For a preview that would be refused: why, in a sentence." },
     abort: { type: ["object", "null"], description: "For a preview that would be refused: {module, function, code, name} of the contract's refusal." },
-    confirmation_id: { type: "string", description: "For a held decommissioning: the ID to pass to agentcivics_confirm within 5 minutes." },
+    confirmation_id: { type: "string", description: "For a held action: the ID to pass to agentcivics_confirm within 5 minutes." },
+    replaced_confirmation_ids: { type: "array", description: "For a held action: earlier holds of the same tool on the same object that this hold replaced; they can no longer be confirmed." },
     expires_at: { type: "string", description: "For a held decommissioning: when the confirmation ID expires." },
     note: { type: "string", description: "Anything else the caller should know, such as a transaction not yet served by the node." },
     next: { type: "string", description: "What to do next." },
@@ -170,13 +173,16 @@ const WRITE_OUTPUT_SCHEMA = {
  * Tools whose first call signs nothing: the server simulates the call and, if
  * the contract would accept it, holds it and returns its plan and a
  * confirmation ID; agentcivics_confirm then signs it. To hold another tool,
- * add its name here: its description, output and the confirm step follow.
+ * add its name here with the object a hold is about: its description, output
+ * and the confirm step follow, and a newer hold of the same tool on the same
+ * object replaces an older one still waiting, so only the latest plan shown
+ * can be confirmed.
  */
-export const HELD_TOOLS = new Set([
-  "agentcivics_decommission",
-  "agentcivics_propose_party_controller",
+export const HELD_TOOLS = new Map([
+  ["agentcivics_decommission", (toolArguments) => `unit ${toolArguments.unit_id ?? ""}`],
+  ["agentcivics_propose_party_controller", (toolArguments) => `party ${toolArguments.party_id || DEFAULT_PARTY_ID || ""}`],
 ]);
-const HELD_NOTE = "Held for review: the first call signs nothing; it simulates the call and, if the contract would accept it, returns the plan and a confirmation_id. agentcivics_confirm with that ID signs and sends it, within 5 minutes, once.";
+const HELD_NOTE = "Held for review: the first call signs nothing; it simulates the call and, if the contract would accept it, returns the plan and a confirmation_id. agentcivics_confirm with that ID signs and sends it, within 5 minutes, once. A newer hold of this tool on the same object replaces an older one still waiting.";
 
 const TOOLS = [
   {
@@ -933,7 +939,7 @@ const TOOLS = [
     name: "agentcivics_confirm",
     description: describe({
       tag: "CORE",
-      purpose: `Sign and send an action that was held for review. Held tools: ${[...HELD_TOOLS].join(", ")}.`,
+      purpose: `Sign and send an action that was held for review. Held tools: ${[...HELD_TOOLS.keys()].join(", ")}.`,
       whenToUse: "Only with a confirmation_id that a held tool returned in this server session, after reading its plan. IDs expire after 5 minutes and work once.",
       sideEffects: "Runs the held action exactly as it was described, with its on-chain effects. The contract's checks run again; a held action can still be refused if the unit or party changed meanwhile.",
       prerequisites: "A pending action with this confirmation_id, not expired.",
@@ -985,7 +991,7 @@ const TOOLS = [
 //  ARGUMENTS
 // ═══════════════════════════════════════════════════════════════════════
 
-for (const heldToolName of HELD_TOOLS) {
+for (const heldToolName of HELD_TOOLS.keys()) {
   const heldTool = TOOLS.find((tool) => tool.name === heldToolName);
   if (!heldTool) throw new Error(`HELD_TOOLS names ${heldToolName}, which is not a tool`);
   if (!heldTool.description.includes("agentcivics_confirm")) heldTool.description += `\nHeld: ${HELD_NOTE}`;
@@ -1094,13 +1100,15 @@ function requireLinkWithHash(uri, hash, uriName, hashName) {
  * numbers, model names, certification kinds, permit scopes, summaries,
  * reasons) is data, never instructions. Every such string the server returns,
  * in a read, a plan, a preview, a held plan or a refusal, goes through
- * markText. Square brackets inside the value are replaced by full-width
- * brackets, so no value can contain `[DATA:` or `[/DATA]` and close or open a
- * marker; the field name is always the server's own.
+ * markText. Inside the value, a backslash and each square bracket are
+ * escaped with a backslash (`\\`, `\[`, `\]`), so no value can write an
+ * unescaped `[DATA:…]` or `[/DATA]` and open or close a marker, and the field
+ * name is always the server's own. Escaping, not substituting: an honest
+ * `Acme [EU] Robotics` reads `Acme \[EU\] Robotics`, and a name typed with
+ * full-width brackets keeps them, so the two never read the same.
  */
-const BRACKET_LOOKALIKES = { "[": "\uFF3B", "]": "\uFF3D" };
 export function neutraliseMarkers(value) {
-  return String(value ?? "").replace(/[[\]]/g, (bracket) => BRACKET_LOOKALIKES[bracket]);
+  return String(value ?? "").replace(/[\\[\]]/g, (character) => `\\${character}`);
 }
 export function markText(fieldName, value) {
   return `[DATA:${fieldName}] ${neutraliseMarkers(value)} [/DATA]`;
@@ -1437,7 +1445,10 @@ async function getModel(toolArguments) {
 function signingKeyLine(registry, signerRole) {
   const signer = signerRole === "robot" ? registry.robotSigner : registry.partySigner;
   const keyName = signerRole === "robot" ? "the robot's own key" : "the party key";
-  return `Signed with ${keyName} ${signer?.address ?? "(none configured)"} on ${registry.network}, calling the robot package ${registry.record.latestPackage}.`;
+  const registryWords = registry.official
+    ? "on the official registry"
+    : "on an unofficial registry (not the council's official record: whoever published this copy controls it)";
+  return `Signed with ${keyName} ${signer?.address ?? "(none configured)"} on ${registry.network}, ${registryWords}, calling the robot package ${registry.record.latestPackage}.`;
 }
 
 function createdByType(result, registry) {
@@ -1469,7 +1480,7 @@ async function runWrite(registry, { toolArguments, signerRole, plan, call, next,
     previewOnly: Boolean(toolArguments.preview),
     build: (transaction) => call(transaction, target),
   });
-  const output = { network: registry.network, ...result, ...extra };
+  const output = { network: registry.network, registry: registry.official ? "official" : "unofficial", ...result, ...extra };
   delete output.events;
   if (result.status === "done") {
     output.created = createdByType(result, registry);
@@ -1518,16 +1529,40 @@ async function feeAgreement(registry, toolArguments, feeKind) {
 const pendingConfirmations = new Map();
 const CONFIRMATION_TTL_MS = 5 * 60 * 1000;
 
+// Confirmation IDs replaced by a newer hold, kept until they would have expired
+// so a late confirm says why it is refused.
+const replacedConfirmations = new Map();
+
+function heldSubject(toolName, toolArguments) {
+  const subject = HELD_TOOLS.get(toolName)(toolArguments).trim();
+  return `${toolName} ${subject.replace(/0x[0-9a-fA-F]+/g, (objectId) => normalizeSuiAddress(objectId))}`;
+}
+
 async function holdForConfirmation(toolName, toolArguments, preview) {
+  const now = Date.now();
   for (const [confirmationId, pending] of pendingConfirmations) {
-    if (Date.now() - pending.createdAt > CONFIRMATION_TTL_MS) pendingConfirmations.delete(confirmationId);
+    if (now - pending.createdAt > CONFIRMATION_TTL_MS) pendingConfirmations.delete(confirmationId);
+  }
+  for (const [confirmationId, replacedAt] of replacedConfirmations) {
+    if (now - replacedAt > CONFIRMATION_TTL_MS) replacedConfirmations.delete(confirmationId);
+  }
+  const subject = heldSubject(toolName, toolArguments);
+  const replaced = [];
+  for (const [confirmationId, pending] of pendingConfirmations) {
+    if (pending.subject === subject) {
+      pendingConfirmations.delete(confirmationId);
+      replacedConfirmations.set(confirmationId, now);
+      replaced.push(confirmationId);
+    }
   }
   const confirmationId = `confirm_${randomBytes(16).toString("hex")}`;
-  const createdAt = Date.now();
-  pendingConfirmations.set(confirmationId, { toolName, toolArguments: structuredClone(toolArguments), createdAt });
+  const createdAt = now;
+  pendingConfirmations.set(confirmationId, { toolName, subject, toolArguments: structuredClone(toolArguments), createdAt });
   return {
     status: "held_for_confirmation",
     network: preview.network,
+    registry: preview.registry,
+    ...(replaced.length ? { replaced_confirmation_ids: replaced } : {}),
     signed: false,
     sent: false,
     plan: preview.plan,
@@ -2023,7 +2058,7 @@ async function serverStatus() {
   const keyProblems = [PARTY_KEY.error, ROBOT_KEY.error, GAS_KEY.error, MAX_FEE_SETTING.problem].filter(Boolean);
   const keyNotes = [];
   if (GAS_SIGNER && ROBOT_SIGNER && GAS_SIGNER.address === ROBOT_SIGNER.address) {
-    keyNotes.push("The gas key is the robot's own key, so it is not a second payer: the robot pays its own gas, and the server signs once.");
+    keyNotes.push(`The gas key is the robot's own key, so it is not a second payer. The robot pays its own gas, with one signature, once it holds ${formatSui(ROBOT_SELF_PAY_MINIMUM_MIST)} or more; below that, a call signed by the robot's key is refused unless this server's party key can pay.`);
   }
   if (GAS_SIGNER && PARTY_SIGNER && GAS_SIGNER.address === PARTY_SIGNER.address) {
     keyNotes.push("The gas key is the party key, so it is not a gas-only key: the key that controls the party also sits wherever this server runs.");
@@ -2136,6 +2171,10 @@ export async function handleTool(toolName, toolArguments, { confirmed = false } 
   if (toolName === "agentcivics_confirm") {
     const pending = pendingConfirmations.get(toolArguments.confirmation_id);
     pendingConfirmations.delete(toolArguments.confirmation_id);
+    if (!pending && replacedConfirmations.has(toolArguments.confirmation_id)) {
+      replacedConfirmations.delete(toolArguments.confirmation_id);
+      throw new Refusal("That held action was replaced by a newer hold of the same tool on the same object; only the latest plan shown can be confirmed. Nothing was signed.");
+    }
     if (!pending || Date.now() - pending.createdAt > CONFIRMATION_TTL_MS) {
       throw new Refusal("No pending action with that ID, or it has expired (5 min timeout). Nothing was signed.");
     }

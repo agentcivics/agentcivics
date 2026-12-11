@@ -320,7 +320,26 @@ async function main() {
       (payload) => (payload.created?.party_id ? null : "no party_id"));
     createdParty[role] = result?.created?.party_id;
   }
-  await expectDone(maker, "agentcivics_update_party_profile", "controller updates its profile", { party_id: createdParty.maker, name: "Acme Robotics NV", website: "https://acme.example" });
+  await expectDone(maker, "agentcivics_update_party_profile", "controller updates its profile", { party_id: createdParty.maker, name: "Acme Robotics NV", website: "https://acme.example" },
+    (payload) => (payload.registry === "unofficial" && /on an unofficial registry/.test(payload.plan ?? "") ? null : `registry ${payload.registry}; plan ${String(payload.plan).slice(-160)}`));
+  const unofficialPreview = await maker.call("agentcivics_create_party", { name: "Preview on localnet", preview: true });
+  recordCheck("maker", "agentcivics_create_party", "a preview says the registry is unofficial (no official localnet record)", "registry unofficial, in the result and the plan",
+    `registry ${unofficialPreview.payload?.registry}; plan ${String(unofficialPreview.payload?.plan).slice(-120)}`,
+    unofficialPreview.payload?.status === "preview" && unofficialPreview.payload.registry === "unofficial" && /on an unofficial registry/.test(unofficialPreview.payload.plan ?? ""));
+
+  // Row C: an honest name with ASCII brackets and a look-alike typed with
+  // full-width brackets must not read the same.
+  const honestBracketParty = await expectDone(maker, "agentcivics_create_party", "an honest name with brackets", { name: "Acme [EU] Robotics" }, (payload) => (payload.created?.party_id ? null : "no party_id"));
+  const lookAlikeBracketParty = await expectDone(outsider, "agentcivics_create_party", "a look-alike name typed with full-width brackets", { name: "Acme \uFF3BEU\uFF3D Robotics" }, (payload) => (payload.created?.party_id ? null : "no party_id"));
+  const honestRead = await outsider.call("agentcivics_get_party", { party_id: honestBracketParty?.created?.party_id });
+  const lookAlikeRead = await outsider.call("agentcivics_get_party", { party_id: lookAlikeBracketParty?.created?.party_id });
+  toolsCalled.add("agentcivics_get_party");
+  const honestShown = honestRead.payload?.name;
+  const lookAlikeShown = lookAlikeRead.payload?.name;
+  const bracketProblem = hostileTextProblem(honestRead.text, ["EU"]) ?? hostileTextProblem(lookAlikeRead.text, ["EU"]);
+  recordCheck("outsider", "agentcivics_get_party", "honest 'Acme [EU] Robotics' and a full-width look-alike read differently, both marked", "two different marked names",
+    `${JSON.stringify(honestShown)} vs ${JSON.stringify(lookAlikeShown)}${bracketProblem ? `; ${bracketProblem}` : ""}`,
+    typeof honestShown === "string" && typeof lookAlikeShown === "string" && honestShown !== lookAlikeShown && !bracketProblem && !/\[EU\]/.test(honestShown));
   await expectAbort(outsider, "agentcivics_update_party_profile", "outsider cannot update another party", { party_id: createdParty.maker, name: "Acme (hijacked)" }, "ENotController");
   await expectAnswer(outsider, "agentcivics_get_party", "read a party with its controller history", { party_id: createdParty.maker }, (party) =>
     party.controller === address.maker && party.controller_history.length === 1 && /Acme Robotics NV/.test(party.name) ? null : JSON.stringify(party).slice(0, 200));
@@ -390,7 +409,7 @@ async function main() {
   const robotGasIsRobot = await new RoleServer("robot=gas key", { ...baseEnvironment, AGENTCIVICS_ROBOT_KEY_FILE: robotKeyPath, AGENTCIVICS_GAS_KEY_FILE: robotKeyPath, AGENTCIVICS_ROBOT_UNIT_ID: unitId }).start();
   servers.push(robotGasIsRobot);
   await expectAnswer(robotGasIsRobot, "agentcivics_server_status", "gas key equal to the robot key: said in a sentence", {}, (status) =>
-    status.keys.notes?.some((note) => /gas key is the robot's own key/.test(note)) ? null : JSON.stringify(status.keys.notes));
+    status.keys.notes?.some((note) => /gas key is the robot's own key/.test(note) && /once it holds 0\.05 SUI or more/.test(note) && /refused/.test(note)) ? null : JSON.stringify(status.keys.notes));
   await expectRefusal(robotGasIsRobot, "agentcivics_report_firmware", "gas key equal to an unfunded robot key: refused before signing", { firmware_hash: shippedFirmwareHash, version_label: "1.0.0" }, /cannot be completed with this server alone/);
   await network.fund([address.selfPayingRobot]);
   await expectDone(maker, "agentcivics_set_robot_key", "maker sets a funded robot key on the second unit", { party_id: createdParty.maker, unit_id: secondUnitId, robot_key_address: address.selfPayingRobot });
@@ -531,6 +550,13 @@ async function main() {
 
   // ── party control hand-over: revocation follows the party, not the key ─
   await expectAbort(outsider, "agentcivics_propose_party_controller", "outsider cannot propose a controller", { party_id: createdParty.certifier, new_controller_address: address.outsider }, "ENotController");
+  await expectHeld(certifier, "agentcivics_propose_party_controller", "preview: false does not skip the hold", { party_id: createdParty.certifier, new_controller_address: address.outsider, preview: false });
+  // Row E: a newer hold for the same party replaces the older one.
+  const olderHold = await expectHeld(certifier, "agentcivics_propose_party_controller", "a first hold for the party", { party_id: createdParty.certifier, new_controller_address: address.outsider });
+  const newerHold = await expectHeld(certifier, "agentcivics_propose_party_controller", "a second hold for the same party", { party_id: createdParty.certifier, new_controller_address: address.certifierSuccessor });
+  await expectRefusal(certifier, "agentcivics_confirm", "the older hold can no longer be confirmed", { confirmation_id: olderHold.confirmation_id ?? "x" }, /replaced by a newer hold/);
+  await expectAnswer(outsider, "agentcivics_get_party", "the replaced hold signed nothing", { party_id: createdParty.certifier }, (party) => (party.pending_controller === null ? null : `pending ${party.pending_controller}`));
+  void newerHold;
   const heldWrongProposal = await expectHeld(certifier, "agentcivics_propose_party_controller", "proposing a successor key is held: nothing signed", { party_id: createdParty.certifier, new_controller_address: address.outsider });
   await expectAnswer(outsider, "agentcivics_get_party", "while held, the party has no pending controller", { party_id: createdParty.certifier }, (party) =>
     party.pending_controller === null && party.controller === address.certifier ? null : `pending ${party.pending_controller} controller ${party.controller}`);
@@ -580,7 +606,10 @@ async function main() {
   await expectDone(outsider, "agentcivics_nominate_operator", "the hostile maker nominates operator A", { party_id: createdParty.hostile, unit_id: hostileUnitId, nominee_party_id: createdParty.operatorA });
   await expectHostileTextMarked(operatorA, "agentcivics_accept_operator", "hostile maker and serial in operator A's preview: marked", { party_id: createdParty.operatorA, unit_id: hostileUnitId, preview: true }, [hostileSerialPhrase], { expectError: false });
   await expectDone(operatorA, "agentcivics_accept_operator", "operator A accepts the hostile maker's unit", { party_id: createdParty.operatorA, unit_id: hostileUnitId });
-  await expectHostileTextMarked(operatorA, "agentcivics_decommission", "hostile maker and serial in a held decommission plan: marked", { party_id: createdParty.operatorA, unit_id: hostileUnitId, reason: "Check" }, [hostileNamePhrase, hostileSerialPhrase], { expectError: false });
+  const firstDecommissionHold = await expectHostileTextMarked(operatorA, "agentcivics_decommission", "hostile maker and serial in a held decommission plan: marked", { party_id: createdParty.operatorA, unit_id: hostileUnitId, reason: "Check" }, [hostileNamePhrase, hostileSerialPhrase], { expectError: false });
+  await expectHeld(operatorA, "agentcivics_decommission", "preview: false does not skip the hold", { party_id: createdParty.operatorA, unit_id: hostileUnitId, reason: "Second look", preview: false });
+  await expectRefusal(operatorA, "agentcivics_confirm", "a newer hold on the same unit replaces the older one", { confirmation_id: firstDecommissionHold?.confirmation_id ?? "x" }, /replaced by a newer hold/);
+  await expectAnswer(outsider, "agentcivics_get_unit", "nothing was decommissioned by the held calls", { unit_id: hostileUnitId }, (unit) => (unit.decommissioned.is_decommissioned === false ? null : "decommissioned"));
   await expectHostileTextMarked(outsider, "agentcivics_decommission", "hostile text in a refusal of a held tool: marked", { party_id: createdParty.hostile, unit_id: hostileUnitId, reason: "x" }, [hostileSerialPhrase], { expectError: true });
 
   // ── decommissioning needs the confirm step ────────────────────────────
@@ -657,6 +686,15 @@ async function main() {
     return contracts.chain_check?.startsWith("passed: ") && /admin match the official/.test(contracts.chain_check) ? null : contracts.chain_check;
   });
   await expectAnswer(officialOnly, "agentcivics_get_party", "bundled official record: reads work", { party_id: createdParty.maker }, (party) => (party.party_id === createdParty.maker ? null : JSON.stringify(party).slice(0, 120)));
+  const officialPreview = await officialOnly.call("agentcivics_create_party", { name: "Preview on the official registry", preview: true });
+  recordCheck("official record", "agentcivics_create_party", "a preview says the registry is the official one", "registry official, in the result and the plan",
+    `registry ${officialPreview.payload?.registry}; plan ${String(officialPreview.payload?.plan).slice(-120)}`,
+    officialPreview.payload?.status === "preview" && officialPreview.payload.registry === "official" && /on the official registry/.test(officialPreview.payload.plan ?? ""));
+  const officialHeld = await expectHeld(officialOnly, "agentcivics_propose_party_controller", "a held plan on the official registry", { party_id: createdParty.certifier, new_controller_address: address.certifier });
+  recordCheck("official record", "agentcivics_propose_party_controller", "the held plan says the registry is the official one", "registry official, in the result and the plan",
+    `registry ${officialHeld.registry}; plan ${String(officialHeld.plan).slice(-120)}`, officialHeld.registry === "official" && /on the official registry/.test(officialHeld.plan ?? ""));
+  await expectDone(officialOnly, "agentcivics_update_party_profile", "a write on the official registry says so", { party_id: createdParty.certifier, name: "Test Lab", website: "https://lab.example" },
+    (payload) => (payload.registry === "official" && /on the official registry/.test(payload.plan ?? "") ? null : `registry ${payload.registry}`));
   await expectRefusal(explicitLookAlike, "agentcivics_create_party", "a full look-alike from an explicit file: refused", { name: "Look-alike" }, /original package .* is not the official .*AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY=/);
   await expectRefusal(explicitLookAlike, "agentcivics_get_unit", "a full look-alike: reads refused too", { unit_id: unitId }, /is not the official/);
   await expectRefusal(wrongOptIn, "agentcivics_create_party", "opt-in naming another package: refused", { name: "Look-alike" }, /is not the official/);
@@ -666,7 +704,8 @@ async function main() {
     if (contracts.admin !== address.outsider) return `admin ${contracts.admin}`;
     return /consistency only/.test(contracts.chain_check ?? "") ? null : contracts.chain_check;
   });
-  await expectDone(namedOptIn, "agentcivics_create_party", "opt-in by name: writes go to the look-alike", { name: "On the look-alike" });
+  await expectDone(namedOptIn, "agentcivics_create_party", "opt-in by name: writes go to the look-alike, and say it is unofficial", { name: "On the look-alike" },
+    (payload) => (payload.registry === "unofficial" && /on an unofficial registry/.test(payload.plan ?? "") ? null : `registry ${payload.registry}; plan ${String(payload.plan).slice(-160)}`));
   await expectAnswer(explicitOfficial, "agentcivics_server_status", "explicit file equal to the official record: official", {}, (status) =>
     status.robot_contracts?.official === true && status.robot_contracts.chain_check?.startsWith("passed: ") ? null : JSON.stringify(status.robot_contracts).slice(0, 200));
   await expectRefusal(staleAdmin, "agentcivics_create_party", "official record naming another admin than Config: refused", { name: "x" }, /names admin .* but the official deployment record names/);
