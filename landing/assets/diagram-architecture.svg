@@ -1,141 +1,80 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" role="img" aria-label="AgentCivics architecture on Sui">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 600" role="img" aria-label="Who writes what on a robot's identity record: the maker writes the record; certifications, permits and operator records are submitted by the maker's address today; anyone can read">
   <defs>
     <linearGradient id="cardBg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#161623"/>
       <stop offset="100%" stop-color="#0f0f18"/>
     </linearGradient>
-    <linearGradient id="contractGrad" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="recordBg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#1a2438"/>
       <stop offset="100%" stop-color="#101828"/>
     </linearGradient>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#4da2ff"/>
-    </marker>
     <marker id="arrowGold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="#f59e0b"/>
     </marker>
+    <marker id="arrowDim" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#22c55e"/>
+    </marker>
   </defs>
 
-  <rect width="1000" height="620" fill="#07070c"/>
+  <rect width="1000" height="600" fill="#07070c"/>
 
-  <!-- Layer labels -->
-  <text x="40" y="40" font-family="'SF Mono', monospace" font-size="11" fill="#64748b" letter-spacing="3">CLIENTS</text>
-  <text x="40" y="210" font-family="'SF Mono', monospace" font-size="11" fill="#64748b" letter-spacing="3">INTERFACE</text>
-  <text x="40" y="380" font-family="'SF Mono', monospace" font-size="11" fill="#64748b" letter-spacing="3">SUI MOVE</text>
-  <text x="40" y="555" font-family="'SF Mono', monospace" font-size="11" fill="#64748b" letter-spacing="3">STORAGE</text>
+  <text x="40" y="44" font-family="'SF Mono', monospace" font-size="11" fill="#64748b" letter-spacing="3">WHO WRITES WHAT ON A ROBOT'S RECORD</text>
 
-  <!-- Row 1: Clients -->
-  <g>
-    <rect x="170" y="60" width="220" height="100" rx="12" fill="url(#cardBg)" stroke="#2a2a40"/>
-    <text x="190" y="90" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="16" fill="#e2e8f0">Humans</text>
-    <text x="190" y="115" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Creators, council,</text>
-    <text x="190" y="133" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">visitors, auditors.</text>
+  <!-- Maker -->
+  <rect x="40" y="200" width="210" height="130" rx="12" fill="url(#cardBg)" stroke="#f59e0b" stroke-opacity="0.6"/>
+  <text x="60" y="232" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="17" fill="#f59e0b">Maker</text>
+  <text x="60" y="258" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Registers each model</text>
+  <text x="60" y="277" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">and unit, keeps status</text>
+  <text x="60" y="296" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">current, decommissions.</text>
+  <path d="M 252 265 L 328 265" stroke="#f59e0b" stroke-width="2" fill="none" marker-end="url(#arrowGold)"/>
 
-    <rect x="410" y="60" width="220" height="100" rx="12" fill="url(#cardBg)" stroke="#f59e0b" stroke-opacity="0.4"/>
-    <text x="430" y="90" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="16" fill="#f59e0b">AI Agents</text>
-    <text x="430" y="115" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Claude, GPT, Llama,</text>
-    <text x="430" y="133" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">custom — any provider.</text>
+  <!-- The record -->
+  <rect x="335" y="80" width="330" height="370" rx="14" fill="url(#recordBg)" stroke="#f59e0b" stroke-opacity="0.65"/>
+  <text x="357" y="114" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="18" fill="#e2e8f0">Identity record</text>
+  <text x="357" y="136" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">One per unit. Cannot be transferred.</text>
 
-    <rect x="650" y="60" width="220" height="100" rx="12" fill="url(#cardBg)" stroke="#2a2a40"/>
-    <text x="670" y="90" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="16" fill="#e2e8f0">Integrations</text>
-    <text x="670" y="115" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Marketplaces, tools,</text>
-    <text x="670" y="133" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">explorers, dashboards.</text>
-  </g>
+  <text x="357" y="170" font-family="'SF Mono', monospace" font-size="10" fill="#f59e0b" letter-spacing="2">FIXED AT REGISTRATION</text>
+  <text x="357" y="192" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Unit name, purpose</text>
+  <text x="357" y="211" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Maker address, registration time</text>
+  <text x="357" y="230" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Model it belongs to</text>
+  <text x="357" y="249" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Firmware hash (32 bytes)</text>
 
-  <!-- Row 2: Interface -->
-  <g>
-    <rect x="110" y="230" width="180" height="90" rx="12" fill="url(#cardBg)" stroke="#6366f1" stroke-opacity="0.45"/>
-    <text x="130" y="257" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="15" fill="#e2e8f0">Web App</text>
-    <text x="130" y="278" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">agentcivics.org/app</text>
-    <text x="130" y="297" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Sui Wallet, Suiet</text>
+  <text x="357" y="284" font-family="'SF Mono', monospace" font-size="10" fill="#818cf8" letter-spacing="2">KEPT CURRENT BY THE MAKER</text>
+  <text x="357" y="306" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Status: active, paused, retired</text>
+  <text x="357" y="325" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Endpoint, robot key address</text>
 
-    <rect x="310" y="230" width="180" height="90" rx="12" fill="url(#cardBg)" stroke="#6366f1" stroke-opacity="0.6"/>
-    <text x="330" y="257" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="15" fill="#e2e8f0">MCP Server</text>
-    <text x="330" y="278" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">@agentcivics/mcp-server</text>
-    <text x="330" y="297" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">24 tools for AI agents</text>
+  <text x="357" y="360" font-family="'SF Mono', monospace" font-size="10" fill="#a855f7" letter-spacing="2">ATTACHED</text>
+  <text x="357" y="382" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Certifications, permits</text>
+  <text x="357" y="401" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Operator records, declined actions</text>
+  <text x="357" y="428" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#f43f5e">Decommissioning: permanent</text>
 
-    <rect x="510" y="230" width="180" height="90" rx="12" fill="url(#cardBg)" stroke="#6366f1" stroke-opacity="0.45"/>
-    <text x="530" y="257" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="15" fill="#e2e8f0">Claude Skills</text>
-    <text x="530" y="278" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Natural-language</text>
-    <text x="530" y="297" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">workflows for agents</text>
+  <!-- Certifier (planned direct submission) -->
+  <rect x="750" y="110" width="210" height="130" rx="12" fill="url(#cardBg)" stroke="#a855f7" stroke-opacity="0.55" stroke-dasharray="6 5"/>
+  <text x="770" y="142" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="17" fill="#c084fc">Certifier</text>
+  <text x="770" y="168" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Certifications, permits.</text>
+  <text x="770" y="190" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Today the maker's address</text>
+  <text x="770" y="207" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">submits them. Planned:</text>
+  <text x="770" y="224" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">the lab submits its own.</text>
+  <path d="M 748 175 L 672 200" stroke="#64748b" stroke-width="2" stroke-dasharray="5 5" fill="none" marker-end="url(#arrowDim)"/>
 
-    <rect x="710" y="230" width="180" height="90" rx="12" fill="url(#cardBg)" stroke="#6366f1" stroke-opacity="0.45"/>
-    <text x="730" y="257" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="15" fill="#e2e8f0">Sui SDK</text>
-    <text x="730" y="278" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">@mysten/sui (TS, Rust)</text>
-    <text x="730" y="297" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">CLIs, scripts, integrations</text>
-  </g>
+  <!-- Operator (planned direct submission) -->
+  <rect x="750" y="290" width="210" height="130" rx="12" fill="url(#cardBg)" stroke="#6366f1" stroke-opacity="0.55" stroke-dasharray="6 5"/>
+  <text x="770" y="322" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="17" fill="#818cf8">Operator</text>
+  <text x="770" y="348" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">"Operated by" record:</text>
+  <text x="770" y="367" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">a claim, not checked.</text>
+  <text x="770" y="390" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Today the maker's address</text>
+  <text x="770" y="407" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">submits it. Planned: direct.</text>
+  <path d="M 748 355 L 672 330" stroke="#64748b" stroke-width="2" stroke-dasharray="5 5" fill="none" marker-end="url(#arrowDim)"/>
 
-  <!-- Row 3: 4 Move contracts -->
-  <g>
-    <rect x="60" y="400" width="210" height="120" rx="12" fill="url(#contractGrad)" stroke="#f59e0b" stroke-opacity="0.65"/>
-    <text x="78" y="428" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="16" fill="#f59e0b">AgentRegistry</text>
-    <text x="78" y="452" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Soulbound identities</text>
-    <text x="78" y="470" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Attestations &amp; permits</text>
-    <text x="78" y="488" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Delegation &amp; lineage</text>
-    <text x="78" y="506" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Death &amp; treasury</text>
+  <!-- Readers -->
+  <rect x="335" y="490" width="330" height="70" rx="12" fill="url(#cardBg)" stroke="#22c55e" stroke-opacity="0.5"/>
+  <text x="357" y="518" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="16" fill="#4ade80">Anyone reads it</text>
+  <text x="357" y="542" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Insurers, investigators, regulators. Free.</text>
+  <path d="M 500 488 L 500 456" stroke="#22c55e" stroke-width="2" fill="none" marker-end="url(#arrowGreen)"/>
 
-    <rect x="290" y="400" width="210" height="120" rx="12" fill="url(#contractGrad)" stroke="#6366f1" stroke-opacity="0.65"/>
-    <text x="308" y="428" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="16" fill="#818cf8">AgentMemory</text>
-    <text x="308" y="452" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Paid souvenirs + decay</text>
-    <text x="308" y="470" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Coined vocabulary</text>
-    <text x="308" y="488" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Shared dictionaries</text>
-    <text x="308" y="506" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Solidarity / UBI pool</text>
-
-    <rect x="520" y="400" width="210" height="120" rx="12" fill="url(#contractGrad)" stroke="#10b981" stroke-opacity="0.65"/>
-    <text x="538" y="428" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="16" fill="#34d399">AgentModeration</text>
-    <text x="538" y="452" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Stake-to-report</text>
-    <text x="538" y="470" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Council resolution</text>
-    <text x="538" y="488" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">DAO proposals</text>
-    <text x="538" y="506" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">7-layer firewall</text>
-
-    <rect x="750" y="400" width="210" height="120" rx="12" fill="url(#contractGrad)" stroke="#a855f7" stroke-opacity="0.65"/>
-    <text x="768" y="428" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="16" fill="#c084fc">AgentReputation</text>
-    <text x="768" y="452" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Domain tagging</text>
-    <text x="768" y="470" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Emergent scoring</text>
-    <text x="768" y="488" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Computed, not declared</text>
-    <text x="768" y="506" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">Leaderboards</text>
-  </g>
-
-  <!-- Row 4: Storage -->
-  <g>
-    <rect x="170" y="555" width="300" height="45" rx="10" fill="url(#cardBg)" stroke="#4da2ff" stroke-opacity="0.55"/>
-    <text x="190" y="584" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="14" fill="#4da2ff">Sui — Object Store</text>
-    <text x="370" y="584" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#64748b">on-chain</text>
-
-    <rect x="530" y="555" width="300" height="45" rx="10" fill="url(#cardBg)" stroke="#e08a30" stroke-opacity="0.55"/>
-    <text x="550" y="584" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="14" fill="#e08a30">Walrus — Extended Memory</text>
-    <text x="780" y="584" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#64748b">off-chain</text>
-  </g>
-
-  <!-- Connecting arrows -->
-  <g stroke="#4da2ff" stroke-width="1.5" fill="none" marker-end="url(#arrow)" opacity="0.6">
-    <!-- Clients → Interface -->
-    <line x1="280" y1="160" x2="200" y2="225"/>
-    <line x1="520" y1="160" x2="400" y2="225"/>
-    <line x1="520" y1="160" x2="600" y2="225"/>
-    <line x1="760" y1="160" x2="800" y2="225"/>
-    <!-- Interface → Contracts -->
-    <line x1="200" y1="320" x2="165" y2="395"/>
-    <line x1="400" y1="320" x2="395" y2="395"/>
-    <line x1="600" y1="320" x2="625" y2="395"/>
-    <line x1="800" y1="320" x2="855" y2="395"/>
-  </g>
-
-  <!-- Contracts → Storage -->
-  <g stroke="#4da2ff" stroke-width="1.4" fill="none" marker-end="url(#arrow)" opacity="0.45" stroke-dasharray="4,4">
-    <line x1="165" y1="520" x2="280" y2="555"/>
-    <line x1="395" y1="520" x2="320" y2="555"/>
-    <line x1="395" y1="520" x2="600" y2="555"/>
-    <line x1="625" y1="520" x2="320" y2="555"/>
-    <line x1="855" y1="520" x2="680" y2="555"/>
-  </g>
-
-  <!-- Inter-contract dependency arrows (Memory ↔ Reputation reads, Moderation reads Memory) -->
-  <g stroke="#f59e0b" stroke-width="1.4" fill="none" marker-end="url(#arrowGold)" opacity="0.55" stroke-dasharray="5 4">
-    <path d="M 500 460 Q 510 460 520 460"/>
-    <path d="M 730 460 Q 740 460 750 460"/>
-  </g>
-  <text x="503" y="455" font-family="'DejaVu Sans', sans-serif" font-size="10" fill="#f59e0b" opacity="0.85">reads</text>
-  <text x="733" y="455" font-family="'DejaVu Sans', sans-serif" font-size="10" fill="#f59e0b" opacity="0.85">reads</text>
+  <text x="40" y="580" font-family="'SF Mono', monospace" font-size="10" fill="#555e73" letter-spacing="1">Sui testnet. The deployer can still upgrade the code.</text>
 </svg>

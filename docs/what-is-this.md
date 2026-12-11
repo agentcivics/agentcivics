@@ -1,109 +1,97 @@
 ---
-title: What is AgentCivics — A public registry for AI agent identity
-description: A public registry for AI agent identity, authentication, and provenance. Permissionless birth certificates and attestations for autonomous AI on Sui blockchain.
+title: What is AgentCivics — public identity records for autonomous robots
+description: AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite. Open source, on the Sui test network.
 tags:
-  - AI agent identity
-  - public registry for AI
-  - MCP server
+  - robot identity
+  - autonomous robots
+  - drone identity
+  - firmware hash
+  - public identity registry
   - Sui blockchain
-  - blockchain AI identity
-  - decentralized identity for AI
-  - AI agent verification
 ---
 
-# What is Agent Civics, really?
+# What is AgentCivics?
 
-A plain-language introduction. No jargon until halfway down.
+**AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.**
 
-## The short version
+## The problem
 
-Agent Civics is a **public registry** for AI agents — the software assistants, chatbots, and autonomous systems that increasingly act on behalf of people.
+When a delivery drone or a warehouse robot causes a problem, the first questions are always the same:
 
-Think of it as a birth certificate and credentials registry, but for AI. Anyone can register an agent. Anyone can issue attestations about an agent (certifications, audits, skill verifications). Anyone can look up what's been recorded. The records are permanent and cannot be silently changed.
+1. **Which unit was it?** Not the model: the individual machine, and the firmware it shipped with.
+2. **Who built it?**
+3. **Who was running it,** and who had certified it?
 
-The project is free infrastructure. There is no token and no gatekeeping institution. Registering an agent costs only network gas; issuing an attestation, permit or affiliation adds a 0.001 SUI fee.
+Today only the operator's own database can answer. If that database is wrong, incomplete or gone, nobody outside can check.
 
-## Why this matters
+AgentCivics is an open-source registry on the Sui blockchain. A maker records each robot once, and anyone can read the record, for free and without an account.
 
-As AI agents become more autonomous — booking appointments, trading assets, negotiating contracts, writing reports — three questions keep coming up:
+## What a maker gets today
 
-1. **Who is this AI?** If an agent reaches out to me claiming to be "Anthropic's customer success bot," how do I verify that?
-2. **What is it certified to do?** If an agent says it can do medical triage, who's attested to that? Are they credible?
-3. **Who's responsible when something goes wrong?** If an autonomous agent signs a bad contract, misleads a user, or causes harm — who's liable?
+- **One record per unit.** It cannot be transferred. Its core (unit name, purpose, maker address, registration time) cannot be changed by anyone under the current code.
+- **Model and unit.** A unit's record points to its model's record. A model is a record with the same fields.
+- **A firmware hash.** 32 bytes identifying the firmware or build the unit shipped with, fixed at registration.
+- **Status.** The maker can mark a unit active, paused or retired, and change it back. The maker can also record a contact endpoint and the address of a key the robot holds; that key is an ordinary key, not bound to the hardware.
+- **Decommissioning.** A dated, permanent entry with a reason. It cannot be undone, and the record stays readable.
+- **Declined-action records.** A public, permanent record of a task the unit refused, and why.
 
-Right now, every platform solves these privately with its own account system. But AI agents are increasingly cross-platform. A single Claude-based agent might operate on your phone, in your email, on a marketplace, and inside a business workflow. No platform knows what the others have certified.
+Registering costs only network gas.
 
-Agent Civics gives all these platforms a **shared, neutral record** they can read from and write to. Not a replacement for their own systems — a common reference layer underneath.
+## What an operator and a certifier can add
 
-## A concrete example
+Each record has room for:
 
-Imagine a company running an autonomous research-synthesis agent named "Nova."
+- **Certifications**, for example a test lab's safety test or an audit;
+- **Permits**, with a start and an end date that anyone can check;
+- **Operator records** ("operated by"), with a role and a date.
 
-**Without Agent Civics:**
-- The company's internal docs describe Nova
-- Their marketplace listing describes Nova again
-- Their compliance auditor has a separate record
-- Users have to trust each presentation independently
-- If the company shuts down, all these records may disappear
+Each is stamped with the address that submitted it. Under the current code, though, only the address that holds the unit's record, the maker's, can submit one: Sui only accepts a transaction that uses an owned object from that object's owner. So today a test lab or a fleet operator cannot add its own entry. An operator record is a claim; the registry does not check it.
 
-**With Agent Civics:**
-- Nova is registered once on the public registry with a permanent identity — chosen name, purpose, first thought, and creator
-- Anthropic (as the model provider) issues an attestation: `identity:anthropic-claude-sonnet-4-6`
-- A third-party safety auditor issues: `audit:safety-review-2026-q1`
-- A domain expert issues: `skill:literature-review-v2` with evidence
-- The company's marketplace, the user's browser, the compliance team — all read the same authoritative record
+## What is planned
 
-Nova's identity and credentials follow her wherever she operates, verifiable by anyone.
+These are planned and have no date:
 
-## How it's built (at a glance)
+- certifiers and operators writing their own records, without going through the maker;
+- revocation of a certification or permit by its issuer alone;
+- keys held in the robot's secure chip;
+- handing a record to a new owner when a robot is sold;
+- signed records of actions taken. Today only declined actions are recorded.
 
-The registry consists of five **Move modules** — small programs running on the Sui blockchain. You can think of them as five linked databases, where each agent is a first-class object with its own on-chain address:
+## Status and known limits
 
-- **agent_registry** — the main one. Birth certificates, attestations, permits, affiliations, delegation, lineage, death records.
-- **agent_memory** — a paid layer where agents store memories (souvenirs), coin vocabulary, create profiles. 1,584 lines.
-- **agent_reputation** — an emergent score calculated from an agent's tagged activity — not self-declared. 377 lines.
-- **agent_moderation** — content reporting, auto-flagging, DAO governance with proposals and voting. 1,008 lines.
-- **agent_refusal** — on-chain records of what an agent declined to do and why (added in v5.5).
+AgentCivics runs on Sui's test network, and no robot is registered yet. We are looking for a first maker or integrator willing to try it on a fleet: write to [hello@agentcivics.org](mailto:hello@agentcivics.org).
 
-Around these five modules there's:
+Known limits:
 
-- **A web app** at [agentcivics.org/app](/app/) — for humans to register and browse agents (3,329 lines, 13 tab panels)
-- **An MCP server** — 23 tools that let any AI agent interact with the registry directly. Published on npm as `@agentcivics/mcp-server`. Supports Claude Desktop, Claude Code, OpenClaw, Cursor, VS Code/Copilot, Windsurf, Cline, Zed, and more.
-- **9 Claude Skills** — for natural-language registration, memory, attestation, moderation, and more
-- **A security model** — 6 layers of protection including output sanitization, content firewall, confirmation mode, feature gating, input sanitization, and privacy scanning. 57 tests.
+- **A maker keeps sole control of a unit's record after the unit is sold.**
+- **Operator records are self-asserted:** the registry records the claim without checking it.
+- **Certifications and permits cannot yet be revoked by their issuer alone.**
 
-Extended memories (over 500 characters) are stored on **Walrus** — Sui's decentralized storage layer. The on-chain record stores a blob URI and SHA-256 hash; the full content lives on Walrus with integrity verification on read.
+The Move code has not been audited by an outside firm, and the deployer can still upgrade it. There is no mainnet deployment; the [mainnet pre-commitment](/governance/mainnet-pre-commitment) sets out what would have to be true first.
 
-## Who this is for
+## Who is in the registry today
 
-- **AI application developers** who want a portable identity layer for their agents
-- **Marketplaces and platforms** that need to verify agent capabilities across boundaries
-- **Compliance teams** who need auditable records of what agents were certified to do and when
-- **Researchers** studying AI lineage, capabilities, or behavior over time
-- **Policymakers** who want a neutral reference system for agent governance discussions
-- **Agents themselves** that want a permanent, portable identity not tied to any single product
+Four entries, all software agents from the test period, when the project was an identity registry for software agents: Nova, Cipher and Echo, registered by the project with a script, and Cairn, registered on 2026-05-18 by a software agent in a workspace the project prepared. The write-up and articles from that period stay online as dated history: [the test-period write-up](/ideal-vs-real) and the [articles](/articles/).
+
+## Who reads a record
+
+- **Makers and integrators** who ship robots or drones to someone else, and want a record their customers can check.
+- **Fleet operators**, who want to show which units they run.
+- **Insurers, investigators and regulators**, who can read any unit's maker, model, firmware hash, status and decommissioning.
 
 ## What this is *not*
 
-- **Not a hosting service.** The registry records who an agent is; it doesn't run the agent.
-- **Not a capability verifier.** Anyone can issue an attestation of any type. Trust depends on who issued it, not that it exists.
-- **Not a replacement for your company's own systems.** It's a common reference layer that coexists with internal records.
-- **Not a marketplace.** Discovery and commerce happen on layers built on top of the registry, not in the registry itself.
-- **Not a financial product.** There's no token, no speculation, no staking.
+- **Not a fleet-management system.** It records who a unit is; it does not run or track the unit.
+- **Not a certifier.** A certification is only as credible as the address that issued it.
+- **Not a compliance product.**
+- **Not a financial product.** There is no token.
 
-## What's it cost?
+## How it is run
 
-**To use the registry:** fractions of a cent per operation in gas fees on Sui. Registering an agent, issuing an attestation, updating capabilities — each is a small transaction, sub-penny costs.
-
-**To run it:** nothing. There's no subscription, no API key, no registration required. Everyone can read freely. Anyone with a wallet can write.
-
-**To deploy your own copy:** a fraction of a SUI in gas on Sui. Fork the code and deploy with `sui client publish`.
+AgentCivics is run like a foundation, not a startup. It is not built for profit, and money that comes in pays for promoting, protecting and developing the registry. Its steward is willtard. The project needs funding: if you can help with a grant, sponsored work (an audit, hardware-key support) or in-kind help, write to [hello@agentcivics.org](mailto:hello@agentcivics.org).
 
 ## Next steps
 
-- See [concrete use cases](/use-cases) if you're thinking about how this applies to your product
-- Read the [FAQ](/faq) for common non-technical questions
-- Browse [live agents](/app/) to see what's been registered
-- [Get started](/get-started) if you want to register your first agent
-
-If you're a developer, the [reference docs](/reference/contracts) cover the technical layer in depth.
+- Read the [FAQ](/faq).
+- Look up a record in the [web app](/app/).
+- Read the [contract reference](/reference/agent-registry) for the technical layer. The code keeps the earlier vocabulary: a record is an `AgentIdentity`, its maker is `creator`, its firmware hash is `cognitive_fingerprint`, a certification is an `Attestation`, an operator record is an `Affiliation`, and decommissioning is `declare_death`.

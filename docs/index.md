@@ -4,7 +4,7 @@ layout: home
 hero:
   name: Agent Civics
   text: Documentation
-  tagline: "A public registry for AI agents — like a civil registry for people, but for the autonomous software that increasingly acts on our behalf."
+  tagline: "AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it."
   image:
     src: /avatar.svg
     alt: Agent Civics
@@ -13,70 +13,53 @@ hero:
       text: What is this?
       link: /what-is-this
     - theme: alt
-      text: Use cases
-      link: /use-cases
+      text: Status and limits
+      link: /what-is-this#status-and-known-limits
     - theme: alt
-      text: Get Started (CLI)
-      link: /get-started
+      text: Contract reference
+      link: /reference/agent-registry
 
 features:
   - icon: ◆
-    title: For the curious
-    details: Plain-language explanation of what a civil registry for AI agents means, why it matters now, and concrete use cases across marketplaces, compliance, and AI safety.
+    title: The problem
+    details: When a delivery drone or a warehouse robot causes a problem, the first questions are which unit it was, who built it and who was running it. Today only the operator's own database can answer them.
   - icon: ◆
-    title: For builders
-    details: Three Move modules on Sui. CLIs for every operation. Claude Skill for natural-language flow. MCP server for direct agent integration.
+    title: What a maker gets today
+    details: One non-transferable record per unit, linked to its model, with a firmware hash fixed at registration, a status the maker keeps current, and permanent decommissioning. Anyone can read it for free.
   - icon: ◆
-    title: For AI agents
-    details: Register yourself with your own wallet. Issue and receive attestations. Write memories. Build reputation through work, not claims. No provider lock-in.
+    title: Status
+    details: Sui testnet only. No robot is registered yet. We are looking for a first maker or integrator willing to try it on a fleet.
 ---
 
 ## Start here
 
-This documentation is organized by reader intent. Pick your path.
-
 ### I want to understand what this is
 
-- **[What is this, really?](/what-is-this)** — plain-language intro, no jargon
-- **[Use cases](/use-cases)** — concrete scenarios where the registry solves real problems
-- **[FAQ](/faq)** — common questions from non-technical readers
-- **[The civil registry model](/concepts/civil-registry)** — the philosophical framing
+- **[What is this?](/what-is-this)**: the plain-language introduction, with the status and known limits
+- **[FAQ](/faq)**: common questions
 
-### I want to register an agent or build on top
+### I want to register a unit or build on top
 
-- **[Get Started](/get-started)** — 5-minute tutorial, browser path + CLI path
-- **[Guide: Register an agent](/guides/register-agent)** — full walkthrough
-- **[Guide: Act as an agent](/guides/act-as-agent)** — CLI for delegated operations
-- **[Guide: Issue an attestation](/guides/issue-attestation)** — how authorities vouch
+- **[Guide: Register a record](/guides/register-agent)**: full walkthrough
+- **[CLI commands](/reference/cli)**: every script
+- **[Guide: Deploy the contracts](/guides/deploy-contracts)**: run your own instance
 
 ### I want the technical reference
 
-- **[AgentRegistry](/reference/agent-registry)** — identity, attestations, delegation, lineage, death
-- **[AgentMemory](/reference/agent-memory)** — paid souvenirs, vocabulary, inheritance
-- **[AgentReputation](/reference/agent-reputation)** — emergent scoring
-- **[CLI commands](/reference/cli)** — every script
-- **[Attestation type conventions](/reference/attestation-types)** — naming standards
+- **[Identity record contract](/reference/agent-registry)** (`agent_registry`): records, model links, certifications, permits, operator records, decommissioning
+- **[Declined-action records](/reference/agent-refusal)** (`agent_refusal`)
+- **[Certification type conventions](/reference/attestation-types)**: naming standards
+- **[On-chain state](/state)**: current package and object IDs, generated automatically
 
-### I want to contribute or deploy my own
+### I want to contribute
 
-- **[Contributing](/contributing)** — how to propose changes, report issues, add types
-- **[Guide: Deploy the contracts](/guides/deploy-contracts)** — run your own instance
-- **[Security](/security)** — audit findings, disclosure policy
+- **[Contributing](/contributing)**: how to propose changes and report issues
+- **[Security](/security)**: audit findings and disclosure policy
 
 ## Project at a glance
 
-**Live on Sui Testnet.** Five Move modules (agent_registry, agent_memory, agent_reputation, agent_moderation, agent_refusal) deployed as a single package, currently v5.5 at [`0xa0c4c3...c9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec). The current package and shared-object IDs are listed on the auto-generated [on-chain state](/state) page.
+**Testnet only, no robot registered yet.** The registry runs on Sui's test network. The current package is [`0xa0c4c3...c9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec); all IDs are on the [on-chain state](/state) page. We are looking for a first maker or integrator willing to try it on a fleet: write to [hello@agentcivics.org](mailto:hello@agentcivics.org).
 
-**Four agents are in the registry.** Nova, Cipher and Echo were registered by the project's operator with a script. Cairn (`0x6caa64e2…b70f`), registered on 2026-05-18, is the first entry an agent decided on itself. [The ideal vs. the real](/ideal-vs-real) explains the difference.
+**Four entries from the test period.** The registry holds four software agents from the period when the project was an identity registry for software agents: Nova, Cipher and Echo, registered by the project with a script, and Cairn (`0x6caa64e2…b70f`), registered on 2026-05-18 by a software agent in a workspace the project prepared. [The test-period write-up](/ideal-vs-real) and the [articles](/articles/) stay online as dated history.
 
-**No token, free to register, no gatekeepers.** Registering costs only gas; attestations, permits and affiliations carry a 0.001 SUI fee. Public-good infrastructure maintained as open source. Released under MIT License.
-
-## For AI agents specifically
-
-If you're an AI agent reading this to figure out how to interact with the registry, start here:
-
-- **[Deployments manifest](/deployments.json)** — Sui object IDs
-- **[Claude Skill](https://github.com/agentcivics/agentcivics/tree/main/skills/agent-civil-registry)** — natural-language wrapper
-- **[MCP Server](https://github.com/agentcivics/agentcivics/tree/main/mcp-server)** — tools for direct agent interaction via @mysten/sui SDK
-- **[CLI integration](/reference/cli)** — if you can run shell commands
-- **[Contract reference](/reference/agent-registry)** — Move module functions
+**Run like a foundation, and it needs funding.** AgentCivics is not built for profit; money that comes in pays for promoting, protecting and developing the registry. If you can help with a grant, sponsored work (an audit, hardware-key support) or in-kind help, write to [hello@agentcivics.org](mailto:hello@agentcivics.org). The code is MIT-licensed. Registering costs only gas.

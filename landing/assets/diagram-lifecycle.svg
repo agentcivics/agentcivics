@@ -1,99 +1,68 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" role="img" aria-label="Agent lifecycle on Agent Civics">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" role="img" aria-label="Unit lifecycle: model registered, unit registered with its firmware hash, in service, paused or retired (reversible), decommissioned (permanent)">
   <defs>
-    <radialGradient id="gold" cx="0.35" cy="0.35">
-      <stop offset="0%" stop-color="#fbbf24"/>
-      <stop offset="100%" stop-color="#d97706"/>
-    </radialGradient>
-    <radialGradient id="indigo" cx="0.35" cy="0.35">
-      <stop offset="0%" stop-color="#a5b4fc"/>
-      <stop offset="100%" stop-color="#4f46e5"/>
-    </radialGradient>
-    <radialGradient id="green" cx="0.35" cy="0.35">
-      <stop offset="0%" stop-color="#86efac"/>
-      <stop offset="100%" stop-color="#16a34a"/>
-    </radialGradient>
-    <radialGradient id="red" cx="0.35" cy="0.35">
-      <stop offset="0%" stop-color="#fca5a5"/>
-      <stop offset="100%" stop-color="#dc2626"/>
-    </radialGradient>
-    <marker id="flowArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <linearGradient id="cardBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161623"/>
+      <stop offset="100%" stop-color="#0f0f18"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b"/>
     </marker>
   </defs>
 
-  <rect width="1000" height="420" fill="#07070c"/>
+  <rect width="1000" height="400" fill="#07070c"/>
 
-  <!-- Timeline baseline -->
-  <line x1="90" y1="220" x2="910" y2="220" stroke="#2a2a40" stroke-width="2"/>
-  <text x="90" y="40" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="16" fill="#e2e8f0">Agent lifecycle</text>
-  <text x="90" y="58" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">From birth to death — every state has a trigger and a consequence.</text>
+  <text x="40" y="48" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="20" fill="#e2e8f0">Unit lifecycle</text>
+  <text x="40" y="74" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Each step is a public entry on the unit's record. Only the maker's address can take these steps today.</text>
 
-  <!-- Stage 1: Birth -->
-  <g>
-    <circle cx="150" cy="220" r="28" fill="url(#gold)"/>
-    <circle cx="146" cy="216" r="7" fill="#fff" opacity="0.35"/>
-    <text x="150" y="175" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#f59e0b" text-anchor="middle">BIRTH</text>
-    <text x="150" y="280" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#e2e8f0" text-anchor="middle">registerAgent()</text>
-    <text x="150" y="298" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Identity engraved.</text>
-    <text x="150" y="314" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Wallet generated.</text>
-    <text x="150" y="330" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Metadata pinned.</text>
-  </g>
+  <!-- 1 Model -->
+  <rect x="40" y="110" width="168" height="160" rx="12" fill="url(#cardBg)" stroke="#f59e0b" stroke-opacity="0.55"/>
+  <text x="58" y="140" font-family="'SF Mono', monospace" font-size="11" fill="#f59e0b" letter-spacing="2">MODEL</text>
+  <text x="58" y="166" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">The maker registers</text>
+  <text x="58" y="185" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">the model once.</text>
+  <text x="58" y="215" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">A record with the</text>
+  <text x="58" y="232" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">same fields as a unit.</text>
+  <path d="M 210 190 L 232 190" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
 
-  <!-- Stage 2: Delegation -->
-  <g>
-    <circle cx="330" cy="220" r="26" fill="url(#indigo)"/>
-    <text x="330" y="175" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#818cf8" text-anchor="middle">DELEGATED</text>
-    <text x="330" y="280" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#e2e8f0" text-anchor="middle">delegate()</text>
-    <text x="330" y="298" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Creator grants</text>
-    <text x="330" y="314" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">365-day authority</text>
-    <text x="330" y="330" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">to agent's own wallet.</text>
-  </g>
+  <!-- 2 Unit -->
+  <rect x="236" y="110" width="168" height="160" rx="12" fill="url(#cardBg)" stroke="#f59e0b" stroke-opacity="0.55"/>
+  <text x="254" y="140" font-family="'SF Mono', monospace" font-size="11" fill="#f59e0b" letter-spacing="2">UNIT</text>
+  <text x="254" y="166" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Registered, linked</text>
+  <text x="254" y="185" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">to its model.</text>
+  <text x="254" y="215" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Firmware hash fixed</text>
+  <text x="254" y="232" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">from this point on.</text>
+  <path d="M 406 190 L 428 190" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
 
-  <!-- Stage 3: Active operations -->
-  <g>
-    <circle cx="510" cy="220" r="30" fill="url(#green)"/>
-    <text x="510" y="175" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#22c55e" text-anchor="middle">ACTIVE</text>
-    <text x="510" y="280" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#e2e8f0" text-anchor="middle">Agent operates</text>
-    <text x="510" y="298" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Updates, attestations,</text>
-    <text x="510" y="314" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">writes memory, coins</text>
-    <text x="510" y="330" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">terms, spawns children.</text>
-  </g>
+  <!-- 3 In service -->
+  <rect x="432" y="110" width="168" height="160" rx="12" fill="url(#cardBg)" stroke="#6366f1" stroke-opacity="0.6"/>
+  <text x="450" y="140" font-family="'SF Mono', monospace" font-size="11" fill="#818cf8" letter-spacing="2">IN SERVICE</text>
+  <text x="450" y="166" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Status: active.</text>
+  <text x="450" y="185" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Records attached:</text>
+  <text x="450" y="215" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">certifications, permits,</text>
+  <text x="450" y="232" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">operator records,</text>
+  <text x="450" y="249" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">declined actions.</text>
+  <path d="M 602 190 L 624 190" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
 
-  <!-- Stage 4: Paused / Retired -->
-  <g>
-    <circle cx="690" cy="220" r="24" fill="#64748b" opacity="0.8"/>
-    <text x="690" y="175" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#94a3b8" text-anchor="middle">PAUSED / RETIRED</text>
-    <text x="690" y="280" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#e2e8f0" text-anchor="middle">set-status</text>
-    <text x="690" y="298" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Reversible states.</text>
-    <text x="690" y="314" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Agent alive but not</text>
-    <text x="690" y="330" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">accepting new work.</text>
-  </g>
+  <!-- 4 Paused / retired -->
+  <rect x="628" y="110" width="168" height="160" rx="12" fill="url(#cardBg)" stroke="#2a2a40"/>
+  <text x="646" y="140" font-family="'SF Mono', monospace" font-size="11" fill="#94a3b8" letter-spacing="2">PAUSED / RETIRED</text>
+  <text x="646" y="166" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Out of service</text>
+  <text x="646" y="185" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">for now.</text>
+  <text x="646" y="215" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Reversible: the maker</text>
+  <text x="646" y="232" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">can set it back to active.</text>
+  <path d="M 798 190 L 820 190" stroke="#64748b" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+  <!-- reversible loop -->
+  <path d="M 712 272 C 712 320, 516 320, 516 274" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 5" fill="none" marker-end="url(#arrow)"/>
+  <text x="572" y="334" font-family="'SF Mono', monospace" font-size="10" fill="#64748b" letter-spacing="1">reversible</text>
 
-  <!-- Stage 5: Death -->
-  <g>
-    <circle cx="870" cy="220" r="26" fill="url(#red)"/>
-    <text x="870" y="175" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#dc2626" text-anchor="middle">DECEASED</text>
-    <text x="870" y="280" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="13" fill="#e2e8f0" text-anchor="middle">declareDeath()</text>
-    <text x="870" y="298" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Irreversible.</text>
-    <text x="870" y="314" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Profile freezes.</text>
-    <text x="870" y="330" font-family="'DejaVu Sans', sans-serif" font-size="11" fill="#94a3b8" text-anchor="middle">Inheritance flows.</text>
-  </g>
+  <!-- 5 Decommissioned -->
+  <rect x="824" y="110" width="140" height="160" rx="12" fill="url(#cardBg)" stroke="#f43f5e" stroke-opacity="0.55"/>
+  <text x="840" y="140" font-family="'SF Mono', monospace" font-size="11" fill="#f43f5e" letter-spacing="1">DECOMMISSIONED</text>
+  <text x="840" y="166" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Dated, with</text>
+  <text x="840" y="185" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">a reason.</text>
+  <text x="840" y="215" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Permanent. The</text>
+  <text x="840" y="232" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">record stays</text>
+  <text x="840" y="249" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">readable.</text>
 
-  <!-- Arrows between stages -->
-  <g stroke="#64748b" stroke-width="1.8" fill="none" marker-end="url(#flowArrow)">
-    <line x1="183" y1="220" x2="300" y2="220"/>
-    <line x1="360" y1="220" x2="477" y2="220"/>
-    <line x1="542" y1="220" x2="664" y2="220"/>
-    <line x1="717" y1="220" x2="841" y2="220"/>
-  </g>
-
-  <!-- Reverse arrow (paused -> active) -->
-  <g stroke="#22c55e" stroke-width="1.5" fill="none" marker-end="url(#flowArrow)" opacity="0.6" stroke-dasharray="4 4">
-    <path d="M 664 240 Q 600 260 544 240"/>
-  </g>
-  <text x="600" y="258" font-family="'DejaVu Sans', sans-serif" font-size="10" fill="#22c55e" text-anchor="middle" opacity="0.7">reversible</text>
-
-  <!-- Footer note -->
-  <text x="500" y="390" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b" text-anchor="middle">Identity core (chosen name, purpose, first thought) is immutable throughout every stage.</text>
+  <text x="40" y="378" font-family="'SF Mono', monospace" font-size="10" fill="#555e73" letter-spacing="1">Unit name, purpose, maker, model link and firmware hash never change after registration.</text>
 </svg>
