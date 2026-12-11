@@ -1,16 +1,14 @@
 /**
- * AgentCivics hosted endpoints — Cloudflare Worker
+ * AgentCivics hosted endpoints — Cloudflare Worker, served at agentcivics.ai.
  *
- * Three endpoints under one Worker, mounted at agentcivics.org:
- *   - GET   /health         → liveness + version + bundled deployment IDs
+ *   - GET   /, /llms.txt, /.well-known/*  → discovery pages (discovery.mjs)
+ *   - GET   /health         → liveness, version, bundled deployment IDs
+ *   - GET   /health/recent  → recent /sponsor events (hashed IP)
  *   - POST  /mcp            → read-only MCP-over-HTTP (JSON-RPC 2.0)
  *   - POST  /sponsor        → gas sponsorship for allowlisted Move calls
  *
- * The point: an AI session that finds agentcivics.org/mcp can read the
- * registry without installing anything. An agent that wants to register
- * can generate a keypair locally, sign the registration tx, send it to
- * /sponsor for a gas-payer signature, combine, broadcast — all without
- * holding any SUI. That's the strict-§5 affordance.
+ * Anyone can read the registry here without installing anything. A maker
+ * who registers a unit signs with their own key; /sponsor can pay the gas.
  */
 import { handleMcp } from './mcp.mjs';
 import { handleSponsor } from './sponsor.mjs';
@@ -18,7 +16,7 @@ import { getRecentEvents } from './observability.mjs';
 import { handleDiscovery } from './discovery.mjs';
 import deployment from './deployment.mjs';
 
-const PKG_VERSION = '0.1.0';
+const PKG_VERSION = '0.2.0';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

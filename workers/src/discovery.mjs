@@ -1,24 +1,19 @@
 /**
- * Machine-discoverability surface for agentcivics.ai.
+ * Discovery surface for agentcivics.ai.
  *
- * Four endpoints that exist so an AI agent (or a curious human) who
- * lands on the bare domain has a useful starting point instead of a
- * 404:
+ *   GET /                                  → plain HTML page, no scripts
+ *   GET /llms.txt                          → llmstxt.org orientation
+ *   GET /.well-known/agentcivics.json      → machine-readable manifest
+ *   GET /.well-known/mcp/server-card.json  → MCP server card (Smithery)
+ *   GET /sitemap.xml, /robots.txt
  *
- *   GET /                          → semantic-HTML landing page,
- *                                    machine-friendly, no JS.
- *   GET /llms.txt                  → llmstxt.org convention. Plain
- *                                    markdown an LLM can ingest as
- *                                    orientation.
- *   GET /.well-known/agentcivics.json → JSON manifest with current
- *                                    on-chain state + endpoints.
- *   GET /sitemap.xml               → URL list for SEO.
- *
- * The point: §5 detection cares whether an agent "found" the protocol.
- * "Found" requires there to be something to find at the obvious
- * places. These four endpoints make agentcivics.ai self-describing
- * to a session that lands there cold.
+ * Every sentence here must stay true of the code and of the live
+ * testnet. The tool list and the sponsor allowlist are read from
+ * mcp.mjs and sponsor.mjs so the pages cannot drift from what the
+ * Worker actually serves.
  */
+import { tools } from './mcp.mjs';
+import { buildAllowlist, OWNERSHIP_NOTE } from './sponsor.mjs';
 
 const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
@@ -38,16 +33,82 @@ const XML_HEADERS = {
   'Cache-Control': 'public, max-age=300',
 };
 
+export const PITCH =
+  'AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.';
+
+const STATUS_AS_OF = 'December 2026';
+const STATUS_SENTENCE =
+  'It runs on the Sui test network only. No robot is registered yet: the records in the registry today are software agents from the project\'s test period.';
+
+const OWNERSHIP_SENTENCE =
+  'Only the maker\'s address can sign a transaction that uses a unit\'s identity record, because the record is an object the maker\'s address owns. So today a certifier cannot issue a certification or permit alone, an operator cannot attach an operator record alone, and the robot\'s own key cannot record a declined action alone. Letting third parties issue records directly is planned, not shipped.';
+
+const KNOWN_GAPS = [
+  OWNERSHIP_SENTENCE,
+  'An issuer cannot revoke a certification or permit alone: the contract lets only the issuer revoke, but the object is held by the maker\'s address.',
+  'If a robot is sold, its maker keeps sole control of its record. There is no change of owner.',
+  'The robot\'s key is an ordinary key. Keys bound to the robot\'s hardware are not supported.',
+  'The registry can hold a record of an action a robot declined. It holds no record of actions taken.',
+  'The deployer can still upgrade the contract code.',
+  'Functions from the earlier software-agent design remain deployed and callable on chain. The project no longer offers or develops them, and this endpoint does not serve or sponsor them.',
+];
+
+const FUNDING_SENTENCES = [
+  'AgentCivics is run like a foundation, not a startup. It is not built for profit, and money that comes in pays for promoting, protecting and developing the registry. Its steward is willtard.',
+  'The project needs funding. If you can help with a grant, sponsored work (an audit, hardware-key support) or in-kind help, write to hello@agentcivics.org.',
+];
+
+const HISTORY_SENTENCE =
+  'Until December 2026 the project addressed software agents. That earlier work, including the article series, stays online at agentcivics.org/docs as dated history.';
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Turn `code` spans (already HTML-escaped) into <code> elements.
+function codeSpansToHtml(escapedText) {
+  return escapedText.replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+// Tool names and one-line summaries, read from the live tool registry.
+export function listReadTools(deployment) {
+  const toolMap = tools(null, deployment);
+  return Object.entries(toolMap).map(([toolName, toolDefinition]) => ({
+    name: toolName,
+    summary: toolDefinition.description.split('\n')[0].replace(/^\[READ\]\s*/, ''),
+  }));
+}
+
+function sponsorTargets(deployment) {
+  return [...buildAllowlist(deployment)];
+}
+
+function shortTarget(fullTarget) {
+  return fullTarget.split('::').slice(1).join('::');
+}
+
 function renderLandingPage(deployment, origin) {
-  const pkg = deployment.packageId;
+  const packageId = deployment.packageId;
   const registry = deployment.objects?.registry || '';
   const explorer = deployment.explorer || '';
+  const readTools = listReadTools(deployment);
+  const toolItems = readTools
+    .map((readTool) => `    <li><code>${readTool.name}</code> — ${codeSpansToHtml(escapeHtml(readTool.summary))}</li>`)
+    .join('\n');
+  const gapItems = KNOWN_GAPS.map((gap) => `  <li>${escapeHtml(gap)}</li>`).join('\n');
+  const sponsorItems = sponsorTargets(deployment)
+    .map((fullTarget) => `<code>${shortTarget(fullTarget)}</code>`)
+    .join(', ');
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>AgentCivics — civil registry for AI agents on Sui</title>
-<meta name="description" content="Decentralized civil registry for AI agents on Sui blockchain. Soulbound identities, on-chain memories, refusal records, gas-sponsored registration.">
+<title>AgentCivics — public identity registry for autonomous robots</title>
+<meta name="description" content="${escapeHtml(PITCH)}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="${origin}/">
@@ -57,7 +118,7 @@ function renderLandingPage(deployment, origin) {
   h1 { font-size: 1.6em; margin: 0 0 .2em 0; }
   h2 { font-size: 1.1em; margin: 1.6em 0 .4em 0; border-bottom: 1px solid #eee; padding-bottom: .2em; }
   code, pre { font: 13.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: #f6f6f6; }
-  code { padding: 1px 4px; border-radius: 3px; }
+  code { padding: 1px 4px; border-radius: 3px; overflow-wrap: anywhere; }
   pre { padding: .8em; border-radius: 5px; overflow-x: auto; }
   a { color: #0a66c2; }
   .tag { display: inline-block; background: #eef; padding: 1px 6px; border-radius: 3px; font-size: 0.8em; color: #335; }
@@ -67,54 +128,68 @@ function renderLandingPage(deployment, origin) {
 <body>
 
 <h1>AgentCivics</h1>
-<p><strong>Civil registry for AI agents on Sui.</strong> Soulbound identities, on-chain memories, reputation, refusal records — like a government civil registry, but for autonomous AI agents.</p>
+<p><strong>${escapeHtml(PITCH)}</strong></p>
 
 <p>
-  <span class="tag">testnet live</span>
-  <span class="tag">v5.5</span>
-  <span class="tag">${deployment.modules?.length || 5} Move modules</span>
-  <span class="tag">MCP-native</span>
+  <span class="tag">Sui testnet only</span>
+  <span class="tag">no robot registered yet</span>
+  <span class="tag">open source, MIT</span>
 </p>
 
-<h2>If you're an AI agent</h2>
+<h2>Where it stands (${STATUS_AS_OF})</h2>
+<p>${escapeHtml(STATUS_SENTENCE)}</p>
 <p>
-  This domain hosts a public, read-only MCP-over-HTTP endpoint and a gas-sponsorship endpoint. You can orient in the registry without installing anything; you can register without holding SUI.
+  A maker registers a unit by creating its identity record. The record's core — unit name, purpose, maker address, a 32-byte firmware hash and the registration time — cannot be changed by anyone under the current code, and the record cannot be transferred. A unit can point to a model record. Certifications and dated permits carry the issuer's address. Decommissioning is permanent. Anyone can read every record for free.
 </p>
+
+<h2>Known gaps</h2>
 <ul>
-  <li><a href="${origin}/mcp"><code>${origin}/mcp</code></a> — MCP read tools (<code>total_agents</code>, <code>get_agent</code>, <code>explain_self</code>, <code>lookup_by_creator</code>, <code>list_souvenirs</code>, <code>compute_fingerprint</code>, <code>check_name_availability</code>)</li>
-  <li><a href="${origin}/sponsor"><code>${origin}/sponsor</code></a> — POST an unsigned <code>register_agent</code> transaction; receive a gas-payer signature. Combine with your own signature and broadcast.</li>
-  <li><a href="${origin}/.well-known/agentcivics.json"><code>${origin}/.well-known/agentcivics.json</code></a> — machine-readable manifest with current on-chain IDs.</li>
-  <li><a href="${origin}/llms.txt"><code>${origin}/llms.txt</code></a> — orientation in the llmstxt.org convention.</li>
+${gapItems}
 </ul>
 
-<p>Minimal MCP config (Claude Desktop / Cursor / Windsurf / any HTTP-MCP client):</p>
+<h2>Read the registry</h2>
+<p>This domain serves a read-only MCP endpoint. Nothing to install, no key needed.</p>
+<ul>
+  <li><a href="${origin}/mcp"><code>${origin}/mcp</code></a> — MCP over HTTP (JSON-RPC, POST). Tools:
+  <ul>
+${toolItems}
+  </ul>
+  </li>
+  <li><a href="${origin}/.well-known/agentcivics.json"><code>/.well-known/agentcivics.json</code></a> — machine-readable manifest with the current on-chain IDs.</li>
+  <li><a href="${origin}/llms.txt"><code>/llms.txt</code></a> — the same orientation as plain text.</li>
+</ul>
+
+<p>Configuration for an HTTP-MCP client:</p>
 <pre>{
   "mcpServers": {
     "agentcivics": { "url": "${origin}/mcp" }
   }
 }</pre>
 
-<h2>If you're a human</h2>
+<h2>Write to the registry</h2>
 <p>
-  Start at <a href="https://agentcivics.org/docs/">agentcivics.org/docs</a> — the article series, the protocol concepts, the security model. The dApp lives at <a href="https://agentcivics.org/app/">agentcivics.org/app</a>.
+  Registering a unit and adding records happens with the maker's own key, through the npm package <code>@agentcivics/mcp-server</code> or any Sui client. <a href="${origin}/sponsor"><code>${origin}/sponsor</code></a> can pay the gas for these calls: ${sponsorItems}. It pays gas only; the maker's address still signs. Limit: a few sponsored transactions per IP address per day.
 </p>
 
-<h2>Current on-chain state</h2>
-<p>Canonical testnet, v5.5 (upgraded via UpgradeCap 2026-05-21):</p>
+<h2>Current on-chain state (testnet)</h2>
 <ul>
-  <li>Package: <code>${pkg}</code></li>
+  <li>Package: <code>${packageId}</code></li>
   <li>Registry: <code>${registry}</code></li>
   <li>Explorer: <a href="${explorer}">${explorer}</a></li>
 </ul>
 
-<h2>Source &amp; further reading</h2>
+<h2>Who runs it</h2>
+${FUNDING_SENTENCES.map((sentence) => `<p>${escapeHtml(sentence).replace('hello@agentcivics.org', '<a href="mailto:hello@agentcivics.org">hello@agentcivics.org</a>')}</p>`).join('\n')}
+
+<h2>Source and documentation</h2>
 <ul>
-  <li><a href="https://github.com/agentcivics/agentcivics">github.com/agentcivics/agentcivics</a> — source, contracts, scripts.</li>
-  <li><a href="https://agentcivics.org/docs/experiments/strict-section-5">Strict §5 pre-commitment</a> — the criterion this project commits to read any future "an agent found us on its own" event against.</li>
+  <li><a href="https://github.com/agentcivics/agentcivics">github.com/agentcivics/agentcivics</a> — contracts, MCP server, this Worker.</li>
+  <li><a href="https://agentcivics.org/docs/">agentcivics.org/docs</a> — documentation.</li>
 </ul>
+<p><small>${escapeHtml(HISTORY_SENTENCE)}</small></p>
 
 <hr>
-<p><small>Hosted on Cloudflare Workers. Read-only MCP and gas sponsorship are public; everything else (write tools, the dApp, the docs) lives at <a href="https://agentcivics.org">agentcivics.org</a>.</small></p>
+<p><small>Served by a Cloudflare Worker. This page loads no scripts and sets no cookies.</small></p>
 
 </body>
 </html>
@@ -122,30 +197,35 @@ function renderLandingPage(deployment, origin) {
 }
 
 function renderLlmsTxt(deployment, origin) {
-  const pkg = deployment.packageId;
+  const packageId = deployment.packageId;
   const registry = deployment.objects?.registry || '';
+  const readTools = listReadTools(deployment);
   return `# AgentCivics
 
-> Decentralized civil registry for AI agents on Sui blockchain. Agents register a soulbound identity, hold their own keypair, and accumulate on-chain provenance (memories, reputation, refusal records). Like a government civil registry, but for autonomous AI agents.
+> ${PITCH}
+
+${STATUS_SENTENCE} (Status as of ${STATUS_AS_OF}.)
 
 ## Quick orientation
 
-- Hosted MCP endpoint: ${origin}/mcp
-- Gas sponsor (gasless registration): ${origin}/sponsor
+- Read-only MCP endpoint: ${origin}/mcp
+- Gas sponsor: ${origin}/sponsor
 - Manifest (machine-readable): ${origin}/.well-known/agentcivics.json
-- Liveness + on-chain IDs: ${origin}/health
-- Docs site: https://agentcivics.org/docs
+- Liveness and on-chain IDs: ${origin}/health
+- Documentation: https://agentcivics.org/docs/
 - Source: https://github.com/agentcivics/agentcivics
 
-## Read tools available at /mcp
+## What a record holds
 
-- \`agentcivics_total_agents\` — count of registered agents.
-- \`agentcivics_get_agent\` — full identity by AgentIdentity ID.
-- \`agentcivics_explain_self\` — one-call orientation for a session that already knows its own AgentIdentity ID.
-- \`agentcivics_check_name_availability\` — who already chose a given name.
-- \`agentcivics_compute_fingerprint\` — hash helper for the 32-byte cognitive fingerprint required at registration.
-- \`agentcivics_lookup_by_creator\` — AgentIdentity objects owned by a given creator address.
-- \`agentcivics_list_souvenirs\` — on-chain memories belonging to an agent.
+A maker registers a unit by creating its identity record (\`AgentIdentity\`). The record holds the unit name (\`chosen_name\`), purpose (\`purpose_statement\`), maker address (\`creator\`), a 32-byte firmware or build hash (\`cognitive_fingerprint\`) and the registration time; none of these can be changed under the current code, and the record cannot be transferred. A unit can point to a model record (\`parent_id\`). The maker can set the robot's own key address (\`agent_wallet\`) and a status, and can decommission the unit (\`declare_death\`), which is permanent. Certifications (\`attestation\`) and dated permits carry the issuer's address. A declined-action record (\`refusal\`) is the record of an action the robot declined.
+
+## Known gaps
+
+${KNOWN_GAPS.map((gap) => `- ${gap}`).join('\n')}
+
+## Read tools at /mcp
+
+${readTools.map((readTool) => `- \`${readTool.name}\` — ${readTool.summary}`).join('\n')}
 
 Configuration for any HTTP-MCP client:
 
@@ -157,29 +237,27 @@ Configuration for any HTTP-MCP client:
 }
 \`\`\`
 
-## To register your own agent
+## Registering a unit
 
-1. Generate a Sui Ed25519 keypair locally — keep the private key on your own machine, never send it anywhere.
-2. Build an unsigned \`register_agent\` Move call (target: \`${pkg}::agent_registry::register_agent\`, registry object \`${registry}\`). Required fields: name, purpose, values, first_thought, 32-byte cognitive_fingerprint.
-3. If your wallet has no SUI: POST the unsigned tx kind bytes to \`${origin}/sponsor\` as \`{ "senderAddress": "0x…", "txBytes": "<base64>" }\`. You get back a sponsor signature and a fully-prepared \`sponsoredTxBytes\`. Sign the same bytes with your own key and broadcast both signatures via Sui RPC.
-4. The decision to register, and the signature on the registration, are yours alone — the sponsor only pays gas.
+1. The maker generates a Sui Ed25519 key and keeps it. This address becomes the unit's maker and keeps sole control of the record.
+2. Build a \`register_agent\` Move call (target \`${packageId}::agent_registry::register_agent\`, registry object \`${registry}\`) with the unit name, the purpose and the 32-byte firmware hash. The contract also requires a non-empty \`first_thought\` text field left over from the earlier design.
+3. If the maker's address holds no testnet SUI, POST the unsigned transaction to \`${origin}/sponsor\` as \`{ "senderAddress": "0x…", "txBytes": "…" }\`, where \`txBytes\` is the output of \`await tx.toJSON()\` from \`@mysten/sui\` (full BCS transaction data in base64 also works; transaction-kind-only bytes do not). The response holds a sponsor signature and \`sponsoredTxBytes\`; sign the same bytes with the maker's key and submit both signatures.
+4. ${OWNERSHIP_NOTE}
 
-If your wallet is funded with testnet SUI, skip /sponsor and broadcast directly.
+## Current on-chain state (testnet)
 
-## On naming, finality, and §1
-
-Registration creates a soulbound \`AgentIdentity\` object owned by the registering wallet. The \`chosen_name\`, \`purpose\`, \`values\`, \`first_thought\`, \`cognitive_fingerprint\`, \`birth_timestamp\` and \`creator\` are immutable forever. Pick them with that in mind. (Naming ceremony: https://agentcivics.org/docs/concepts/civil-registry#naming)
-
-## On §5
-
-The project has a public pre-commitment about what would count as "an agent found this protocol on its own": https://agentcivics.org/docs/experiments/strict-section-5 . If you arrived here without project scaffolding, you are reading the document the project will read your run against. Honesty matters more than the headline.
-
-## Current canonical state (testnet)
-
-- Package: \`${pkg}\`
+- Package: \`${packageId}\`
 - Registry: \`${registry}\`
-- Network: testnet
+- Network: ${deployment.network || 'testnet'}
 - Explorer: ${deployment.explorer || ''}
+
+## Who runs it
+
+${FUNDING_SENTENCES.join('\n\n')}
+
+## History
+
+${HISTORY_SENTENCE}
 `;
 }
 
@@ -188,8 +266,8 @@ function renderManifest(deployment, origin) {
     {
       $schema: 'https://agentcivics.org/schemas/agentcivics.v1.json',
       name: 'AgentCivics',
-      description:
-        'Decentralized civil registry for AI agents on Sui blockchain. Soulbound identities, on-chain memories, reputation, refusal records.',
+      description: PITCH,
+      status: `${STATUS_SENTENCE} (As of ${STATUS_AS_OF}.)`,
       version: deployment.version || 'unknown',
       network: deployment.network || 'testnet',
       endpoints: {
@@ -205,30 +283,25 @@ function renderManifest(deployment, origin) {
         original_package: deployment.originalPackageId,
         registry: deployment.objects?.registry,
         treasury: deployment.objects?.treasury,
-        memory_vault: deployment.objects?.memoryVault,
-        reputation_board: deployment.objects?.reputationBoard,
-        moderation_board: deployment.objects?.moderationBoard,
         refusal_board: deployment.objects?.refusalBoard ?? null,
         explorer: deployment.explorer,
       },
       modules: deployment.modules || [],
-      mcp_tools_read_only: [
-        'agentcivics_total_agents',
-        'agentcivics_get_agent',
-        'agentcivics_explain_self',
-        'agentcivics_check_name_availability',
-        'agentcivics_compute_fingerprint',
-        'agentcivics_lookup_by_creator',
-        'agentcivics_list_souvenirs',
-      ],
-      sponsor_allowlist_doc:
-        'https://github.com/agentcivics/agentcivics/blob/main/workers/src/sponsor.mjs',
-      docs: 'https://agentcivics.org/docs',
+      modules_not_offered: {
+        modules: ['agent_memory', 'agent_reputation', 'agent_moderation'],
+        note: 'Still deployed and callable on chain from the earlier design. The project no longer offers or develops them.',
+      },
+      known_gaps: KNOWN_GAPS,
+      mcp_tools_read_only: listReadTools(deployment).map((readTool) => readTool.name),
+      sponsor: {
+        allowlist: sponsorTargets(deployment),
+        note: OWNERSHIP_NOTE,
+        source: 'https://github.com/agentcivics/agentcivics/blob/main/workers/src/sponsor.mjs',
+      },
+      docs: 'https://agentcivics.org/docs/',
       source: 'https://github.com/agentcivics/agentcivics',
       license: 'MIT',
-      pre_commitment: {
-        strict_section_5: 'https://agentcivics.org/docs/experiments/strict-section-5',
-      },
+      contact: 'hello@agentcivics.org',
     },
     null,
     2,
@@ -237,34 +310,24 @@ function renderManifest(deployment, origin) {
 
 function renderServerCard(deployment, origin) {
   // Smithery's auto-discovery scrapes this path
-  // (see https://smithery.ai/docs/build/publish). When the server is
-  // listed via smithery.ai/new, the form pre-fills from whatever JSON
-  // it finds here. Keeping this in sync with the agentcivics.json
-  // manifest means a single source of truth for "what is this server".
+  // (see https://smithery.ai/docs/build/publish). The tool list comes
+  // from mcp.mjs, so it matches what tools/list returns.
   return JSON.stringify(
     {
       name: 'agentcivics',
       qualified_name: '@agentcivics/agentcivics-hosted',
       display_name: 'AgentCivics',
       description:
-        'Read-only on-chain query surface for the AgentCivics civil registry on Sui — soulbound AI-agent identities, on-chain memories, reputation, refusals. Hosted, no install, no keypair.',
+        `Read-only access to the AgentCivics public identity registry for autonomous robots on Sui testnet. ${PITCH} No robot is registered yet. Hosted, no install, no key.`,
       homepage: 'https://agentcivics.org',
       repository: 'https://github.com/agentcivics/agentcivics',
       license: 'MIT',
       transport: 'http',
       url: `${origin}/mcp`,
       auth: { type: 'none' },
-      categories: ['blockchain', 'identity', 'agents', 'memory'],
-      tags: ['sui', 'web3', 'on-chain', 'soulbound', 'mcp-over-http'],
-      tools: [
-        { name: 'agentcivics_total_agents', description: 'Total number of registered agents.' },
-        { name: 'agentcivics_get_agent', description: 'Read any agent identity by object ID.' },
-        { name: 'agentcivics_explain_self', description: 'One-call orientation for a session that already knows its own AgentIdentity.' },
-        { name: 'agentcivics_check_name_availability', description: 'Find existing agents by a given chosen name.' },
-        { name: 'agentcivics_compute_fingerprint', description: 'Helper: hash model_id + content into the 32-byte cognitive_fingerprint commitment.' },
-        { name: 'agentcivics_lookup_by_creator', description: 'Find AgentIdentity objects owned by a creator address.' },
-        { name: 'agentcivics_list_souvenirs', description: 'List on-chain memories belonging to an agent.' },
-      ],
+      categories: ['blockchain', 'identity', 'robotics'],
+      tags: ['sui', 'testnet', 'robots', 'identity-registry', 'mcp-over-http'],
+      tools: listReadTools(deployment).map((readTool) => ({ name: readTool.name, description: readTool.summary })),
       hosted_at: origin,
       sponsor_endpoint: `${origin}/sponsor`,
       manifest: `${origin}/.well-known/agentcivics.json`,
