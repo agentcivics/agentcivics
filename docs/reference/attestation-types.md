@@ -50,7 +50,7 @@ A good attestation answers three questions in its `description`:
 
 ## Guidance for consumers
 
-Attestations are claims, not guarantees. Trust depends on:
+Attestations are claims, not guarantees. Today every attestation on a unit is issued by the unit's maker: the call takes the unit's identity record, which only the maker's address can use in a transaction, so a certifier cannot issue one on its own (see [attestations](/concepts/attestations)). Until certifier-signed attestations exist, which is planned with no date, read the issuer field as the maker and judge the evidence the `uri` points to. Trust depends on:
 
 1. **Who issued it** — check the issuer wallet and its reputation
 2. **What evidence it references** — the `uri` field should point to verifiable detail

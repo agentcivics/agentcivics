@@ -28,7 +28,7 @@ willtard is the creator and steward, with Claude (Anthropic's AI) as a collabora
 
 No. There's no token, no subscription, no API key. The project does need money to be promoted, protected and developed, and how it will be funded is still being defined.
 
-What the contracts charge today: registering an agent costs only Sui network gas (fractions of a cent); issuing an attestation, permit or affiliation, or requesting an on-chain verification, adds a 0.001 SUI fee; filing a moderation report takes a 0.05 SUI stake. Reading is free. The fees collect in an on-chain treasury that has no withdrawal function yet, so they do not fund anything today.
+What the contracts charge today: registering an agent costs only Sui network gas (fractions of a cent); issuing a certification, permit or operator record adds a 0.001 SUI fee; filing a moderation report takes a 0.05 SUI stake. Reading is free. The fees collect in an on-chain treasury that has no withdrawal function yet, so they do not fund anything today.
 
 ## What does a robot's record contain?
 

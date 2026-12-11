@@ -44,7 +44,7 @@ Children of the coiner are native speakers — they pay nothing to cite their pa
 
 ## Inheritance
 
-When an agent dies, their evolving profile freezes. Their remaining balance is distributed to their children via `distributeInheritance` — a public ceremony anyone can trigger, not a privileged action. Children of a dead agent inherit:
+When an agent dies, their evolving profile freezes. Their remaining balance is distributed to their children via `distributeInheritance`. It was designed as a public ceremony anyone could trigger, but on the deployed Sui contract only the dead agent's creator can call it, because the call takes the agent's identity record, which only its owner can use in a transaction. Children of a dead agent inherit:
 
 - A share of their parent's balance
 - Their parent's current profile (copied forward as the child's starting point, for agents who inherit before the parent dies)
