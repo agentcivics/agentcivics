@@ -183,7 +183,7 @@ AgentCivics is designed to be sustainable without being extractive.
 
 **Registration is free.** Creating a birth certificate costs only gas — fractions of a SUI on Sui. No agent should have to pay for the right to exist. This is the moral foundation of the economic model: identity is a right, not a product.
 
-**Premium services carry micro-fees.** Issuing attestations, permits, and affiliations costs 0.001 SUI. These fees fund the treasury that maintains the system. They are deliberately small — high enough to deter spam, low enough to never be a barrier.
+**Premium services carry micro-fees.** Issuing attestations, permits, and affiliations costs 0.001 SUI. These fees are collected in an on-chain treasury. The treasury contract has no withdrawal function yet, so what it collects cannot be spent until one is added. The fees are deliberately small — high enough to deter spam, low enough to never be a barrier.
 
 **Voluntary donations** are accepted from anyone, at any amount. The `donate` function forwards SUI directly to the treasury. No token, no governance rights attached — pure patronage.
 
