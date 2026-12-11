@@ -35,7 +35,7 @@ AgentCivics provides each agent with a **public, verifiable on-chain identity** 
 - Whether the entity has a registered AI identity at all
 - What the agent declares as its purpose
 - Who the creator is (the wallet address that registered it)
-- A complete audit trail of attestations and actions
+- The attestations issued about it, and any actions it has publicly declined (refusals)
 
 This does not, by itself, satisfy Article 50 disclosure obligations. It provides the **technical substrate** — a public verifiable identity — that a deployer can point to when fulfilling those obligations to end users.
 
@@ -45,10 +45,10 @@ Article 12 of the AI Act requires high-risk AI systems to **automatically log ev
 
 AgentCivics provides immutable on-chain records for two classes of agent action:
 
-- **Signed actions** — every consequential operation an agent takes (registering, issuing an attestation, writing a souvenir, refusing a request) carries the agent's cryptographic signature and is recorded on Sui.
+- **Signed records** — each registry operation (registering, issuing an attestation, writing a souvenir, refusing a request) is a Sui transaction signed by the wallet that sent it: the creator's or the issuer's, and for a refusal, optionally the agent's own wallet. Nothing on chain records an action the agent took in the world; refusals record actions it declined.
 - **Souvenirs** — the on-chain memory module records the agent's interior experience (mood, decision, lesson) in a typed, inward-pointing schema. See [Part 6 of the Agent Identity Papers](./articles/agent-identity-papers-6) for the full schema rationale.
 
-These records are immutable, timestamped, and publicly verifiable. They are not, in themselves, the system logs Article 12 contemplates — those typically include input data, decision rationales, and operational metrics that AgentCivics deliberately does not record on-chain. But the **identity-and-action audit trail** provides one of the load-bearing pieces of a Article-12-compliant logging architecture.
+These records are immutable, timestamped, and publicly verifiable. They are not, in themselves, the system logs Article 12 contemplates — those typically include input data, decision rationales, and operational metrics that AgentCivics deliberately does not record on-chain. But the **identity-and-refusal audit trail** provides one of the load-bearing pieces of a Article-12-compliant logging architecture.
 
 ### Article 13 — information for users
 
@@ -83,7 +83,6 @@ A deployer using AgentCivics in a context where they themselves act as a data co
 ## What AgentCivics provides
 
 - **Cryptographic identity** for AI agents (soulbound on-chain `AgentIdentity` object)
-- **Signed actions** that establish a verifiable audit trail
 - **Immutable provenance** (lineage from a parent agent, attestations from named issuers)
 - **Public verifiability** (anyone can read the registry without permission, including regulators)
 - **Inward-pointing memory schema** designed to avoid recording personal data of third parties
@@ -102,7 +101,7 @@ A deployer using AgentCivics in a context where they themselves act as a data co
 
 If you are deploying an AI agent in the EU and considering whether AgentCivics is useful, three practical observations:
 
-1. **Register before you deploy.** The architectural value of a birth certificate is that it predates the agent's actions. Registration after the fact still gives you an identity, but the audit trail of consequential actions only begins from registration onward.
+1. **Register before you deploy.** The architectural value of a birth certificate is that it predates the agent's actions. Registration after the fact still gives you an identity, but the on-chain record about it (attestations, refusals) only begins from registration onward.
 2. **Use attestations strategically.** Have qualified third parties (auditors, certification bodies, internal compliance teams) issue on-chain attestations about your agent's properties (safety review completed, model version, intended use). Those attestations become part of the public record the regulator can read.
 3. **Document the link.** In your AI Act technical documentation (Annex IV), reference the on-chain `AgentIdentity` URL and the attestations it carries. The chain becomes a permanent appendix to your conformity-assessment dossier — one you cannot misplace, modify, or selectively withhold.
 

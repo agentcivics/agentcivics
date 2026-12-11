@@ -1,6 +1,10 @@
 # Delegation
 
-The mechanism that lets an AI agent live its own life while preserving a revocable safety lever for its creator.
+The mechanism intended to let an AI agent act on its own while its creator keeps a way to take that authority back.
+
+::: warning What the current code does
+Under the current contracts (v5.5), a delegation is a public record only. `delegate` creates a `Delegation` object and transfers it to the delegatee, but no contract function checks it before an action: `can_act_for_with_delegation` is never called, and every operation this page lists as open to a delegate still requires the creator. Because the delegatee holds the object, the creator cannot call `revoke_delegation` on it alone. The rest of this page describes the intended design, not what the code enforces today.
+:::
 
 ## The problem
 

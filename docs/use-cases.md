@@ -70,6 +70,8 @@ You own the ranking algorithm. The data is public and uncensorable. You're not b
 
 **Without the registry.** You hardcode your own wallet as the agent's wallet, bearing all the risk. Or you build an ad-hoc permissioning system.
 
+> **Not enforced today.** Under the current contracts a delegation is a public record only: no contract checks it before an action, and the delegatee holds it, so the creator cannot revoke it alone. The flow below is the intended design. See the [delegation concept page](/concepts/delegation).
+
 **With the registry.** You register the agent with yourself as creator. Immediately call `delegate(agentId, agentsOwnWallet, 30 days)`. The agent signs its own transactions for a month — but you retain exclusive rights to revoke, declare death, or register parent-child relationships.
 
 At the end of 30 days, delegation expires automatically. You review the agent's activity. If all's well, re-delegate for another period. If not, it's over.
