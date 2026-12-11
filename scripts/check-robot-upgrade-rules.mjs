@@ -25,6 +25,16 @@
  *    constants and functions. No source file of the package may define a
  *    `macro fun`: a macro's body is pasted where it is called, so a rule
  *    about function bodies would not see it.
+ *    No attribute in the package may hold a string literal: a string can carry
+ *    text that looks like another attribute (`#[ext(note = b"] #[test_only")]`).
+ *    Attributes are read as the compiler reads them, strings skipped.
+ *
+ * 0b. The compiler agrees. The package is built (a plain `sui move build`,
+ *    no network), and the functions the compiler publishes in `config`
+ *    (name, visibility, entry, and the source code each comes from, from the
+ *    build's debug information) must be exactly those this check read as
+ *    published. Any trick that makes the check misread the source then fails,
+ *    whatever it is.
  *
  * 1. Frozen functions. `authorize_upgrade`, `commit_upgrade` and
  *    `deposit_upgrade_cap` skip the version guard, so every published version
@@ -79,7 +89,8 @@
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -161,12 +172,60 @@ const collapsed = (text) => text.replace(/\s+/g, ' ').trim();
  * attributes, its text without them, and, for a function, its name,
  * visibility and body. Test-only items are marked.
  */
+/**
+ * The attributes at the start of an item's text, each without its `#[` and
+ * `]`, and the rest of the text. A `]` inside a string literal does not end
+ * an attribute: `#[ext(note = b"] #[test_only")]` is one attribute, as the
+ * compiler reads it, not two.
+ */
+function leadingAttributes(text) {
+  const attributes = [];
+  let rest = text;
+  let hasStringLiteral = false;
+  while (rest.startsWith('#[')) {
+    let depth = 0;
+    let index = 1;
+    for (; index < rest.length; index += 1) {
+      const character = rest[index];
+      if (character === '"') {
+        hasStringLiteral = true;
+        index += 1;
+        while (index < rest.length && rest[index] !== '"') index += rest[index] === '\\' ? 2 : 1;
+        continue;
+      }
+      if (character === '[') depth += 1;
+      if (character === ']') {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+    }
+    attributes.push(rest.slice(2, index).trim());
+    rest = rest.slice(index + 1).trimStart();
+  }
+  return { attributes, rest, hasStringLiteral };
+}
+
 /** The names an attribute's top level lists: `test, expected_failure(abort_code = 1)` gives test and expected_failure. */
 function attributeNames(attribute) {
   const names = [];
   let depth = 0;
   let entry = '';
+  let inString = false;
+  let escaped = false;
   for (const character of `${attribute},`) {
+    // Characters inside a string literal (`b"..."`) are text, not syntax.
+    if (inString) {
+      entry += character;
+      if (escaped) escaped = false;
+      else if (character === '\\') escaped = true;
+      else if (character === '"') inString = false;
+      continue;
+    }
+    if (character === '"') {
+      inString = true;
+      entry += character;
+      continue;
+    }
     if (character === '(') depth += 1;
     if (character === ')') depth -= 1;
     if (character === ',' && depth === 0) {
@@ -185,12 +244,7 @@ export function moduleItems(sourceWithoutComments) {
     const text = current.trim();
     current = '';
     if (!text) return;
-    const attributes = [];
-    let rest = text;
-    for (let match = rest.match(/^#\[([^\]]*)\]\s*/); match; match = rest.match(/^#\[([^\]]*)\]\s*/)) {
-      attributes.push(match[1].trim());
-      rest = rest.slice(match[0].length);
-    }
+    const { attributes, rest, hasStringLiteral } = leadingAttributes(text);
     // Test-only when one attribute is itself named test_only, test or
     // random_test (`#[test, expected_failure(...)]` included). A name merely
     // mentioned inside another attribute, as in `#[ext(test_only)]`, does not
@@ -198,7 +252,7 @@ export function moduleItems(sourceWithoutComments) {
     const isTestOnly = attributes.some((attribute) => attributeNames(attribute).some((name) => ['test_only', 'test', 'random_test'].includes(name)));
     const functionMatch = rest.match(/^((?:public(?:\s*\(\s*\w+\s*\))?\s+|entry\s+|native\s+|macro\s+)*)fun\s+(\w+)/);
     const constantMatch = rest.match(/^const\s+(\w+)\s*:\s*(\w+)\s*=\s*([^;]+);$/);
-    const item = { attributes, isTestOnly, text: rest, kind: 'other' };
+    const item = { attributes, attributeHasStringLiteral: hasStringLiteral, isTestOnly, text: rest, kind: 'other' };
     if (functionMatch) {
       const modifiers = functionMatch[1];
       item.kind = 'function';
@@ -246,9 +300,14 @@ export function moduleItems(sourceWithoutComments) {
   return items;
 }
 
+/** Every item of one source file, test-only ones included. */
+function allItems(path) {
+  return moduleItems(withoutComments(readFileSync(path, 'utf8').replace(/\r\n/g, '\n')));
+}
+
 /** The items of one source file that reach the chain (test-only items left out). */
 function publishedItems(path) {
-  return moduleItems(withoutComments(readFileSync(path, 'utf8').replace(/\r\n/g, '\n'))).filter((item) => !item.isTestOnly);
+  return allItems(path).filter((item) => !item.isTestOnly);
 }
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
@@ -256,7 +315,10 @@ const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 function sourceFiles(packageDirectory) {
   const sourcesDirectory = join(packageDirectory, 'sources');
   return readdirSync(sourcesDirectory).filter((fileName) => fileName.endsWith('.move')).sort()
-    .map((fileName) => ({ fileName, items: publishedItems(join(sourcesDirectory, fileName)) }));
+    .map((fileName) => {
+      const everyItem = allItems(join(sourcesDirectory, fileName));
+      return { fileName, items: everyItem.filter((item) => !item.isTestOnly), itemsWithStringAttributes: everyItem.filter((item) => item.attributeHasStringLiteral) };
+    });
 }
 
 /** Names of functions a body calls directly: `name(`, `module::name(`, or a method on `config`. */
@@ -281,8 +343,11 @@ export function declaredVersion(packageDirectory = DEFAULT_PACKAGE_DIRECTORY) {
 /** Rule 0: everything in config.move is something the rules can read; no macro anywhere in the package. */
 function readabilityProblems(files, configItems) {
   const problems = [];
-  for (const { fileName, items } of files) {
+  for (const { fileName, items, itemsWithStringAttributes } of files) {
     for (const item of items.filter((candidate) => candidate.isMacro)) problems.push(`${fileName} defines macro fun ${item.name}; macros are refused, because the rules cannot see what a macro does where it is used`);
+    // Nothing in the package needs one, and a string can carry text that
+    // looks like another attribute (`#[ext(note = b"] #[test_only")]`).
+    for (const item of itemsWithStringAttributes) problems.push(`${fileName}: an attribute holds a string literal, before ${collapsed(item.text).slice(0, 60)}; refused, because a string in an attribute can make code look like test code`);
   }
   for (const item of configItems) {
     if (!READABLE_ITEM_KINDS.has(item.kind)) problems.push(`config.move holds an item the rules cannot read: ${collapsed(item.text).slice(0, 80)}`);
@@ -402,7 +467,7 @@ function guardProblems(configItems) {
       ? `assert_current_version(${configParameter[1]});assert_admin(${configParameter[1]},${contextParameter[1]});`
       : null;
     if (!expected || !withoutSpaces(item.body).startsWith(expected)) {
-      problems.push(`${item.name} can change Config but does not open with \`assert_current_version(<config>); assert_admin(<config>, <ctx>);\`${contextParameter ? '' : ' (it takes no TxContext, so it cannot check the admin)'}: migrate would not lock it out of older versions, or someone other than the council could call it`);
+      problems.push(`${item.name} can change Config but does not open with \`assert_current_version(<config>); assert_admin(<config>, <ctx>);\`${contextParameter ? '' : ' (it takes no TxContext, so it cannot check the admin)'}: migrate would not lock it out of older versions, or someone other than the council could call it. If a new feature really needs such a function, change this rule in scripts/check-robot-upgrade-rules.mjs in the same pull request, where reviewers see it`);
     }
   }
   return problems;
@@ -421,6 +486,116 @@ export function structuralProblems(packageDirectory = DEFAULT_PACKAGE_DIRECTORY)
     declaredVersion(packageDirectory);
   } catch (error) {
     problems.push(error.message);
+  }
+  return problems;
+}
+
+// ── the compiler's view ──────────────────────────────────────────────────
+
+/**
+ * Builds the package in a scratch copy (a plain build, which needs no
+ * network) and returns what the compiler made of config.move: the compiled
+ * module (base64), its debug information (where each function's code comes
+ * from in the source), and the source bytes those positions refer to.
+ */
+function buildConfigModule(packageDirectory) {
+  const scratchDirectory = mkdtempSync(join(tmpdir(), 'agentcivics-robot-rules-'));
+  try {
+    const copiedPackage = join(scratchDirectory, 'package');
+    cpSync(packageDirectory, copiedPackage, { recursive: true, filter: (sourcePath) => sourcePath !== join(packageDirectory, 'build') });
+    const configDirectory = join(scratchDirectory, 'sui-config');
+    mkdirSync(configDirectory);
+    writeFileSync(join(configDirectory, 'sui.keystore'), '[]');
+    writeFileSync(join(configDirectory, 'client.yaml'), [
+      '---', 'keystore:', `  File: ${join(configDirectory, 'sui.keystore')}`, 'envs:', '  - alias: build',
+      '    rpc: "http://127.0.0.1:9"', '    ws: ~', '    basic_auth: ~', 'active_env: build', 'active_address: ~', '',
+    ].join('\n'));
+    try {
+      execFileSync('sui', ['move', 'build', '--build-env', 'testnet', '--path', copiedPackage], {
+        encoding: 'utf8', env: { ...process.env, SUI_CONFIG_DIR: configDirectory }, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (error) {
+      throw new Error(`the package does not build: ${`${error.stdout ?? ''}${error.stderr ?? error.message}`.trim().split('\n').filter((line) => !/^(INCLUDING DEPENDENCY|BUILDING) /.test(line)).slice(-6).join(' ')}`);
+    }
+    const buildDirectory = join(copiedPackage, 'build');
+    const [packageName] = readdirSync(buildDirectory).filter((name) => existsSync(join(buildDirectory, name, 'bytecode_modules', 'config.mv')));
+    if (!packageName) throw new Error('the build has no config module');
+    return {
+      moduleBase64: readFileSync(join(buildDirectory, packageName, 'bytecode_modules', 'config.mv')).toString('base64'),
+      debugInfo: JSON.parse(readFileSync(join(buildDirectory, packageName, 'debug_info', 'config.json'), 'utf8')),
+      sourceBytes: readFileSync(join(copiedPackage, 'sources', 'config.move')),
+    };
+  } finally {
+    rmSync(scratchDirectory, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The functions of a compiled module, read with `sui move disassemble`:
+ * name, visibility ('public', 'package' or 'private') and whether it is entry.
+ */
+function compiledFunctions(moduleBase64) {
+  const scratchDirectory = mkdtempSync(join(tmpdir(), 'agentcivics-robot-disassembly-'));
+  try {
+    const modulePath = join(scratchDirectory, 'config.mv');
+    writeFileSync(modulePath, Buffer.from(moduleBase64, 'base64'));
+    const disassembly = execFileSync('sui', ['move', 'disassemble', modulePath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+    const functions = [];
+    for (const line of disassembly.split('\n')) {
+      const header = line.match(/^((?:entry |public(?:\(\w+\))? |native )*)([A-Za-z_]\w*)\(.*\{$/);
+      if (!header) continue;
+      const modifiers = header[1];
+      functions.push({
+        name: header[2],
+        visibility: /public\(/.test(modifiers) ? 'package' : /public /.test(modifiers) ? 'public' : 'private',
+        isEntry: /\bentry\b/.test(modifiers),
+      });
+    }
+    if (functions.length === 0) throw new Error('sui move disassemble printed no function');
+    return functions;
+  } finally {
+    rmSync(scratchDirectory, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Compares what the compiler publishes in config with what this check read
+ * as published: the same functions (name, visibility, entry), and for each
+ * one the same code (the source span the compiler's debug information gives
+ * must be the text this check read under that name). A difference means the
+ * source text misled the check (an attribute, a string, a construct it does
+ * not model), so its other rules looked at the wrong code. Builds the package.
+ */
+export function compilerProblems(packageDirectory = DEFAULT_PACKAGE_DIRECTORY) {
+  let built;
+  let compiled;
+  try {
+    built = buildConfigModule(packageDirectory);
+    compiled = compiledFunctions(built.moduleBase64);
+  } catch (error) {
+    return [error.message];
+  }
+  const describe = ({ name, visibility, isEntry }) => `${isEntry ? 'entry ' : ''}${visibility} ${name}`;
+  const readItems = (sourceFiles(packageDirectory).find((file) => file.fileName === 'config.move')?.items ?? [])
+    .filter((item) => item.kind === 'function' && !item.isMacro);
+  const readFunctions = readItems.map((item) => describe({ name: item.name, visibility: item.isPublic ? 'public' : item.isPackage ? 'package' : 'private', isEntry: item.isEntry }));
+  const problems = [];
+  const remaining = [...readFunctions];
+  for (const compiledFunction of compiled.map(describe)) {
+    const index = remaining.indexOf(compiledFunction);
+    if (index === -1) problems.push(`the compiler publishes \`${compiledFunction}\` in config, which this check did not read as published code: the source text misleads the check; refused`);
+    else remaining.splice(index, 1);
+  }
+  for (const readFunction of remaining) problems.push(`this check read \`${readFunction}\` as published code in config, but the compiler does not publish it so: the source text misleads the check; refused`);
+  // The code behind each name: the compiler's source span against the item this check read.
+  const sourceSpan = ({ start, end }) => built.sourceBytes.subarray(start, end).toString('utf8');
+  for (const compiledFunction of Object.values(built.debugInfo.function_map ?? {})) {
+    const name = sourceSpan(compiledFunction.definition_location);
+    const compiledText = collapsed(withoutComments(sourceSpan(compiledFunction.location)));
+    const readItem = readItems.filter((item) => item.name === name);
+    if (readItem.length === 1 && !collapsed(readItem[0].text).includes(compiledText)) {
+      problems.push(`the compiler publishes a different ${name} than the one this check read (another definition of the same name, hidden from the check): the source text misleads the check; refused`);
+    }
   }
   return problems;
 }
@@ -497,7 +672,20 @@ if (isMain) {
     console.log('FAIL  Upgrade rules (readable source, frozen functions, control fields, guards):');
     for (const problem of structural) console.log(`  - ${problem}`);
   } else {
-    console.log(`pass  Upgrade rules (a net under the council's own reading of the diff, not a proof): ${Object.keys(FROZEN_FUNCTIONS).join(', ')} are unchanged and migrate opens as pinned; no macro and nothing unreadable; the admin, pending admin, version and upgrade key are written only where allowed; every other callable function that can change Config opens with the version guard and the admin check.`);
+    console.log(`pass  Upgrade rules (a net under the council's own reading of the diff, not a proof): ${Object.keys(FROZEN_FUNCTIONS).join(', ')} are unchanged and migrate opens as pinned; no macro, no string in an attribute, and nothing the check cannot classify; the admin, pending admin, version and upgrade key are written only where allowed; every other callable function that can change Config opens with the version guard and the admin check.`);
+  }
+  let compiledProblems;
+  try {
+    compiledProblems = compilerProblems(packageDirectory);
+  } catch (error) {
+    compiledProblems = [error.message];
+  }
+  if (compiledProblems.length) {
+    failed = true;
+    console.log("FAIL  The compiler's functions of config match the ones the check read:");
+    for (const problem of compiledProblems) console.log(`  - ${problem}`);
+  } else {
+    console.log("pass  The compiler's functions of config match the ones the check read (name, visibility, entry and source code).");
   }
   const { problems, summary } = versionProblems(packageDirectory);
   if (problems.length) {

@@ -91,7 +91,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { declaredVersion as declaredVersionOf, structuralProblems } from './check-robot-upgrade-rules.mjs';
+import { compilerProblems, declaredVersion as declaredVersionOf, structuralProblems } from './check-robot-upgrade-rules.mjs';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_PACKAGE_DIRECTORY = join(REPOSITORY_ROOT, 'move-robot');
@@ -884,7 +884,7 @@ async function stepContext(step, network, options, { forPrepare = false } = {}) 
       refuse(`This checkout's VERSION is ${context.packageBuild.version}, but version ${lastPublishedVersion} is already published. Raise VERSION in move-robot/sources/config.move above ${lastPublishedVersion}; otherwise migrate could never lock out the version this upgrade replaces.`);
     }
     if (context.packageBuild.digestHex === deployment.verified.packageDigest) refuse('The new build is identical to the published package; there is nothing to upgrade.');
-    const ruleProblems = structuralProblems(packageDirectory);
+    const ruleProblems = [...structuralProblems(packageDirectory), ...compilerProblems(packageDirectory)];
     if (ruleProblems.length) refuse(`The new version breaks the upgrade rules (scripts/check-robot-upgrade-rules.mjs): ${ruleProblems.join('; ')}`);
     return context;
   }

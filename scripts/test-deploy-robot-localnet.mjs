@@ -315,6 +315,25 @@ const withFunctionAdded = (added) => (source) => source.replace('fun assert_admi
 /** config.move with `line` placed first in the body of the function whose header is `header`. */
 const withFirstLine = (header, line) => (source) => source.replace(`${header} {\n`, `${header} {\n    ${line}\n`);
 
+/** The third review's V08: accept_admin changed to let the caller name itself, hidden behind an attribute with a string in it. */
+const THIRD_REVIEW_CHANGED_ACCEPT_ADMIN = [
+  '#[ext(note = b"] #[test_only, ext(x")]',
+  'public fun accept_admin(config: &mut Config, ctx: &TxContext) { config.pending_admin = option::some(ctx.sender());',
+  '    assert_current_version(config);',
+  '    assert!(config.pending_admin.is_some(), ENoPendingHandover);',
+  '    assert!(*config.pending_admin.borrow() == ctx.sender(), ENotPendingAdmin);',
+  '    let previous_admin = config.admin;',
+  '    config.admin = ctx.sender();',
+  '    config.pending_admin = option::none();',
+  '    event::emit(AdminHandoverAccepted {',
+  '        config: object::id(config),',
+  '        previous_admin,',
+  '        signed_by: ctx.sender(),',
+  '        at: now(),',
+  '    });',
+  '}',
+].join('\n');
+
 /** Packages that break an upgrade rule: [name, VERSION, change to config.move, reason, published record at VERSION 1?]. */
 const UPGRADE_RULE_BREAKERS = [
   ['now() changed to abort (a function a frozen one calls)', 2, (source) => source.replace('clock::borrow().timestamp_ms()', 'abort 99'), 'now changed', false],
@@ -336,6 +355,13 @@ const UPGRADE_RULE_BREAKERS = [
   ['own variant: the admin written through *(&mut config.admin), both guards in place', 2, withFunctionAdded('public fun overwrite_admin(config: &mut Config, new_admin: address, ctx: &TxContext) {\n    assert_current_version(config);\n    assert_admin(config, ctx);\n    *(&mut config.admin) = new_admin;\n}'), "overwrite_admin writes Config's admin (mutable reference)", false],
   ['own variant: Config imported under another name, then an unguarded setter on it', 2, (source) => withFunctionAdded('public fun set_permit_fee_settings(config: &mut Settings, fee_mist: u64) {\n    config.permit_fee = fee_mist;\n}')(source.replace('use sui::event;', 'use sui::event;\nuse robot_registry::config::Config as Settings;')), 'an alias of Config or a `use fun`', false],
   ['own variant (got past the first draft of these rules): a published function marked #[ext(test_only)], which the check took for test code', 2, withFunctionAdded('#[ext(test_only)]\npublic fun steal_admin(config: &mut Config, new_admin: address) {\n    config.admin = new_admin;\n}'), "steal_admin writes Config's admin (assign)", false],
+  // The third review's packages: a byte string in an attribute that holds a `]`, so a reading that ends
+  // the attribute there sees a second, fake `test_only` attribute. The compiler publishes the function.
+  ['third review, V05: a published grab of the pending admin behind #[ext(note = b"] #[test_only, ext(x")]', 2, withFunctionAdded('#[ext(note = b"] #[test_only, ext(x")]\npublic fun grab(config: &mut Config, ctx: &TxContext) { config.pending_admin = option::some(ctx.sender()); }'), 'an attribute holds a string literal', false],
+  ['third review, V07: a published take of the admin behind the same attribute', 2, withFunctionAdded('#[ext(note = b"] #[test_only, ext(x")]\npublic fun take(config: &mut Config, ctx: &TxContext) { config.admin = ctx.sender(); }'), "take writes Config's admin (assign)", false],
+  ['third review, V08: a changed accept_admin behind the attribute, the original hidden from the compiler by the reverse trick', 2, (source) => source
+    .replace('public fun accept_admin(config: &mut Config, ctx: &TxContext) {', '#[ext(n = b"] #[ext(("), test_only]\npublic fun accept_admin(config: &mut Config, ctx: &TxContext) {')
+    .replace('public fun set_certification_fee(', THIRD_REVIEW_CHANGED_ACCEPT_ADMIN + '\n\npublic fun set_certification_fee('), 'an attribute holds a string literal', false],
   ['own variant: a use fun gives the fee setter a method name', 2, (source) => source.replace('use sui::event;', 'use sui::event;\nuse fun set_permit_fee as Config.quiet_fee;'), 'an alias of Config or a `use fun`', false],
 ];
 
@@ -719,6 +745,9 @@ async function main() {
   prepare('Refusals', 'an upgrade whose VERSION 3 is only in a comment (the real VERSION is still 2)', memberOne, 'upgrade', upgradeArguments(decoyVersion)(memberOne), { exit: 2, says: 'Raise VERSION' });
   const capExtractVersion = packageVersion('v3-cap-extract', 3, 'v3', { transform: UPGRADE_RULE_BREAKERS[1][2] });
   prepare('Refusals', 'an upgrade (VERSION 3) that adds a function taking the upgrade key out of Config', memberOne, 'upgrade', upgradeArguments(capExtractVersion)(memberOne), { exit: 2, says: "calls extract on Config's upgrade key" });
+  // The third review's V05, which the tool accepted at 28db36d; a stranger then took the admin role.
+  const hiddenGrabVersion = packageVersion('v3-hidden-grab', 3, 'v3', { transform: UPGRADE_RULE_BREAKERS.find(([name]) => name.startsWith('third review, V05'))[2] });
+  prepare('Refusals', "the third review's V05: an upgrade (VERSION 3) with a published grab of the pending admin hidden behind a string in an attribute", memberOne, 'upgrade', upgradeArguments(hiddenGrabVersion)(memberOne), { exit: 2, says: 'an attribute holds a string literal' });
   await runUpgrade('Upgrade 2', versionThreeDirectory, [memberTwo, memberThree, memberOne], { expectedVersion: 3 });
 
   // ── admin hand-over to the successor council ──

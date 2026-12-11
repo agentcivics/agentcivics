@@ -188,8 +188,10 @@ three conditions.
    pending admin, the version or the upgrade key; if a callable function that
    takes `Config` other than as `&Config` does not open with the version guard
    and the admin check; if `config.move` has a macro, a `use fun` or another
-   name for `Config`; and if an upgrade does not raise `VERSION` above the
-   last published version. CI and the deploy tool both run it.
+   name for `Config`, or an attribute holds a string; if the functions the
+   compiler publishes in `config` (names, visibility, entry, source code)
+   differ from the ones it read; and if an upgrade does not raise `VERSION`
+   above the last published version. CI and the deploy tool both run it.
 3. **Gas.** Every step pays gas with every coin the council holds, so
    executing any step makes every envelope prepared before it stale, even one
    that was fully signed and dropped. Past 200 coins, a `merge-coins` step
@@ -206,6 +208,15 @@ no file it depends on changed (renames and non-ASCII names included). Whether
 to make it a required check is still open (below).
 
 **Still open:**
+
+- **Optional, not done: make delaying the council cost more.** Today any coin
+  of 1 MIST sent to the council between a prepare and a sign forces a new
+  prepare. Paying gas only with the council's coins of at least a small
+  threshold (for example 0.01 SUI), and ignoring smaller ones, would keep
+  abandoned envelopes stale (they only ever paid with coins above the
+  threshold, and the next step spends all of those) while making each
+  delaying coin cost its sender the threshold. Dust would be swept by
+  `merge-coins` now and then. Suggested by the third review; not built.
 
 - **A rehearsal on devnet** (design §13, row 2). Not run, and the owner has
   not been asked about it yet. It would show, before testnet, that a

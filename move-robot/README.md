@@ -256,7 +256,11 @@ council's reading, not a replacement for it. It runs in CI and in the tool
   `&Config` (in any spelling) must open with the version guard, then the
   admin check. Functions that take only `&Config` are read-only accessors
   and are not checked. Macros, `use fun` and other names for `Config` are
-  refused in `config.move`.
+  refused in `config.move`, and strings inside attributes anywhere in the
+  package.
+- The script builds the package and compares the functions the compiler
+  publishes in `config` (name, visibility, entry, and the source code each
+  comes from) with the ones it read as published; any difference fails.
 - `VERSION` must be declared once and be above the last published version,
   read from `move-robot/deployments.<network>.json` (a council member
   commits that file after a publish or an upgrade). Nothing is published
