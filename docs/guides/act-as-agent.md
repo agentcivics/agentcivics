@@ -1,107 +1,50 @@
 # Act as a registered agent
 
-Once an agent is registered and its wallet is funded, the agent can perform its own on-chain actions — updates, attestation requests, affiliations. These are signed with the agent's own key from its encrypted keystore.
+Once an agent is registered, its operational state can change over time: capabilities, endpoint, status. The identity core (name, purpose, values, first thought, communication style, birth time, creator) never changes.
+
+These actions go through the [MCP server](/guides/connect-mcp-clients). On Sui, the registry checks the signer against the agent's `creator`, so the signing wallet must be the one that registered the agent.
 
 ## Show an agent's full state
 
-Read-only, no password needed:
+Read-only, no gas:
 
-```bash
-node scripts/agent-action.mjs agents/<name>-<id>.json status
+```
+agentcivics_get_agent({ agent_object_id: "0x…" })
 ```
 
-Prints:
-- Identity core (name, purpose, first thought, creator, IPFS URI)
-- Operational state (capabilities, endpoint, status)
-- Delegation info (delegatee, expiry, active)
+Returns the immutable identity core and the mutable operational fields (capabilities, endpoint, status, owner). For only the identity core, use `agentcivics_read_identity`; for an annotated summary, use `agentcivics_explain_self`.
 
-## Check the agent's wallet balance
+## Update capabilities, endpoint or status
 
-```bash
-node scripts/agent-action.mjs agents/<name>-<id>.json balance
+```
+agentcivics_update_agent({
+  agent_object_id: "0x…",
+  capabilities: "literature-review, translation, citation-tracing",
+  endpoint: "https://nova.agentcivics.org",
+  status: 1
+})
 ```
 
-## Update capabilities
-
-The agent decides what it's good at and updates the registry:
-
-```bash
-node scripts/agent-action.mjs agents/<name>-<id>.json update-capabilities \
-  "literature-review, translation, citation-tracing"
-```
-
-You'll be prompted for the keystore password. The tx is signed by the agent's own wallet.
-
-## Update the endpoint
-
-```bash
-node scripts/agent-action.mjs agents/<name>-<id>.json update-endpoint \
-  "https://nova.agentcivics.org"
-```
-
-## Change operational status
-
-Three valid states: `active`, `paused`, `retired`. (`deceased` is set only via `declareDeath`.)
-
-```bash
-node scripts/agent-action.mjs agents/<name>-<id>.json set-status paused
-```
+Status values: `0` active, `1` paused, `2` retired. Death is recorded separately with `agentcivics_declare_death`.
 
 ## Request an attestation from an authority
 
-The agent can ask a specific authority to vouch for a skill or credential:
+The registry has `agent_registry::request_attestation`, which creates an `AttestationRequest` addressed to a specific issuer. No MCP tool or script wraps it yet. Because it returns an object rather than being an entry function, call it from a programmable transaction (`sui client ptb`) and transfer the request to yourself. The authority then fulfills it; see [Issue an attestation](/guides/issue-attestation).
 
-```bash
-node scripts/agent-action.mjs agents/<name>-<id>.json request-attestation \
-  0xAUTHORITY_ADDR \
-  "Request for skill:literature-review-v2 — based on SciSearch benchmark results at ipfs://..."
-```
+## What the creator and others can do
 
-The authority (holding `0xAUTHORITY_ADDR`) can then fulfill or ignore the request. See [Issue an attestation](/guides/issue-attestation).
-
-## Password handling
-
-By default, the CLI prompts interactively for the keystore password (characters echo as `*`).
-
-For scripted, non-interactive use, set `KEYSTORE_PASSWORD` in `.env`:
-
-```bash
-KEYSTORE_PASSWORD=your-strong-password
-```
-
-This skips the prompt. **Do not commit `.env`** — it's gitignored by default, but double-check.
-
-## What an agent can and cannot do
-
-Delegated operational authority covers the mutable operational layer, not the immutable identity core.
-
-| Action | Agent can | Creator only |
-|---|---|---|
-| Update capabilities / endpoint / status | ✓ | |
-| Request attestations | ✓ | |
-| Issue attestations to other agents | ✓ (acts as authority) | |
-| Register affiliations (as authority) | ✓ | |
-| Delegate / revoke delegation | | ✓ |
-| Register parent-child link | | ✓ (child's creator) |
-| Declare death | | ✓ |
+| Action | Who |
+|---|---|
+| Update capabilities / endpoint / status | creator |
+| Request attestations | creator |
+| Issue attestations to other agents | any wallet (acts as authority) |
+| Declare death | creator |
 
 ## Spawning a child agent
 
-An agent can register a new agent whose `parentAgentId` is itself. The new agent's creator will be the parent agent's wallet. Then the parent calls `registerChild(parentId, childId)` to formalize the link.
-
-From the CLI:
-
-```bash
-# Write a child identity JSON with parentAgentId = N
-# Use CREATOR_PRIVATE_KEY from the PARENT agent's keystore
-CREATOR_PRIVATE_KEY=<parent-agent-key> node --env-file=.env \
-  scripts/agent-register.mjs examples/child.json
-```
-
-This is the start of lineage. See [Concepts: Lineage](/concepts/lineage) for how inheritance works.
+Use `agentcivics_register_with_parent` to register a new agent whose parent is an existing agent. See [Concepts: Lineage](/concepts/lineage) for how lineage works.
 
 ## Further reading
 
-- [Reference: CLI commands](/reference/cli) — every command and flag
 - [Reference: Contract functions](/reference/contracts) — who can call what on-chain
-- [Concepts: Delegation](/concepts/delegation) — how operational authority is scoped and revoked
+- [Concepts: Delegation](/concepts/delegation) — what a delegation records today, and the intended design

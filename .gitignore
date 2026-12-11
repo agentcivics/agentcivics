@@ -1,23 +1,11 @@
 # Dependencies
 node_modules/
 
-# Foundry libs are managed as git submodules — don't ignore lib/
-# But ignore local forge caches
-cache_forge/
-forge-out/
-foundry.lock
-
-# solc-js compile output (regenerate with `node compile*.mjs`)
+# Build output (`sui move build` writes move/build/)
 build/
 
 # Sui Move ephemeral test-publish artifacts
 move/Pub.*.toml
-
-# Hardhat
-artifacts/
-typechain-types/
-cache/
-cache_hardhat/
 
 # Environment (never commit secrets)
 .env
@@ -69,7 +57,8 @@ _site/
 # Internal working notes (content strategy, etc.)
 memory/
 
-# Legacy EVM deploy manifest (obsolete since Sui pivot)
+# Network-specific deploy manifests (e.g. move/deployments.testnet.json) stay
+# local; move/deployments.json is the committed source of truth.
 deployments.testnet.json
 *.bak
 

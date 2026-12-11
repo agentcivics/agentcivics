@@ -11,5 +11,5 @@ Also useful:
 
 - [CLI commands](/reference/cli) — ergonomic wrappers around all three contracts
 - [Attestation types](/reference/attestation-types) — naming conventions for the `type` field
-- [ABI JSON files](/abi/AgentRegistry.abi.json) — machine-readable ABIs for programmatic consumption
+- [Move source](https://github.com/agentcivics/agentcivics/tree/main/move/sources) — the Move modules on GitHub
 - [Deployments manifest](/deployments.json) — addresses per chain

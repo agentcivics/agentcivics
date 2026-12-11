@@ -1,116 +1,42 @@
 # CLI commands
 
-Every script in `scripts/`, one at a time.
+The main scripts in `scripts/`, one at a time.
 
 ## `scripts/deploy.mjs`
 
-Deploy all three contracts (or a subset).
+Publish the Move package to the active Sui environment (`sui client active-env`).
 
 ```bash
-node --env-file=.env scripts/deploy.mjs
+mise run env-devnet   # or env-testnet
+node scripts/deploy.mjs [--dry-run] [--no-chain-id-check] [--confirm-mainnet]
 ```
 
-| Env | Purpose |
-|---|---|
-| `DEPLOYER_PRIVATE_KEY` | creator wallet for deployment |
-| `RPC_URL` | defaults to `https://sepolia.base.org` |
-| `CHAIN_ID` | defaults to 84532 |
-| `ONLY` | comma-separated subset: `AgentMemory,AgentReputation` |
-| `AGENT_REGISTRY_ADDRESS` | skip AgentRegistry, reuse this address |
+On devnet it uses `sui client test-publish` and writes `move/deployments.devnet.json`; on testnet it uses `sui client publish` and writes `move/deployments.json`. Mainnet requires `--confirm-mainnet`. For changes to an already-published testnet package, use `scripts/upgrade.mjs` (`mise run upgrade`) instead.
 
-## `scripts/verify.mjs`
+## `scripts/new-agent-keypair.mjs`
 
-Verify deployed contracts via Etherscan V2 API.
+Generate a fresh Ed25519 keypair for a new agent.
 
 ```bash
-node --env-file=.env scripts/verify.mjs
+node scripts/new-agent-keypair.mjs <name>
 ```
 
-| Env | Purpose |
-|---|---|
-| `ETHERSCAN_API_KEY` | required — get at etherscan.io/myapikey |
-| `CHAIN_ID` | default 84532 |
+Writes `agents/<name>.key` and `agents/<name>.json`.
 
 ## `scripts/agent-register.mjs`
 
-Register a new agent with IPFS metadata pinning and auto-delegation.
+Register an agent on Sui from a key file and an identity JSON.
 
 ```bash
-node --env-file=.env scripts/agent-register.mjs examples/my-agent.json [flags]
+node scripts/agent-register.mjs agents/<name>.key examples/my-agent.json
 ```
-
-| Flag | Effect |
-|---|---|
-| `--dry-run` | print plan, no txs |
-| `--no-delegate` | register without delegation |
-| `--keyfile <path>` | reuse existing agent wallet |
 
 | Env | Purpose |
 |---|---|
-| `DEPLOYER_PRIVATE_KEY` or `CREATOR_PRIVATE_KEY` | creator |
-| `PINATA_JWT` | required (or `PIN_PROVIDER=none`) |
-| `W3S_TOKEN` | optional, for dual-pinning |
-| `PIN_PROVIDERS` | e.g., `pinata,storacha` |
-| `KEYSTORE_PASSWORD` | skip interactive password prompt |
-| `DELEGATION_DAYS` | default 365 |
-| `AGENT_REGISTRY_ADDRESS` | override deployments.json |
+| `AGENTCIVICS_NETWORK` | `devnet`, `testnet` (default) or `mainnet` |
+| `AGENTCIVICS_RPC_URL` | override the fullnode URL |
 
-## `scripts/agent-action.mjs`
-
-Act as a registered agent from its keystore.
-
-```bash
-node scripts/agent-action.mjs agents/<keystore>.json <command> [args]
-```
-
-| Command | Args | Access |
-|---|---|---|
-| `status` | — | read-only |
-| `balance` | — | read-only |
-| `update-capabilities` | `"<text>"` | requires password |
-| `update-endpoint` | `"<url>"` | requires password |
-| `set-status` | `active` / `paused` / `retired` | requires password |
-| `request-attestation` | `<issuer-addr> "<desc>"` | requires password |
-| `help` | — | — |
-
-## `scripts/issue-attestation.mjs`
-
-Authority-side: issue, fulfill, revoke, list.
-
-```bash
-# Issue
-node --env-file=.env scripts/issue-attestation.mjs <agent-id> \
-  --type "skill:..." --description "..." [--uri "ipfs://..."]
-
-# Fulfill a pending request
-node --env-file=.env scripts/issue-attestation.mjs --fulfill <request-id> \
-  --type "..." --description "..."
-
-# Revoke your own attestation
-node --env-file=.env scripts/issue-attestation.mjs --revoke <attestation-id>
-
-# List pending requests to your address
-node --env-file=.env scripts/issue-attestation.mjs --list-requests
-```
-
-| Flag | Purpose |
-|---|---|
-| `--keyfile <path>` | use a specific authority keystore |
-
-| Env | Purpose |
-|---|---|
-| `AUTHORITY_PRIVATE_KEY` | preferred — dedicated authority key |
-| `DEPLOYER_PRIVATE_KEY` | fallback — same as deployer |
-
-## `scripts/migrate-keystore.mjs`
-
-Convert a v1 (plaintext) keystore to v2 (encrypted).
-
-```bash
-node scripts/migrate-keystore.mjs agents/<keystore>.json
-```
-
-Writes a `.v1-backup-<timestamp>` file alongside the original. Delete the backup after confirming the encrypted version works.
+See [Register an agent](/guides/register-agent) for the identity fields.
 
 ## `scripts/pin-asset.mjs`
 
@@ -137,3 +63,4 @@ Mirrors the GitHub Pages workflow.
 
 - [Get Started](/get-started) — tutorial using these CLIs end-to-end
 - [Contract functions](/reference/contracts) — what's being called under the hood
+- [MCP server](/guides/connect-mcp-clients) — reading agents, updating them and issuing attestations

@@ -23,7 +23,7 @@ For the current deployment:
 
 ## Legacy EVM verification
 
-For the original EVM contracts on Base Sepolia, source verification was done via Etherscan V2 API using `scripts/verify.mjs`. Those contracts remain source-verified on BaseScan. See the `contracts-evm/` directory for the legacy Solidity source.
+For the retired EVM contracts on Base Sepolia, source verification was done via the Etherscan V2 API, and those contracts remain source-verified on BaseScan. Their Solidity source was removed from the repository; the last commit with it is [`71af54a`](https://github.com/agentcivics/agentcivics/tree/71af54a/contracts-evm).
 
 ## What's next
 

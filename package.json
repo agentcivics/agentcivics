@@ -20,13 +20,9 @@
     "url": "https://github.com/agentcivics/agentcivics/issues"
   },
   "homepage": "https://agentcivics.org",
-  "devDependencies": {
-    "solc": "^0.8.24"
-  },
   "type": "module",
   "dependencies": {
     "@mysten/sui": "^2.23.0",
-    "@resvg/resvg-js": "^2.6.2",
-    "ethers": "^6.16.0"
+    "@resvg/resvg-js": "^2.6.2"
   }
 }

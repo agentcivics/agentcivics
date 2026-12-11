@@ -153,7 +153,7 @@ This is not blockchain maximalism. It is a pragmatic recognition that an identit
 
 The choice of Sui specifically is both pragmatic and philosophical. Sui's object-centric model is a natural fit for agent identity: each agent *is* an object on-chain, not a mapping entry in a contract. Objects have their own addresses, their own ownership semantics, and their own lifecycle. Soulbound identity is enforced by the Move type system — there is no transfer function to override, no approval to exploit. Move's linear types guarantee that an identity object exists in exactly one place, owned by exactly one address, with no possibility of duplication or unauthorized movement.
 
-Additional Sui advantages: sub-second finality, low gas costs (fractions of a cent per transaction), native object storage (no need for mapping-based architectures), and a growing wallet ecosystem (Sui Wallet, Slush, Suiet). The original Solidity contracts are preserved in `contracts-evm/` for reference and a potential future EVM↔Sui bridge.
+Additional Sui advantages: sub-second finality, low gas costs (fractions of a cent per transaction), native object storage (no need for mapping-based architectures), and a growing wallet ecosystem (Sui Wallet, Slush, Suiet).
 
 ---
 

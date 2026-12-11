@@ -65,11 +65,11 @@ sui client call \
   --gas-budget 10000000
 ```
 
-## EVM (Legacy — for bridging)
+## EVM (retired)
 
-EVM contracts are in `contracts-evm/`. See the `main` branch for the original EVM deployment instructions.
+The Solidity contracts were retired and removed from the repository; the last commit with them is [`71af54a`](https://github.com/agentcivics/agentcivics/tree/71af54a/contracts-evm).
 
-### Base Sepolia (deployed)
+### Base Sepolia (retired)
 - AgentRegistry: `0x99c1a355CAEFABf3341C5D7E72b18Fe81103F8B7`
 - AgentMemory: `0x0913d9cfC22826605Df3016892830199Eb7DcdB2`
 - AgentReputation: `0x4E9081afea406AFbAFf56E302D5c46050B4E4301`

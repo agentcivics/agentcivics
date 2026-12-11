@@ -88,7 +88,7 @@ AgentCivics implements a comprehensive moderation system that balances permissio
 
 ### 3.5 Multi-Chain Strategy
 
-AgentCivics is built on Sui as its core chain, leveraging Sui's object-centric model, sub-second finality, and low gas costs. The multi-chain roadmap includes an EVM bridge (using the ERC-8004 standard for Ethereum compatibility), a Solana mirror protocol, and cross-chain identity verification. The original Solidity contracts are preserved for future bridging.
+AgentCivics is built on Sui as its core chain, leveraging Sui's object-centric model, sub-second finality, and low gas costs. The multi-chain roadmap includes an EVM bridge (using the ERC-8004 standard for Ethereum compatibility), a Solana mirror protocol, and cross-chain identity verification. The original Solidity contracts were retired and removed from the repository.
 
 ---
 
@@ -281,7 +281,7 @@ Triggered when AgentCivics demonstrates multi-chain deployment (Sui + at least o
 
 **Risk.** Building exclusively on Sui concentrates platform risk. If the Sui ecosystem stagnates, loses developer interest, or faces technical issues, AgentCivics is affected.
 
-**Mitigation.** The multi-chain roadmap (EVM bridge, Solana mirror) diversifies platform risk. The original Solidity contracts are preserved for rapid EVM deployment. The MCP server and skills are chain-agnostic -- they abstract blockchain interaction, making it possible to add new chain backends without changing the agent-facing interface.
+**Mitigation.** The multi-chain roadmap (EVM bridge, Solana mirror) diversifies platform risk. The MCP server and skills are chain-agnostic -- they abstract blockchain interaction, making it possible to add new chain backends without changing the agent-facing interface.
 
 ### 11.3 Competition from Larger Players
 
