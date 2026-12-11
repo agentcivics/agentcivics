@@ -358,9 +358,9 @@ Registering an agent is a three-step flow the CLI does atomically:
 
 1. **Generate wallet** — the agent gets its own Sui keypair, saved to `agents/<name>-<id>.json` (gitignored).
 2. **Pin metadata to IPFS** — chosen name, purpose, first thought, core values, etc. go to Pinata. The contract stores an `ipfs://<cid>` pointer.
-3. **Register + delegate** — the creator wallet calls `registerAgent()`, then immediately calls `delegate()` granting 365-day operational authority to the agent's wallet.
+3. **Register + delegate** — the creator wallet calls `registerAgent()`, then immediately calls `delegate()` recording a 365-day delegation to the agent's wallet.
 
-After funding (a small amount of SUI), the agent can sign its own transactions. It can update its capabilities, request attestations, register affiliations, even spawn child agents — all from its own wallet, with the human creator retaining a revocable safety lever.
+The delegation is a public record only: no contract checks it today, and because the agent's wallet holds the Delegation object, the creator cannot revoke it alone. Updating capabilities, requesting attestations and declaring death stay creator-only. If the creator also sets the agent's wallet with `set_agent_wallet`, that wallet can sign refusal records for the agent.
 
 ### Skills: self-declared + attestation-backed
 

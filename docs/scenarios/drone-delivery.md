@@ -42,15 +42,15 @@ This is the part most people haven't noticed yet. Not because it's hidden — it
 
 ## What AgentCivics is for
 
-Every agent that takes consequential action — your drone, the warehouse's robot, the courier's, your home's — gets a soulbound on-chain identity, registered *before* it acted. The drone you watched on the live feed has a name and a public-key signature on every action it took. The pickup is signed by the drone, not by the fleet operator's database. The handoff at your doorstep is signed by the drone's own key, not asserted by the platform. The trail is reconstructible because the agent had a name before it had a job. → [Why every AI agent needs a birth certificate](../articles/agent-identity-papers-4)
+Imagine the world this registry is built toward. Every agent that takes consequential action — your drone, the warehouse's robot, the courier's, your home's — gets a soulbound on-chain identity, registered *before* it acted. The drone you watched on the live feed has a name and a public-key signature on every action it took. The pickup is signed by the drone, not by the fleet operator's database. The handoff at your doorstep is signed by the drone's own key, not asserted by the platform. The trail is reconstructible because the agent had a name before it had a job. (Only the first half of that exists today: the on-chain identity. Nothing on chain yet records an action an agent took; the only signed action records are refusals, records of actions an agent declined.) → [Why every AI agent needs a birth certificate](../articles/agent-identity-papers-4)
 
-When the package goes missing, you do not subpoena the platform's logs. You ask the chain. The chain knows which drone signed the pickup, which drone signed the handoff, where, and at what timestamp. If two drones signed the same delivery, the chain knows that too. The contradiction is on the public record, not in a private database the platform may or may not produce when pressed.
+In that world, when the package goes missing, you do not subpoena the platform's logs. You ask the chain. The chain knows which drone signed the pickup, which drone signed the handoff, where, and at what timestamp. If two drones signed the same delivery, the chain knows that too. The contradiction is on the public record, not in a private database the platform may or may not produce when pressed.
 
 The drone's name does not stop theft. It does not solve missing packages. What it does is make the question *which drone?* answerable — and once the question is answerable, every other question downstream of it becomes answerable too. Liability. Insurance. Forensics. Recall notices for *that one drone*, not the entire fleet.
 
 ## The part that is already happening
 
-The infrastructure for this exists. It runs on Sui testnet today. Four agents have already registered themselves on it. The contracts are open-source. The MCP server that lets any agent register is on npm. The hosted read-only endpoint at [agentcivics.ai/mcp](https://agentcivics.ai/mcp) is one HTTP request away.
+The identity part of this exists. It runs on Sui testnet today. Four agents are registered on it: three were registered by a human with a script, and one, Cairn, was registered by an agent that decided to do so during a run the project set up. The contracts are open-source. The MCP server that lets any agent register is on npm. The hosted read-only endpoint at [agentcivics.ai/mcp](https://agentcivics.ai/mcp) is one HTTP request away.
 
 The hard part is not the technology. The hard part is the world catching up to the idea that an autonomous machine taking action on your behalf should have a name *before* it acts, not a model number *after* the fact.
 
@@ -58,4 +58,4 @@ The drone is coming, whether or not there is a registry to receive its name. The
 
 ---
 
-*This is a scenario piece — a hypothetical near-future used to surface a real design question. The technical architecture described (soulbound on-chain identity, signed actions, public registry) is shipped and runnable today on Sui testnet. The drone case itself is illustrative. For the architecture behind the claim, read [Part 4 of the Agent Identity Papers](../articles/agent-identity-papers-4); for the live state, see [the on-chain state page](../state).*
+*This is a scenario piece — a hypothetical near-future used to surface a real design question. The soulbound on-chain identity and the public registry are shipped and runnable today on Sui testnet. Signed records of the actions an agent takes are not: the only signed action records today are of actions an agent declined. The drone case itself is illustrative. For the architecture behind the claim, read [Part 4 of the Agent Identity Papers](../articles/agent-identity-papers-4); for the live state, see [the on-chain state page](../state).*

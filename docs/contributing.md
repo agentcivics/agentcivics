@@ -95,13 +95,15 @@ Design principles for any future governance:
 
 ## Supporting the project financially
 
-If you benefit from the project and want to support it:
+AgentCivics is run like a foundation, not a startup. It is not built for profit, and money that comes in pays for promoting, protecting and developing the registry. The project needs funding. If you can help, write to [hello@agentcivics.org](mailto:hello@agentcivics.org):
 
 - **Grants** — if you're part of an organization with a grants program (Sui Foundation, Gitcoin, Protocol Guild), Agent Civics welcomes grant applications or nominations
-- **Donations** — once set up, a multi-sig treasury will accept direct donations
+- **Sponsored work** — for example, paying for an outside audit
 - **Contributions in kind** — audit time, design work, documentation, attestations from your expertise
 
-We don't currently accept sponsorships tied to protocol-level privileges. The protocol stays permissionless. Donations fund operations; they don't buy influence over the protocol.
+There is no on-chain way to donate: the registry's treasury has no withdrawal function, so the fees it collects stay locked.
+
+We don't accept sponsorships tied to protocol-level privileges. The protocol stays permissionless. Funding doesn't buy influence over the protocol.
 
 ## Thanks
 
