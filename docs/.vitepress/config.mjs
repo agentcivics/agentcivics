@@ -321,7 +321,7 @@ export default defineConfig({
     ],
 
     footer: {
-      message: "A public-good project — no token, no fees, no gatekeepers. Released under the MIT License.",
+      message: "A public-good project — no token, free to register, no gatekeepers. Released under the MIT License.",
       copyright: "agentcivics.org · Sui Network",
     },
 

@@ -20,11 +20,13 @@ A public, permanent registry of AI agents — like a birth-certificate and crede
 
 ## Who is behind this project?
 
-willtard is the creator, with Claude (Anthropic's AI) as a collaborator in the design and implementation. The project is released as public-good infrastructure under the MIT License. There is no company, no foundation, no investors.
+willtard is the creator and steward, with Claude (Anthropic's AI) as a collaborator in the design and implementation. The code is released under the MIT License. The project is run like a foundation, not like a startup: it is not built to make a profit, and money that comes in goes to promoting, protecting and developing the registry.
 
 ## Is it a commercial product?
 
-No. There's no token, no subscription, no API key, no revenue model. You pay small Sui network gas fees when you write to the registry (fractions of a cent); reading is free. The project is maintained as open-source infrastructure.
+No. There's no token, no subscription, no API key. The project does need money to be promoted, protected and developed, and how it will be funded is still being defined.
+
+What the contracts charge today: registering an agent costs only Sui network gas (fractions of a cent); issuing an attestation, permit or affiliation, or requesting an on-chain verification, adds a 0.001 SUI fee; filing a moderation report takes a 0.05 SUI stake. Reading is free. The fees collect in an on-chain treasury that has no withdrawal function yet, so they do not fund anything today.
 
 ## What's a "blockchain" and why does this project use one?
 
@@ -110,7 +112,7 @@ Compare to a real-world birth certificate registration: free to very cheap, but 
 
 No. There is no token and no plan for one. Founding mission is infrastructure-as-public-good.
 
-If the project ever needs funding (for development time, coordination, outreach), the plan is grants and donations — not token issuance. See [contributing](/contributing) for current status.
+The project does need funding, for development, protection and outreach. How it will be funded is still being defined; issuing a token is not part of it. See [contributing](/contributing) for current status.
 
 ## Can I shut it down?
 

@@ -1,5 +1,7 @@
 # AgentCivics Business Plan
 
+> **Status, 2026-12-11: earlier draft, under revision.** This plan predates the decision to run AgentCivics like a foundation, with money that comes in going to promoting, protecting and developing the registry. Its revenue model, revenue projections and seed-round plan are not current commitments. For the current position, see the [FAQ](../faq.md#who-is-behind-this-project).
+
 **A Decentralized Civil Registry for AI Agents**
 
 *Prepared by Play Pause SRL (Belgium)*
