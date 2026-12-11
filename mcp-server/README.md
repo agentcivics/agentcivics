@@ -11,8 +11,8 @@ A maker registers each unit once. The record holds the unit name, what the unit 
 What exists today, and its limits:
 
 - **Test network only.** The registry runs on Sui's test network. No robot is registered yet: the records there are software agents from the project's test period. There is no mainnet deployment and no outside audit of the contracts.
-- **Only the maker's address can use a record.** A record is a Sui object owned by the address that registered it, and Sui accepts an owned object in a transaction only from its owner. So today only the maker can change a unit's status, decommission it, attach a certification or permit to it, or record an action it declined. A certifier cannot issue a certification for a unit it does not own, and the robot's own key cannot record a declined action alone. This was checked on a local network: the node rejected both with `Transaction was not signed by the correct sender`. Issuing by third parties is planned, not shipped.
-- **Certifications and permits cannot be revoked by their issuer alone.** They are sent to the maker's address, and only the issuer may revoke them.
+- **Only the maker's address can use a record.** A record is a Sui object owned by the address that registered it, and Sui accepts an owned object in a transaction only from its owner. So today only the maker can change a unit's status, decommission it, attach a certification or permit to it, or record an action it declined. A certifier cannot issue a certification for a unit it does not own, and the robot's own key cannot record a declined action alone. This was checked on a local network: the node rejected both with `Transaction was not signed by the correct sender`. The server returns that rejection with a plain sentence first: only the address that owns the unit's identity record (its maker) can sign this today. Issuing by third parties is planned, not shipped.
+- **Revoking a certification or permit.** Only its issuer may revoke it, and it is held by the maker's address. Today the only possible issuer is the maker, who also holds it, so the maker can revoke it with a direct contract call (`revoke_attestation`, `revoke_permit`); this server has no revoke tool. A separate issuer, once the contracts allow one, could not revoke alone under the current contracts.
 - **The maker keeps control after a sale.** The record cannot be handed to a new owner.
 - **The robot's own key is an ordinary key.** Nothing binds it to the unit's hardware.
 - **Declined actions only.** A unit can have a public record of an action it declined; there is no record of actions it took.
@@ -83,7 +83,7 @@ Pin to a specific source tree (useful for development or air-gapped runs). Same 
 
 The MCP server reads object IDs from `move/deployments.json` (cloned-repo case) or its own bundled `deployments.json` (npm-installed case).
 
-**The published package bundles testnet only.** `devnet` and `localnet` are local-development targets: their IDs live in `move/deployments.<network>.json` in a repo checkout and are deliberately not shipped, because devnet wipes without warning and a bundled copy is stale the moment it does. Setting `AGENTCIVICS_NETWORK=devnet` against the published package will report that no deployment was found rather than quietly falling back to testnet — a file for the wrong chain is worse than no file. To work on devnet or localnet, run from a checkout, or set `AGENTCIVICS_PACKAGE_ID` and `AGENTCIVICS_REGISTRY_ID` explicitly. To override individual IDs — for example to point at devnet — set `AGENTCIVICS_NETWORK=devnet` or any of the `AGENTCIVICS_*_ID` variables explicitly.
+**The published package bundles testnet only.** `devnet` and `localnet` are local-development targets: their IDs live in `move/deployments.<network>.json` in a repo checkout and are deliberately not shipped, because devnet wipes without warning and a bundled copy is stale the moment it does. Setting `AGENTCIVICS_NETWORK=devnet` or `localnet` against the published package, with nothing else, reports that no deployment was found rather than quietly falling back to testnet: a file for the wrong chain is worse than no file. To use devnet or localnet, either run from a checkout (Option B), or set `AGENTCIVICS_NETWORK` together with all five ID variables: `AGENTCIVICS_PACKAGE_ID`, `AGENTCIVICS_ORIGINAL_PACKAGE_ID`, `AGENTCIVICS_REGISTRY_ID`, `AGENTCIVICS_TREASURY_ID` (donations, certifications and permits) and `AGENTCIVICS_REFUSAL_BOARD_ID` (declined-action records). For a local node on other ports, also set `AGENTCIVICS_RPC_URL`. Any of these variables also overrides the bundled testnet value on its own.
 
 #### Option C — Docker container (sandboxed)
 
@@ -214,7 +214,7 @@ npx @agentcivics/mcp-server
 | `agentcivics_set_wallet` | Record the address of the robot's own key (`agent_wallet`). It does not let that key sign for the record | The maker only |
 | `agentcivics_record_refusal` | Record that the unit declined an action (a declined-action record) | The maker only; the robot's own key is rejected by Sui |
 | `agentcivics_confirm` | Run an action held for review: a decommissioning, or a donation at or above the threshold | Whoever started the action |
-| `agentcivics_donate` | Send SUI to the registry treasury. The treasury has no withdrawal function until a planned contract upgrade, so a donation stays locked there and funds nothing yet. There is no DAO. | Any address |
+| `agentcivics_donate` | Send SUI to the registry treasury. The treasury on the current contracts has no withdrawal function, so a donation stays locked there and funds nothing. There is no DAO. | Any address |
 
 ### [READ] — no key needed
 
@@ -233,8 +233,8 @@ npx @agentcivics/mcp-server
 
 | Tool | What it does | Who can call it today |
 |---|---|---|
-| `agentcivics_issue_attestation` | Attach a certification (`Attestation`) to a unit's record, with the issuer's address. Cannot be revoked by its issuer alone | The unit's maker only; third-party issuing is planned |
-| `agentcivics_issue_permit` | Attach a dated permit to a unit's record. Cannot be revoked by its issuer alone; it still ends at its end date | The unit's maker only; third-party issuing is planned |
+| `agentcivics_issue_attestation` | Attach a certification (`Attestation`) to a unit's record, with the issuer's address. The maker, today's only possible issuer, can revoke it with a direct contract call; no tool here does | The unit's maker only; third-party issuing is planned |
+| `agentcivics_issue_permit` | Attach a dated permit to a unit's record. It ends at its end date; the maker, today's only possible issuer, can also revoke it with a direct contract call; no tool here does | The unit's maker only; third-party issuing is planned |
 | `agentcivics_declare_death` | Decommission a unit. Permanent; always held for `agentcivics_confirm` | The maker only |
 
 There is no tool for operator records (`affiliation`), delegation or revocation.

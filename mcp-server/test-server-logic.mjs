@@ -30,7 +30,7 @@ delete process.env.AGENTCIVICS_PRIVATE_KEY;
 delete process.env.AGENTCIVICS_PRIVATE_KEY_FILE;
 delete process.env.AGENTCIVICS_AGENT_OBJECT_ID;
 
-const { resolveAgentId, TOOLS, parseFingerprint, firmwareHashToHex, hashFirmware, FIRST_THOUGHT_PLACEHOLDER } = await import("./index.mjs");
+const { resolveAgentId, TOOLS, parseFingerprint, firmwareHashToHex, hashFirmware, FIRST_THOUGHT_PLACEHOLDER, explainSignerRejection, SIGNER_REJECTION_EXPLANATION, NO_KEY_ERROR } = await import("./index.mjs");
 
 // ═══════════════════════════════════════════════════════════════════════
 //  1. resolveAgentId
@@ -382,7 +382,9 @@ test("every tool that uses an identity record says only the maker's address can 
 test("certification and permit tools state the revocation limit and that third-party issuing is planned", () => {
   for (const toolName of ["agentcivics_issue_attestation", "agentcivics_issue_permit"]) {
     const issuingTool = TOOLS.find(t => t.name === toolName);
-    assert.ok(issuingTool.description.includes("cannot revoke it alone"), `${toolName} should state the revocation limit`);
+    assert.ok(issuingTool.description.includes("the maker can revoke it with a direct contract call"), `${toolName} should say the maker, as today's only issuer, can revoke`);
+    assert.ok(issuingTool.description.includes("this server has no revoke tool"), `${toolName} should say the server cannot revoke`);
+    assert.ok(issuingTool.description.includes("could not revoke it alone under the current contracts"), `${toolName} should state the limit for a separate issuer`);
     assert.ok(issuingTool.description.includes("planned, not shipped"), `${toolName} should call third-party issuing planned`);
   }
 });
@@ -408,6 +410,7 @@ test("donate says the treasury cannot be withdrawn from and that no DAO exists",
   const donate = TOOLS.find(t => t.name === "agentcivics_donate");
   assert.ok(!donate.description.includes("DAO treasury"), "should not call the treasury a DAO treasury");
   assert.ok(donate.description.includes("no withdrawal function"), "should say the treasury has no withdrawal function");
+  assert.ok(!/upgrade/i.test(donate.description), "should not promise a contract upgrade");
   assert.ok(donate.description.includes("There is no DAO"), "should say there is no DAO");
 });
 
@@ -514,6 +517,38 @@ await asyncTest("hashFirmware refuses inputs that would give a meaningless hash"
 });
 
 rmSync(firmwareTestDirectory, { recursive: true, force: true });
+
+// ═══════════════════════════════════════════════════════════════════════
+//  Write errors: wrong signer and missing key
+// ═══════════════════════════════════════════════════════════════════════
+console.log("\n── Write errors ─────────────────────────────────────");
+
+// The exact text a local Sui node returned when a second key tried to certify a unit it does not own.
+const wrongSignerSuiMessage =
+  "Error checking transaction input objects: Transaction was not signed by the correct sender: " +
+  "Object 0x5255fe3e9581ceba46fd59e5f9bafcf972cccd1d4662d1c7f5813678eae8541f is owned by account address " +
+  "0xdf4da07615f1a4ec33bc5b162463bfcb3de3ec37efee342840c4bb1ebbf0aa27, but given owner/signer address is " +
+  "0x944fdbb7c01b82efe6bed0ff061930d0c6f072a7995b4ec3c6adda009224dea7";
+
+test("a wrong-signer rejection starts with the plain explanation and keeps Sui's text", () => {
+  const explainedMessage = explainSignerRejection(wrongSignerSuiMessage);
+  assert.ok(explainedMessage.startsWith(SIGNER_REJECTION_EXPLANATION), "should start with the plain sentence");
+  assert.ok(explainedMessage.includes("its maker"), "should name the maker");
+  assert.ok(explainedMessage.includes("certifiers, operators or the robot's own key is planned"), "should say other signers are planned");
+  assert.ok(explainedMessage.endsWith(wrongSignerSuiMessage), "should keep Sui's raw message after it");
+});
+
+test("other errors pass through unchanged", () => {
+  for (const unrelatedMessage of ["InsufficientGas", "MoveAbort in agent_registry: 3", "Object 0x1 is owned by account address 0x2"]) {
+    assert.equal(explainSignerRejection(unrelatedMessage), unrelatedMessage);
+  }
+});
+
+test("the no-key error names the key-file variable first, then the raw-key variable", () => {
+  const keyFileIndex = NO_KEY_ERROR.indexOf("AGENTCIVICS_PRIVATE_KEY_FILE");
+  const rawKeyIndex = NO_KEY_ERROR.indexOf("AGENTCIVICS_PRIVATE_KEY ");
+  assert.ok(keyFileIndex >= 0 && rawKeyIndex > keyFileIndex, "AGENTCIVICS_PRIVATE_KEY_FILE should come before AGENTCIVICS_PRIVATE_KEY");
+});
 
 // ═══════════════════════════════════════════════════════════════════════
 //  Summary

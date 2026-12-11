@@ -357,17 +357,39 @@ class TransactionNotYetReadableError extends Error {
   }
 }
 
+export const NO_KEY_ERROR =
+  "No private key configured. Set AGENTCIVICS_PRIVATE_KEY_FILE to the path of a chmod-600 file holding the maker's key (preferred), or AGENTCIVICS_PRIVATE_KEY to the key itself.";
+
+// Sui rejects a transaction that uses an owned object (a unit's identity
+// record) unless the object's owner signs it, before the contract runs. Its
+// message names addresses but not the reason a maker would recognise, so every
+// write puts the plain explanation first and keeps Sui's text after it.
+export const SIGNER_REJECTION_EXPLANATION =
+  "Only the address that owns the unit's identity record (its maker) can sign this today. " +
+  "Signing by certifiers, operators or the robot's own key is planned, not shipped.";
+
+export function explainSignerRejection(suiMessage) {
+  const messageText = String(suiMessage ?? "");
+  const isWrongSigner = /not signed by the correct sender/i.test(messageText) && /is owned by/i.test(messageText);
+  return isWrongSigner ? `${SIGNER_REJECTION_EXPLANATION} Sui's message: ${messageText}` : messageText;
+}
+
 // Every write goes through here: sign, execute, then wait until the fullnode
 // can serve the transaction, so whatever the caller reads next reflects it.
 // A transaction that fails on chain throws before the wait (sui-compat checks
 // the execution status); one that succeeds but is not yet readable throws
 // TransactionNotYetReadableError, which still names the digest.
 async function execTx(tx) {
-  if (!keypair) throw new Error("No private key configured. Set AGENTCIVICS_PRIVATE_KEY env var.");
-  const executionResult = await client.signAndExecuteTransaction({
-    signer: keypair, transaction: tx,
-    options: { showEffects: true, showObjectChanges: true }
-  });
+  if (!keypair) throw new Error(NO_KEY_ERROR);
+  let executionResult;
+  try {
+    executionResult = await client.signAndExecuteTransaction({
+      signer: keypair, transaction: tx,
+      options: { showEffects: true, showObjectChanges: true }
+    });
+  } catch (executionError) {
+    throw new Error(explainSignerRejection(executionError.message));
+  }
   try {
     await client.waitForTransaction({ digest: executionResult.digest, timeout: WRITE_READABLE_TIMEOUT_MS });
   } catch (waitError) {
@@ -762,8 +784,8 @@ const TOOLS = [
     description: describe({
       tag: "CORE",
       purpose: "Send SUI to the registry treasury object (agent_registry::Treasury).",
-      whenToUse: "Only if you deliberately want to add SUI to the registry treasury. The treasury has no withdrawal function today (one is planned in a future contract upgrade), so the SUI stays locked there and funds nothing yet. There is no DAO. Donating confers no rights or privileges.",
-      sideEffects: "Mutates on-chain — transfers SUI from sender into the registry Treasury object, where it cannot be withdrawn until the planned upgrade. Costs gas + the donated amount. Emits DonationReceived event.",
+      whenToUse: "Only if you deliberately want to add SUI to the registry treasury. The treasury on the current contracts has no withdrawal function, so the SUI stays locked there and funds nothing. There is no DAO. Donating confers no rights or privileges.",
+      sideEffects: "Mutates on-chain — transfers SUI from sender into the registry Treasury object, where the current contracts offer no way to withdraw it. Costs gas + the donated amount. Emits DonationReceived event.",
       prerequisites: "Signing wallet funded with donated amount + gas. Donations of 0.1 SUI or more (AGENTCIVICS_CONFIRM_THRESHOLD) return a confirmation_id first and only execute through agentcivics_confirm.",
       returns: "{digest, amount: 'X MIST', status: 'donated'}.",
       errors: "InsufficientGas if wallet too low. Move abort EZeroDonation if amount_mist is 0.",
@@ -839,7 +861,7 @@ const TOOLS = [
       tag: "ADVANCED",
       purpose: "Attach a certification (`Attestation`) to a unit's identity record: a type, a description and an optional evidence link, signed by the issuer's address.",
       whenToUse: "For a lasting statement about a unit, such as a passed safety test or an inspection. For an authorization with an end date, use agentcivics_issue_permit.",
-      sideEffects: "Creates an `Attestation` object recording the issuer's address, sent to the unit's maker. Costs a 0.001 SUI fee, paid into the registry treasury, plus gas. Emits AttestationIssued. Revocation: only the issuer may revoke a certification (`revoke_attestation`, not offered by this server), and the object is held by the maker's address, so an issuer other than the maker cannot revoke it alone.",
+      sideEffects: "Creates an `Attestation` object recording the issuer's address, sent to the unit's maker. Costs a 0.001 SUI fee, paid into the registry treasury, plus gas. Emits AttestationIssued. Revocation: only the issuer may revoke a certification (`revoke_attestation`), and the object is held by the maker's address. Today the only possible issuer is the maker, who also holds it, so the maker can revoke it with a direct contract call; this server has no revoke tool. A separate issuer, once the contracts allow one, could not revoke it alone under the current contracts.",
       prerequisites: `${MAKER_ONLY_SIGNER} So today a test lab or safety auditor cannot issue a certification for a unit it does not own: a certification issued today is the maker certifying its own unit. Issuing by third parties is planned, not shipped. Signing address funded with about 0.002 SUI. The unit must not be decommissioned.`,
       returns: "{digest, status: 'attestation_issued'}. Recover the certification's object ID from the transaction on an explorer if needed.",
       errors: "The ownership rejection if the signer is not the unit's maker. ObjectNotFound if the record ID is wrong. Move abort if the unit is decommissioned. InsufficientGas.",
@@ -865,7 +887,7 @@ const TOOLS = [
       tag: "ADVANCED",
       purpose: "Attach a dated permit (`Permit`) to a unit's identity record: a type, a description and a validity window, signed by the issuer's address.",
       whenToUse: "For an authorization with a start and an end, such as clearance to operate at a site for a season. For a lasting statement, use agentcivics_issue_attestation.",
-      sideEffects: "Creates a `Permit` object recording the issuer's address and validity window, sent to the unit's maker. Costs a 0.001 SUI fee, paid into the registry treasury, plus gas. Emits PermitIssued. Revocation: only the issuer may revoke a permit (`revoke_permit`, not offered by this server), and the object is held by the maker's address, so an issuer other than the maker cannot revoke it alone; a permit still ends at valid_until.",
+      sideEffects: "Creates a `Permit` object recording the issuer's address and validity window, sent to the unit's maker. Costs a 0.001 SUI fee, paid into the registry treasury, plus gas. Emits PermitIssued. Revocation: only the issuer may revoke a permit (`revoke_permit`), and the object is held by the maker's address. Today the only possible issuer is the maker, who also holds it, so the maker can revoke it with a direct contract call; this server has no revoke tool. A separate issuer, once the contracts allow one, could not revoke it alone under the current contracts. A permit still ends at valid_until.",
       prerequisites: `${MAKER_ONLY_SIGNER} So today an operator, a site owner or an authority cannot issue a permit for a unit it does not own: a permit issued today is issued by the unit's maker. Issuing by third parties is planned, not shipped. Signing address funded with about 0.002 SUI. valid_until must be later than valid_from. The unit must not be decommissioned.`,
       returns: "{digest, status: 'permit_issued', validFrom, validUntil}.",
       errors: "The ownership rejection if the signer is not the unit's maker. ObjectNotFound if the record ID is wrong. Move abort if the validity window is invalid or the unit is decommissioned. InsufficientGas.",
