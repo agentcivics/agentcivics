@@ -31,6 +31,14 @@ module agent_civics::agent_registry {
     /// existing UIDs.
     public struct NameIdx has copy, drop, store { name: String }
 
+    /// Dynamic-field key for a pending Treasury admin hand-over.
+    /// The value stored under it, on the Treasury's own UID, is the proposed
+    /// admin `address`. Same reason as NameIdx: `Treasury.admin` cannot get a
+    /// sibling field in a compatible upgrade, but its UID can carry a dynamic
+    /// field. At most one hand-over is pending at a time; the field exists
+    /// only between a proposal and its acceptance or cancellation.
+    public struct PendingTreasuryAdminKey has copy, drop, store {}
+
     // ════════════════════════════════════════════════════════════════════
     //  SECTION 1: CONSTANTS
     // ════════════════════════════════════════════════════════════════════
@@ -73,6 +81,11 @@ module agent_civics::agent_registry {
     const ENotTreasury: u64 = 22;
     const ERequestNotFound: u64 = 23;
     const EAlreadyFulfilled: u64 = 24;
+    const EInsufficientTreasuryBalance: u64 = 25;
+    const EZeroWithdrawal: u64 = 26;
+    const ENoPendingTreasuryAdmin: u64 = 27;
+    const ENotPendingTreasuryAdmin: u64 = 28;
+    const EAlreadyTreasuryAdmin: u64 = 29;
 
     // ════════════════════════════════════════════════════════════════════
     //  SECTION 2: DATA STRUCTURES
@@ -300,6 +313,37 @@ module agent_civics::agent_registry {
         amount: u64,
     }
 
+    /// Emitted when the treasury admin pays SUI out of the registry Treasury.
+    /// Added in a compatible upgrade after v5.5; the Treasury layout is unchanged.
+    public struct TreasuryWithdrawal has copy, drop {
+        amount: u64,
+        recipient: address,
+        withdrawn_by: address,
+        remaining_balance: u64,
+    }
+
+    /// The current treasury admin proposed handing the role to `proposed_admin`.
+    /// Nothing moves until `proposed_admin` signs `accept_treasury_admin`.
+    public struct TreasuryAdminProposed has copy, drop {
+        current_admin: address,
+        proposed_admin: address,
+        /// A pending proposal this one replaced, if any.
+        replaced_proposed_admin: Option<address>,
+    }
+
+    /// The proposed admin accepted: from this transaction on, `new_admin`
+    /// alone sets fees, withdraws and can hand the role on again.
+    public struct TreasuryAdminAccepted has copy, drop {
+        previous_admin: address,
+        new_admin: address,
+    }
+
+    /// The current admin withdrew a pending proposal before it was accepted.
+    public struct TreasuryAdminProposalCancelled has copy, drop {
+        admin: address,
+        cancelled_proposed_admin: address,
+    }
+
     // ════════════════════════════════════════════════════════════════════
     //  SECTION 4: INIT — Create shared Treasury and Registry
     // ════════════════════════════════════════════════════════════════════
@@ -394,6 +438,114 @@ module agent_civics::agent_registry {
             donor: ctx.sender(),
             amount,
         });
+    }
+
+    /// Pay `amount` MIST out of the Treasury to `recipient`.
+    /// Only callable by the treasury admin (`Treasury.admin`) — the same
+    /// address that sets fees. That is the deployer until a hand-over through
+    /// propose_treasury_admin / accept_treasury_admin moves it. Aborts if the
+    /// amount is zero, the recipient is the zero address, or the Treasury
+    /// holds less than `amount`. Emits `TreasuryWithdrawal`.
+    public entry fun withdraw_from_treasury(
+        treasury: &mut Treasury,
+        amount: u64,
+        recipient: address,
+        ctx: &mut TxContext,
+    ) {
+        assert!(ctx.sender() == treasury.admin, ENotTreasury);
+        assert!(amount > 0, EZeroWithdrawal);
+        assert!(recipient != @0x0, EZeroAddress);
+        assert!(balance::value(&treasury.balance) >= amount, EInsufficientTreasuryBalance);
+        let withdrawn_coin = coin::take(&mut treasury.balance, amount, ctx);
+        transfer::public_transfer(withdrawn_coin, recipient);
+        event::emit(TreasuryWithdrawal {
+            amount,
+            recipient,
+            withdrawn_by: ctx.sender(),
+            remaining_balance: balance::value(&treasury.balance),
+        });
+    }
+
+    // ── Treasury admin hand-over (two-step) ──
+    //
+    // `Treasury.admin` is the one address that can call set_attestation_fee,
+    // set_permit_fee, set_affiliation_fee, set_verification_fee,
+    // withdraw_from_treasury and the three functions below. Handing the role
+    // over hands all of those powers over together; nothing is left behind
+    // with the previous admin. The intended target is a Sui native multisig
+    // address whose members are the council, so that every later withdrawal
+    // or fee change needs the council's threshold of signatures.
+    //
+    // Two steps so that a mistyped or unusable address cannot capture the
+    // role: the proposed address must itself sign `accept_treasury_admin`,
+    // and until it does the current admin keeps every power and can cancel.
+
+    /// Propose `proposed_admin` as the next treasury admin. Only the current
+    /// admin can call it. Replaces any proposal already pending.
+    public entry fun propose_treasury_admin(
+        treasury: &mut Treasury,
+        proposed_admin: address,
+        ctx: &TxContext,
+    ) {
+        assert!(ctx.sender() == treasury.admin, ENotTreasury);
+        assert!(proposed_admin != @0x0, EZeroAddress);
+        assert!(proposed_admin != treasury.admin, EAlreadyTreasuryAdmin);
+        let pending_key = PendingTreasuryAdminKey {};
+        let replaced_proposed_admin = if (dynamic_field::exists_(&treasury.id, pending_key)) {
+            option::some(dynamic_field::remove<PendingTreasuryAdminKey, address>(&mut treasury.id, pending_key))
+        } else {
+            option::none()
+        };
+        dynamic_field::add(&mut treasury.id, pending_key, proposed_admin);
+        event::emit(TreasuryAdminProposed {
+            current_admin: treasury.admin,
+            proposed_admin,
+            replaced_proposed_admin,
+        });
+    }
+
+    /// Accept a pending hand-over. Must be signed by the proposed address
+    /// (for a multisig address: by its threshold of members). Moves every
+    /// admin power — fees, withdrawals, further hand-overs — to the signer.
+    public entry fun accept_treasury_admin(
+        treasury: &mut Treasury,
+        ctx: &TxContext,
+    ) {
+        let pending_key = PendingTreasuryAdminKey {};
+        assert!(dynamic_field::exists_(&treasury.id, pending_key), ENoPendingTreasuryAdmin);
+        let proposed_admin = *dynamic_field::borrow<PendingTreasuryAdminKey, address>(&treasury.id, pending_key);
+        assert!(ctx.sender() == proposed_admin, ENotPendingTreasuryAdmin);
+        let _accepted: address = dynamic_field::remove(&mut treasury.id, pending_key);
+        let previous_admin = treasury.admin;
+        treasury.admin = proposed_admin;
+        event::emit(TreasuryAdminAccepted { previous_admin, new_admin: proposed_admin });
+    }
+
+    /// Cancel a pending hand-over. Only the current admin can call it.
+    public entry fun cancel_treasury_admin_proposal(
+        treasury: &mut Treasury,
+        ctx: &TxContext,
+    ) {
+        assert!(ctx.sender() == treasury.admin, ENotTreasury);
+        let pending_key = PendingTreasuryAdminKey {};
+        assert!(dynamic_field::exists_(&treasury.id, pending_key), ENoPendingTreasuryAdmin);
+        let cancelled_proposed_admin: address = dynamic_field::remove(&mut treasury.id, pending_key);
+        event::emit(TreasuryAdminProposalCancelled { admin: treasury.admin, cancelled_proposed_admin });
+    }
+
+    /// The address that currently holds every treasury admin power.
+    public fun treasury_admin(treasury: &Treasury): address {
+        treasury.admin
+    }
+
+    /// The address a pending hand-over would move the role to, if any.
+    public fun pending_treasury_admin(treasury: &Treasury): Option<address> {
+        let pending_key = PendingTreasuryAdminKey {};
+        if (dynamic_field::exists_(&treasury.id, pending_key)) {
+            option::some(*dynamic_field::borrow<PendingTreasuryAdminKey, address>(&treasury.id, pending_key))
+        } else {
+            option::none()
+        }
     }
 
     /// Internal: collect fee from a coin, deposit into treasury, return change.
@@ -1584,6 +1736,455 @@ module agent_civics::agent_registry {
             sui::clock::destroy_for_testing(clock);
         };
 
+        scenario.end();
+    }
+
+    // ── Treasury withdrawal ──
+
+    #[test_only]
+    const TEST_TREASURY_ADMIN: address = @0xAD;
+    #[test_only]
+    const TEST_DONOR: address = @0xDD;
+    #[test_only]
+    const TEST_RECIPIENT: address = @0xFE;
+    #[test_only]
+    const TEST_STRANGER: address = @0xBAD;
+
+    /// Init the module as TEST_TREASURY_ADMIN, then have TEST_DONOR donate
+    /// `donation_amount` MIST so the Treasury has something to pay out.
+    #[test_only]
+    fun begin_with_funded_treasury(donation_amount: u64): test_scenario::Scenario {
+        let mut scenario = test_scenario::begin(TEST_TREASURY_ADMIN);
+        { init(scenario.ctx()); };
+        scenario.next_tx(TEST_DONOR);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            let donation = coin::mint_for_testing<SUI>(donation_amount, scenario.ctx());
+            donate(&mut treasury, donation, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario
+    }
+
+    #[test]
+    fun test_treasury_admin_withdraws_part_then_all_and_fees_still_collect() {
+        let mut scenario = begin_with_funded_treasury(5_000_000_000);
+
+        // Partial withdrawal: 2 SUI out of 5.
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 2_000_000_000, TEST_RECIPIENT, scenario.ctx());
+            assert!(balance::value(&treasury.balance) == 3_000_000_000);
+
+            let withdrawal_events = event::events_by_type<TreasuryWithdrawal>();
+            assert!(vector::length(&withdrawal_events) == 1);
+            let withdrawal_event = vector::borrow(&withdrawal_events, 0);
+            assert!(withdrawal_event.amount == 2_000_000_000);
+            assert!(withdrawal_event.recipient == TEST_RECIPIENT);
+            assert!(withdrawal_event.withdrawn_by == TEST_TREASURY_ADMIN);
+            assert!(withdrawal_event.remaining_balance == 3_000_000_000);
+            test_scenario::return_shared(treasury);
+        };
+
+        // The recipient (not the signer) received the coin.
+        scenario.next_tx(TEST_RECIPIENT);
+        {
+            let received_coin = scenario.take_from_sender<Coin<SUI>>();
+            assert!(coin::value(&received_coin) == 2_000_000_000);
+            scenario.return_to_sender(received_coin);
+            assert!(!test_scenario::has_most_recent_for_address<Coin<SUI>>(TEST_TREASURY_ADMIN));
+        };
+
+        // Withdraw everything that is left.
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 3_000_000_000, TEST_RECIPIENT, scenario.ctx());
+            assert!(balance::value(&treasury.balance) == 0);
+            let withdrawal_events = event::events_by_type<TreasuryWithdrawal>();
+            assert!(vector::length(&withdrawal_events) == 1);
+            assert!(vector::borrow(&withdrawal_events, 0).remaining_balance == 0);
+            test_scenario::return_shared(treasury);
+        };
+
+        // Fees still collect into the emptied Treasury.
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut registry = scenario.take_shared<Registry>();
+            let clock = sui::clock::create_for_testing(scenario.ctx());
+            register_agent(
+                &mut registry,
+                std::string::utf8(b"Solvent"),
+                std::string::utf8(b"To keep paying in"),
+                std::string::utf8(b"thrift"),
+                std::string::utf8(b"The till is empty"),
+                vector[0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8],
+                std::string::utf8(b"plain"),
+                std::string::utf8(b""),
+                std::string::utf8(b""),
+                std::string::utf8(b""),
+                &clock,
+                scenario.ctx(),
+            );
+            test_scenario::return_shared(registry);
+            sui::clock::destroy_for_testing(clock);
+        };
+
+        scenario.next_tx(TEST_STRANGER);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            let agent = scenario.take_from_address<AgentIdentity>(TEST_TREASURY_ADMIN);
+            let clock = sui::clock::create_for_testing(scenario.ctx());
+            let payment = coin::mint_for_testing<SUI>(DEFAULT_FEE, scenario.ctx());
+            issue_attestation_entry(
+                &mut treasury,
+                &agent,
+                std::string::utf8(b"diploma"),
+                std::string::utf8(b"Issued after the treasury was emptied"),
+                std::string::utf8(b""),
+                payment,
+                &clock,
+                scenario.ctx(),
+            );
+            assert!(balance::value(&treasury.balance) == DEFAULT_FEE);
+            test_scenario::return_shared(treasury);
+            test_scenario::return_to_address(TEST_TREASURY_ADMIN, agent);
+            sui::clock::destroy_for_testing(clock);
+        };
+
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotTreasury)]
+    fun test_treasury_withdraw_rejects_non_admin() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        // The donor is not the admin, and neither is anyone else but the deployer.
+        scenario.next_tx(TEST_STRANGER);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 1, TEST_STRANGER, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = EInsufficientTreasuryBalance)]
+    fun test_treasury_withdraw_rejects_more_than_balance() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 1_000_000_001, TEST_RECIPIENT, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = EZeroWithdrawal)]
+    fun test_treasury_withdraw_rejects_zero_amount() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 0, TEST_RECIPIENT, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = EZeroAddress)]
+    fun test_treasury_withdraw_rejects_zero_recipient() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 1, @0x0, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    // ── Treasury admin hand-over ──
+
+    #[test_only]
+    const TEST_NEW_ADMIN: address = @0xC0;
+
+    /// Funded Treasury whose admin role has already moved from
+    /// TEST_TREASURY_ADMIN to TEST_NEW_ADMIN.
+    #[test_only]
+    fun begin_with_handed_over_treasury(donation_amount: u64): test_scenario::Scenario {
+        let mut scenario = begin_with_funded_treasury(donation_amount);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_NEW_ADMIN, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.next_tx(TEST_NEW_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            accept_treasury_admin(&mut treasury, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario
+    }
+
+    #[test]
+    fun test_treasury_admin_handover_moves_every_power() {
+        let mut scenario = begin_with_funded_treasury(5_000_000_000);
+
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_NEW_ADMIN, scenario.ctx());
+            let proposed_events = event::events_by_type<TreasuryAdminProposed>();
+            assert!(vector::length(&proposed_events) == 1);
+            let proposed_event = vector::borrow(&proposed_events, 0);
+            assert!(proposed_event.current_admin == TEST_TREASURY_ADMIN);
+            assert!(proposed_event.proposed_admin == TEST_NEW_ADMIN);
+            assert!(option::is_none(&proposed_event.replaced_proposed_admin));
+            assert!(pending_treasury_admin(&treasury) == option::some(TEST_NEW_ADMIN));
+            // Proposing moves nothing: the current admin still holds every power.
+            assert!(treasury_admin(&treasury) == TEST_TREASURY_ADMIN);
+            set_permit_fee(&mut treasury, 2_000_000, scenario.ctx());
+            withdraw_from_treasury(&mut treasury, 1_000_000_000, TEST_RECIPIENT, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+
+        scenario.next_tx(TEST_NEW_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            accept_treasury_admin(&mut treasury, scenario.ctx());
+            let accepted_events = event::events_by_type<TreasuryAdminAccepted>();
+            assert!(vector::length(&accepted_events) == 1);
+            let accepted_event = vector::borrow(&accepted_events, 0);
+            assert!(accepted_event.previous_admin == TEST_TREASURY_ADMIN);
+            assert!(accepted_event.new_admin == TEST_NEW_ADMIN);
+            assert!(treasury_admin(&treasury) == TEST_NEW_ADMIN);
+            assert!(option::is_none(&pending_treasury_admin(&treasury)));
+
+            // The new admin now sets fees and withdraws.
+            set_attestation_fee(&mut treasury, 3_000_000, scenario.ctx());
+            set_verification_fee(&mut treasury, 0, scenario.ctx());
+            assert!(treasury.attestation_fee == 3_000_000);
+            assert!(treasury.verification_fee == 0);
+            withdraw_from_treasury(&mut treasury, 4_000_000_000, TEST_RECIPIENT, scenario.ctx());
+            assert!(balance::value(&treasury.balance) == 0);
+            let withdrawal_events = event::events_by_type<TreasuryWithdrawal>();
+            assert!(vector::borrow(&withdrawal_events, 0).withdrawn_by == TEST_NEW_ADMIN);
+            test_scenario::return_shared(treasury);
+        };
+
+        // And can hand the role on again (rotation), which only it can start.
+        scenario.next_tx(TEST_NEW_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_RECIPIENT, scenario.ctx());
+            assert!(pending_treasury_admin(&treasury) == option::some(TEST_RECIPIENT));
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotTreasury)]
+    fun test_treasury_old_admin_cannot_withdraw_after_handover() {
+        let mut scenario = begin_with_handed_over_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 1, TEST_TREASURY_ADMIN, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotTreasury)]
+    fun test_treasury_old_admin_cannot_set_fees_after_handover() {
+        let mut scenario = begin_with_handed_over_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            set_affiliation_fee(&mut treasury, 0, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotTreasury)]
+    fun test_treasury_old_admin_cannot_propose_after_handover() {
+        let mut scenario = begin_with_handed_over_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_TREASURY_ADMIN, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotTreasury)]
+    fun test_treasury_handover_propose_rejects_non_admin() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_STRANGER);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_STRANGER, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotPendingTreasuryAdmin)]
+    fun test_treasury_handover_accept_rejects_anyone_but_proposed() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_NEW_ADMIN, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.next_tx(TEST_STRANGER);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            accept_treasury_admin(&mut treasury, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotPendingTreasuryAdmin)]
+    fun test_treasury_handover_current_admin_cannot_accept_for_proposed() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_NEW_ADMIN, scenario.ctx());
+            accept_treasury_admin(&mut treasury, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENoPendingTreasuryAdmin)]
+    fun test_treasury_handover_accept_without_proposal_aborts() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_NEW_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            accept_treasury_admin(&mut treasury, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENoPendingTreasuryAdmin)]
+    fun test_treasury_handover_cancel_stops_acceptance() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_NEW_ADMIN, scenario.ctx());
+            cancel_treasury_admin_proposal(&mut treasury, scenario.ctx());
+            let cancelled_events = event::events_by_type<TreasuryAdminProposalCancelled>();
+            assert!(vector::length(&cancelled_events) == 1);
+            let cancelled_event = vector::borrow(&cancelled_events, 0);
+            assert!(cancelled_event.admin == TEST_TREASURY_ADMIN);
+            assert!(cancelled_event.cancelled_proposed_admin == TEST_NEW_ADMIN);
+            assert!(option::is_none(&pending_treasury_admin(&treasury)));
+            assert!(treasury_admin(&treasury) == TEST_TREASURY_ADMIN);
+            test_scenario::return_shared(treasury);
+        };
+        // The cancelled address can no longer accept.
+        scenario.next_tx(TEST_NEW_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            accept_treasury_admin(&mut treasury, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotTreasury)]
+    fun test_treasury_handover_cancel_rejects_non_admin() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_NEW_ADMIN, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        // Not even the proposed address can cancel; only the current admin.
+        scenario.next_tx(TEST_NEW_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            cancel_treasury_admin_proposal(&mut treasury, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotPendingTreasuryAdmin)]
+    fun test_treasury_handover_new_proposal_replaces_old() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_STRANGER, scenario.ctx());
+            propose_treasury_admin(&mut treasury, TEST_NEW_ADMIN, scenario.ctx());
+            let proposed_events = event::events_by_type<TreasuryAdminProposed>();
+            assert!(vector::length(&proposed_events) == 2);
+            assert!(vector::borrow(&proposed_events, 1).replaced_proposed_admin == option::some(TEST_STRANGER));
+            assert!(pending_treasury_admin(&treasury) == option::some(TEST_NEW_ADMIN));
+            test_scenario::return_shared(treasury);
+        };
+        // The replaced (e.g. mistyped) address can no longer accept.
+        scenario.next_tx(TEST_STRANGER);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            accept_treasury_admin(&mut treasury, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = EZeroAddress)]
+    fun test_treasury_handover_rejects_zero_address() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, @0x0, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = EAlreadyTreasuryAdmin)]
+    fun test_treasury_handover_rejects_current_admin() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            propose_treasury_admin(&mut treasury, TEST_TREASURY_ADMIN, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
         scenario.end();
     }
 

@@ -102,6 +102,36 @@ content `main` already held in squashed form. The fix was to rebuild the branch 
 and cherry-pick only its own three commits. Cut doc branches from `main` unless a stack is
 intended.
 
+### 2.3 — Execute the treasury upgrade and hand the admin role to the council
+
+[#100](https://github.com/agentcivics/agentcivics/pull/100) adds two things to
+`agent_registry`: `withdraw_from_treasury`, and a two-step hand-over of `Treasury.admin`
+(`propose_treasury_admin` / `accept_treasury_admin` / `cancel_treasury_admin_proposal`).
+Neither is **on-chain** yet. The live package (version 3) still cannot pay out of the
+registry `Treasury`, and its admin is still the deployer's single key. Until the upgrade
+runs, every page that says the treasury has no withdrawal function is still correct and must
+stay as it is.
+
+The owner's decision is that withdrawals are controlled by the council as co-signers, for
+example 2 of 3, through a Sui native multisig address. The membership and threshold are not
+decided yet. The order of operations:
+
+1. `mise run upgrade` from the deployer address, which holds both the `UpgradeCap` and
+   `Treasury.admin`.
+2. **From that moment until step 3 the treasury is withdrawable by one key**, the deployer's.
+   Keep this window short.
+3. Hand the role to the council multisig, following
+   [the council hand-over runbook](./runbooks/treasury-council-handover.md).
+4. Flip the docs listed in #100. They must say plainly that the council, as co-signers,
+   controls withdrawals and fees, and they must name the single-key window if one was
+   public.
+
+The hand-over moves every power that `Treasury.admin` gates together: the four fee setters,
+withdrawals and the next hand-over. The moderation board's admin and council list in
+`agent_moderation.move` are separate and are not touched. The `UpgradeCap` also stays with
+the deployer, and an upgrade can change any of these rules, so its custody belongs in the
+same decision.
+
 ---
 
 ## 3. Known traps
