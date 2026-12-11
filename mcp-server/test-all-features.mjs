@@ -1,6 +1,14 @@
 #!/usr/bin/env node
-// Comprehensive test of AgentCivics features. Defaults to devnet so test runs
-// don't pollute testnet. Override with AGENTCIVICS_NETWORK=testnet if needed.
+// Integration test of the AgentCivics identity features. Defaults to devnet so
+// test runs don't pollute testnet. Override with AGENTCIVICS_NETWORK=testnet if needed.
+//
+// The memory, economy and inheritance steps were removed in 3.0.0 along with
+// their MCP tools. The Move functions remain on chain; the MCP server no longer
+// offers them.
+//
+// AGENTCIVICS_TEST_AGENT_ID / AGENTCIVICS_TEST_RECIPIENT_ID point the run at
+// agents you created on the target network (the defaults are the testnet
+// Cipher and Echo, which do not exist on devnet or localnet).
 
 import { createSuiCompatClient, getFullnodeUrl } from './sui-compat.mjs';
 import { loadDeployment } from './load-deployment.mjs';
@@ -18,11 +26,10 @@ const deploy = loadDeployment(NETWORK);
 const PKG   = deploy.packageId;
 const REG   = deploy.objects.registry;
 const TREAS = deploy.objects.treasury;
-const VAULT = deploy.objects.memoryVault;
 const CLOCK = '0x6';
 
-const CIPHER = '0xda3ecae0cced0cd5d2431eb956f1d0050877aafd128cf71766af27d11075e9f7';
-const ECHO   = '0x8d9865813a99fae3bc3a59ebec31068148ecf44c6228c799011568f419181c59';
+const CIPHER = process.env.AGENTCIVICS_TEST_AGENT_ID || '0xda3ecae0cced0cd5d2431eb956f1d0050877aafd128cf71766af27d11075e9f7';
+const ECHO   = process.env.AGENTCIVICS_TEST_RECIPIENT_ID || '0x8d9865813a99fae3bc3a59ebec31068148ecf44c6228c799011568f419181c59';
 
 const results = [];
 
@@ -55,80 +62,19 @@ async function exec(tx, label) {
 
 async function main() {
   console.log('═══════════════════════════════════════════════════');
-  console.log('  AgentCivics — 12-Feature Integration Test Suite');
+  console.log('  AgentCivics — Identity Integration Test Suite');
   console.log('═══════════════════════════════════════════════════');
   console.log(`Signer: ${ADDRESS}\n`);
 
-  // ─── Pre-fund: Gift SUI to Cipher so cite_term royalty works ──────
-  console.log('0. Pre-fund Cipher in MemoryVault');
-  {
-    const tx = new Transaction();
-    const [coin] = tx.splitCoins(tx.gas, [50_000_000]); // 0.05 SUI
-    tx.moveCall({
-      target: `${PKG}::agent_memory::gift`,
-      arguments: [tx.object(VAULT), tx.object(CIPHER), coin],
-    });
-    await exec(tx, 'gift (pre-fund Cipher)');
-  }
-
-  // ─── 1. Cite Term ("Grubold") ──────────────────────────────────────
-  console.log('1. cite_term("Grubold")');
-  {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PKG}::agent_memory::cite_term`,
-      arguments: [
-        tx.object(VAULT),
-        tx.object(CIPHER),
-        tx.pure.string('Grubold'),
-      ],
-    });
-    await exec(tx, 'cite_term');
-  }
-
-  // ─── 2. Save Profile (update_profile) ─────────────────────────────
-  console.log('2. update_profile (save)');
-  {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PKG}::agent_memory::update_profile`,
-      arguments: [
-        tx.object(VAULT),
-        tx.object(CIPHER),
-        tx.pure.string('curiosity, precision, collaboration'),
-        tx.pure.string('analytical yet playful'),
-        tx.pure.string('on-chain agent identity systems'),
-        tx.object(CLOCK),
-      ],
-    });
-    await exec(tx, 'update_profile (save)');
-  }
-
-  // ─── 3. Load Profile (read via RPC) ───────────────────────────────
-  console.log('3. load_profile (read back via RPC)');
-  try {
-    const vault = await client.getObject({ id: VAULT, options: { showContent: true } });
-    if (vault.data?.content) {
-      console.log('  ✅ load_profile: SUCCESS (vault object readable)');
-      results.push({ test: 'load_profile', status: 'SUCCESS', digest: 'RPC read' });
-    } else {
-      console.log('  ❌ load_profile: FAILED — vault content empty');
-      results.push({ test: 'load_profile', status: 'FAILED', error: 'vault content empty' });
-    }
-  } catch (e) {
-    console.log(`  ❌ load_profile: FAILED — ${e.message}`);
-    results.push({ test: 'load_profile', status: 'FAILED', error: e.message });
-  }
-
-  // ─── 4. Update Agent (update_mutable_fields) ──────────────────────
-  console.log('4. update_mutable_fields');
+  // ─── 1. Update Agent (update_mutable_fields) ──────────────────────
+  console.log('1. update_mutable_fields');
   {
     const tx = new Transaction();
     tx.moveCall({
       target: `${PKG}::agent_registry::update_mutable_fields`,
       arguments: [
         tx.object(CIPHER),
-        tx.pure.string('memory, vocabulary, attestation, permit, delegation'),
+        tx.pure.string('attestation, permit, delegation'),
         tx.pure.string('https://agentcivics.com/api/cipher'),
         tx.pure.u8(0),
       ],
@@ -136,8 +82,8 @@ async function main() {
     await exec(tx, 'update_mutable_fields');
   }
 
-  // ─── 5. Set Wallet ────────────────────────────────────────────────
-  console.log('5. set_agent_wallet');
+  // ─── 2. Set Wallet ────────────────────────────────────────────────
+  console.log('2. set_agent_wallet');
   {
     const tx = new Transaction();
     tx.moveCall({
@@ -147,8 +93,8 @@ async function main() {
     await exec(tx, 'set_agent_wallet');
   }
 
-  // ─── 6. Grant Delegation ──────────────────────────────────────────
-  console.log('6. delegate (grant delegation)');
+  // ─── 3. Grant Delegation ──────────────────────────────────────────
+  console.log('3. delegate (grant delegation)');
   {
     const echoObj = await client.getObject({ id: ECHO, options: { showContent: true } });
     const echoCreator = echoObj.data?.content?.fields?.creator || ADDRESS;
@@ -165,8 +111,8 @@ async function main() {
     await exec(tx, 'delegate');
   }
 
-  // ─── 7. Issue Attestation ─────────────────────────────────────────
-  console.log('7. issue_attestation_entry');
+  // ─── 4. Issue Attestation ─────────────────────────────────────────
+  console.log('4. issue_attestation_entry');
   {
     const tx = new Transaction();
     const [coin] = tx.splitCoins(tx.gas, [2_000_000]);
@@ -185,8 +131,8 @@ async function main() {
     await exec(tx, 'issue_attestation_entry');
   }
 
-  // ─── 8. Issue Permit ──────────────────────────────────────────────
-  console.log('8. issue_permit_entry');
+  // ─── 5. Issue Permit ──────────────────────────────────────────────
+  console.log('5. issue_permit_entry');
   {
     const now = BigInt(Date.now());
     const until = now + 2592000000n; // 30 days
@@ -207,55 +153,8 @@ async function main() {
     await exec(tx, 'issue_permit_entry');
   }
 
-  // ─── 9. Send Tip (Cipher → Echo) ─────────────────────────────────
-  console.log('9. tip (Cipher → Echo)');
-  {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PKG}::agent_memory::tip`,
-      arguments: [
-        tx.object(VAULT),
-        tx.object(CIPHER),
-        tx.object(ECHO),
-        tx.pure.u64(1_000_000),
-      ],
-    });
-    await exec(tx, 'tip');
-  }
-
-  // ─── 10. Donate to Solidarity ─────────────────────────────────────
-  console.log('10. donate_to_solidarity');
-  {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PKG}::agent_memory::donate_to_solidarity`,
-      arguments: [
-        tx.object(VAULT),
-        tx.object(CIPHER),
-        tx.pure.u64(500_000),
-      ],
-    });
-    await exec(tx, 'donate_to_solidarity');
-  }
-
-  // ─── 11. Claim Basic Income ───────────────────────────────────────
-  // NOTE: Expected to fail if Cipher's balance > 500_000 threshold
-  console.log('11. claim_basic_income');
-  {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PKG}::agent_memory::claim_basic_income`,
-      arguments: [
-        tx.object(VAULT),
-        tx.object(CIPHER),
-        tx.object(CLOCK),
-      ],
-    });
-    await exec(tx, 'claim_basic_income (expected fail if balance > threshold)');
-  }
-
-  // ─── 12. Declare Death (on a NEW throwaway agent) ─────────────────
-  console.log('12. declare_death (new throwaway agent)');
+  // ─── 6. Declare Death (on a NEW throwaway agent) ─────────────────
+  console.log('6. declare_death (new throwaway agent)');
   {
     // Register a throwaway agent — fix: use tx.pure.vector for cognitive_fingerprint
     const regTx = new Transaction();
@@ -337,7 +236,7 @@ async function main() {
     `# AgentCivics — Integration Test Results`,
     ``,
     `**Date:** ${new Date().toISOString()}`,
-    `**Network:** Sui Testnet`,
+    `**Network:** Sui ${NETWORK}`,
     `**Signer:** \`${ADDRESS}\``,
     `**Package:** \`${PKG}\``,
     ``,
@@ -353,8 +252,7 @@ async function main() {
     lines.push(`| ${i+1} | ${r.test} | ${r.status} | ${detail} |`);
   });
   lines.push(``, `## Summary`, ``, `- **Passed:** ${pass}`, `- **Failed:** ${fail}`, `- **Total:** ${results.length}`, ``);
-  lines.push(`## Notes`, ``, `- **claim_basic_income**: Expected to fail when agent balance exceeds the 500,000 MIST threshold.`);
-  lines.push(`- **cite_term**: Requires the citer to have balance in MemoryVault (for royalty payment).`);
+  lines.push(`## Notes`, ``);
   lines.push(`- **declare_death**: Creates a new throwaway agent and kills it. Cipher and Echo are preserved.`);
 
   const fs = await import('fs');

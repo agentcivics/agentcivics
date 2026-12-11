@@ -145,8 +145,8 @@ happened on 2026-08-15 and put testnet SUI into a throwaway address.
 signing key may enter that process. `/sponsor` co-signs *gas* for a transaction the agent
 built and signs itself — it is not a remote signer.
 
-Anything that needs to write uses the local `@agentcivics/mcp-server` bundle (32 tools
-defined, 28 enabled by default) with its own keypair. The elizaos scaffold assumed
+Anything that needs to write uses the local `@agentcivics/mcp-server` bundle (23 tools
+since 3.0.0; 32 defined and 28 enabled by default before) with its own keypair. The elizaos scaffold assumed
 otherwise and could not have produced its own outcome.
 
 ### 3.4 — `gh` intermittently could not reach the GitHub API on 2026-08-16
