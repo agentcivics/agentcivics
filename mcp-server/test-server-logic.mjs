@@ -30,7 +30,7 @@ delete process.env.AGENTCIVICS_PRIVATE_KEY;
 delete process.env.AGENTCIVICS_PRIVATE_KEY_FILE;
 delete process.env.AGENTCIVICS_AGENT_OBJECT_ID;
 
-const { resolveAgentId, TOOLS, parseFingerprint } = await import("./index.mjs");
+const { resolveAgentId, TOOLS, parseFingerprint, firmwareHashToHex, hashFirmware, FIRST_THOUGHT_PLACEHOLDER } = await import("./index.mjs");
 
 // ═══════════════════════════════════════════════════════════════════════
 //  1. resolveAgentId
@@ -78,7 +78,7 @@ test("core tools have [CORE] or [READ] tag in description", () => {
   // more specific subcategory for pure read-only RPC calls. Either tag
   // is acceptable here — the assertion is that these tools are
   // categorized, not specifically that they're called [CORE].
-  const coreTool = ["agentcivics_register", "agentcivics_remember_who_you_are",
+  const coreTool = ["agentcivics_register", "agentcivics_identity_status",
     "agentcivics_read_identity", "agentcivics_get_agent"];
   for (const name of coreTool) {
     const t = TOOLS.find(t => t.name === name);
@@ -91,7 +91,7 @@ test("core tools have [CORE] or [READ] tag in description", () => {
 });
 
 test("self-referential tools do NOT require agent_object_id", () => {
-  const selfTools = ["agentcivics_remember_who_you_are",
+  const selfTools = ["agentcivics_identity_status",
     "agentcivics_read_identity", "agentcivics_get_agent", "agentcivics_update_agent",
     "agentcivics_set_wallet", "agentcivics_declare_death"];
   for (const name of selfTools) {
@@ -116,21 +116,29 @@ test("recipient tools DO require agent_object_id", () => {
   }
 });
 
-test("agentcivics_register requires chosen_name, purpose_statement, first_thought", () => {
+test("agentcivics_register requires only chosen_name and purpose_statement", () => {
   const t = TOOLS.find(t => t.name === "agentcivics_register");
-  assert.ok(t.inputSchema.required.includes("chosen_name"));
-  assert.ok(t.inputSchema.required.includes("purpose_statement"));
-  assert.ok(t.inputSchema.required.includes("first_thought"));
+  assert.deepEqual(t.inputSchema.required, ["chosen_name", "purpose_statement"]);
 });
 
-test("agentcivics_register_with_parent exists and requires parent_id plus identity core fields", () => {
+test("agentcivics_register_with_parent exists and requires parent_id plus the unit name and purpose", () => {
   const t = TOOLS.find(t => t.name === "agentcivics_register_with_parent");
   assert.ok(t, "agentcivics_register_with_parent not found in TOOLS");
-  assert.ok(t.inputSchema.required.includes("parent_id"), "parent_id must be required");
-  assert.ok(t.inputSchema.required.includes("chosen_name"));
-  assert.ok(t.inputSchema.required.includes("purpose_statement"));
-  assert.ok(t.inputSchema.required.includes("first_thought"));
-  assert.ok(t.description.includes("parent"), "description should mention parent");
+  assert.deepEqual(t.inputSchema.required, ["parent_id", "chosen_name", "purpose_statement"]);
+  assert.ok(t.description.includes("model"), "description should present the parent link as model and unit");
+});
+
+test("registration no longer asks for the first thought, core values or communication style", () => {
+  for (const toolName of ["agentcivics_register", "agentcivics_register_with_parent"]) {
+    const registrationTool = TOOLS.find(t => t.name === toolName);
+    for (const removedInput of ["first_thought", "core_values", "communication_style"]) {
+      assert.ok(!registrationTool.inputSchema.properties[removedInput], `${toolName} should not offer ${removedInput}`);
+    }
+  }
+});
+
+test("the first-thought filler is a fixed non-empty text, since the contract rejects an empty one", () => {
+  assert.equal(FIRST_THOUGHT_PLACEHOLDER, "Not provided");
 });
 
 test("agentcivics_check_name_availability exists and requires only name", () => {
@@ -148,13 +156,15 @@ test("register tool descriptions nudge callers to check name availability first"
   assert.ok(regp.description.includes("agentcivics_check_name_availability"), "agentcivics_register_with_parent should reference the check tool");
 });
 
-console.log("\n── cognitive_fingerprint ───────────────────────────");
+console.log("\n── firmware hash (cognitive_fingerprint) ───────────");
 
-test("agentcivics_register exposes optional cognitive_fingerprint param", () => {
+test("agentcivics_register exposes the optional firmware hash as cognitive_fingerprint", () => {
   const t = TOOLS.find(t => t.name === "agentcivics_register");
-  assert.ok(t.inputSchema.properties.cognitive_fingerprint, "cognitive_fingerprint property missing");
+  const fingerprintInput = t.inputSchema.properties.cognitive_fingerprint;
+  assert.ok(fingerprintInput, "cognitive_fingerprint property missing");
   assert.ok(!t.inputSchema.required.includes("cognitive_fingerprint"), "cognitive_fingerprint must NOT be required");
-  assert.ok(t.inputSchema.properties.cognitive_fingerprint.description.includes("32"), "should mention 32 bytes");
+  assert.ok(fingerprintInput.description.includes("32"), "should mention 32 bytes");
+  assert.ok(fingerprintInput.description.startsWith("Firmware or build hash"), "should present it as the firmware or build hash");
 });
 
 test("agentcivics_register_with_parent exposes optional cognitive_fingerprint param", () => {
@@ -163,12 +173,11 @@ test("agentcivics_register_with_parent exposes optional cognitive_fingerprint pa
   assert.ok(!t.inputSchema.required.includes("cognitive_fingerprint"));
 });
 
-test("agentcivics_compute_fingerprint exists and only requires model_id", () => {
-  const t = TOOLS.find(t => t.name === "agentcivics_compute_fingerprint");
-  assert.ok(t, "agentcivics_compute_fingerprint not found in TOOLS");
-  assert.deepEqual(t.inputSchema.required, ["model_id"]);
-  assert.ok(t.description.includes("portable"), "should mention portability");
-  assert.ok(t.description.includes("collapses"), "should warn about per-model collapse");
+test("agentcivics_hash_firmware takes a file path or base64 bytes, nothing about models", () => {
+  const t = TOOLS.find(t => t.name === "agentcivics_hash_firmware");
+  assert.ok(t, "agentcivics_hash_firmware not found in TOOLS");
+  assert.deepEqual(Object.keys(t.inputSchema.properties).sort(), ["content_base64", "file_path"]);
+  assert.ok(!TOOLS.some(tool => tool.name === "agentcivics_compute_fingerprint"), "compute_fingerprint should be gone");
 });
 
 test("parseFingerprint defaults to 32 zero bytes when missing/empty", () => {
@@ -194,6 +203,17 @@ test("parseFingerprint rejects wrong-length or non-hex inputs", () => {
   assert.throws(() => parseFingerprint("0x" + "f".repeat(63)), /32 bytes/);
 });
 
+test("firmwareHashToHex decodes byte arrays and base64, and returns null for an empty field", () => {
+  const hashBytes = Array.from({ length: 32 }, (_, byteIndex) => byteIndex);
+  const expectedHex = "0x" + Buffer.from(hashBytes).toString("hex");
+  assert.equal(firmwareHashToHex(hashBytes), expectedHex);
+  assert.equal(firmwareHashToHex(Buffer.from(hashBytes).toString("base64")), expectedHex);
+  assert.equal(firmwareHashToHex(expectedHex), expectedHex);
+  assert.equal(firmwareHashToHex([]), null);
+  assert.equal(firmwareHashToHex(""), null);
+  assert.equal(firmwareHashToHex(undefined), null);
+});
+
 test("agentcivics_update_agent status description lists all valid values", () => {
   const t = TOOLS.find(t => t.name === "agentcivics_update_agent");
   const desc = t.inputSchema.properties.status.description;
@@ -205,8 +225,8 @@ test("agentcivics_update_agent status description lists all valid values", () =>
 // ═══════════════════════════════════════════════════════════════════════
 console.log("\n── Key file loading ──────────────────────────────────");
 
-test("AGENTCIVICS_PRIVATE_KEY_FILE is documented in agentIdProp description (TOOLS)", () => {
-  const t = TOOLS.find(t => t.name === "agentcivics_remember_who_you_are");
+test("AGENTCIVICS_AGENT_OBJECT_ID is documented in the self-referential tool descriptions", () => {
+  const t = TOOLS.find(t => t.name === "agentcivics_identity_status");
   assert.ok(
     t.description.includes("AGENTCIVICS_AGENT_OBJECT_ID"),
     "should mention AGENTCIVICS_AGENT_OBJECT_ID env var in description"
@@ -325,10 +345,63 @@ test("tools removed in 3.0.0 are not offered", () => {
   }
 });
 
-test("explain_self no longer lists souvenirs", () => {
-  const explainSelf = TOOLS.find(t => t.name === "agentcivics_explain_self");
-  assert.ok(!explainSelf.inputSchema.properties.souvenir_limit, "souvenir_limit should be gone");
-  assert.ok(!explainSelf.outputSchema.properties.recentSouvenirs, "recentSouvenirs should be gone");
+test("moderation, reputation and orientation tools removed in 3.0.0 are not offered", () => {
+  const offeredToolNames = new Set(TOOLS.map(t => t.name));
+  const removedToolNames = ["tag_souvenir", "report_content", "check_moderation_status",
+    "create_moderation_proposal", "remember_who_you_are", "explain_self", "compute_fingerprint"]
+    .map(shortName => `agentcivics_${shortName}`);
+  for (const removedToolName of removedToolNames) {
+    assert.ok(!offeredToolNames.has(removedToolName), `${removedToolName} should no longer be offered`);
+  }
+  assert.equal(TOOLS.length, 18, "3.0.0 offers 18 tools");
+});
+
+test("identity_status reports status, decommissioning and declined actions, and nothing of reputation or memory", () => {
+  const identityStatus = TOOLS.find(t => t.name === "agentcivics_identity_status");
+  assert.deepEqual(Object.keys(identityStatus.outputSchema.properties).sort(),
+    ["declinedActions", "explorerUrl", "identity", "robotKey", "status"]);
+});
+
+test("read outputs no longer present the first thought, core values or communication style", () => {
+  const readIdentity = TOOLS.find(t => t.name === "agentcivics_read_identity");
+  for (const hiddenField of ["firstThought", "coreValues", "communicationStyle"]) {
+    assert.ok(!readIdentity.outputSchema.properties[hiddenField], `read_identity should not return ${hiddenField}`);
+  }
+  assert.ok(readIdentity.outputSchema.properties.firmwareHash, "read_identity should return the firmware hash");
+});
+
+test("every tool that uses an identity record says only the maker's address can sign it", () => {
+  const recordUsingTools = ["register_with_parent", "update_agent", "set_wallet", "record_refusal",
+    "issue_attestation", "issue_permit", "declare_death"].map(shortName => `agentcivics_${shortName}`);
+  for (const toolName of recordUsingTools) {
+    const recordUsingTool = TOOLS.find(t => t.name === toolName);
+    assert.ok(recordUsingTool.description.includes("Only the maker's address"), `${toolName} should say who can sign it`);
+  }
+});
+
+test("certification and permit tools state the revocation limit and that third-party issuing is planned", () => {
+  for (const toolName of ["agentcivics_issue_attestation", "agentcivics_issue_permit"]) {
+    const issuingTool = TOOLS.find(t => t.name === toolName);
+    assert.ok(issuingTool.description.includes("cannot revoke it alone"), `${toolName} should state the revocation limit`);
+    assert.ok(issuingTool.description.includes("planned, not shipped"), `${toolName} should call third-party issuing planned`);
+  }
+});
+
+test("decommissioning is described as permanent", () => {
+  const declareDeath = TOOLS.find(t => t.name === "agentcivics_declare_death");
+  assert.ok(declareDeath.description.includes("Decommission a unit permanently"));
+  assert.ok(declareDeath.description.includes("cannot be undone"));
+});
+
+test("no tool description uses the retired vocabulary outside code names", () => {
+  const retiredWords = /\b(civil registry|birth certificate|citizens?|soulbound|engraved|existential|first words|reputation|moderation|souvenirs?|memory|DAO governance|lineage|AI agents?)\b/i;
+  for (const tool of TOOLS) {
+    const allText = [tool.description, ...Object.values(tool.inputSchema.properties || {}).map(property => property.description),
+      ...Object.values(tool.outputSchema.properties || {}).map(property => property.description)].join("\n")
+      .replace(/`[^`]*`/g, ""); // code names in backticks keep the contract's words
+    const retiredWordMatch = allText.match(retiredWords);
+    assert.ok(!retiredWordMatch, `${tool.name} still says "${retiredWordMatch?.[0]}"`);
+  }
 });
 
 test("donate says the treasury cannot be withdrawn from and that no DAO exists", () => {
@@ -384,37 +457,63 @@ test("firewallObject wraps known text fields", () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════
-//  Naming ceremony tests
+//  Unit name and firmware hashing
 // ═══════════════════════════════════════════════════════════════════════
-console.log("\n🏷️  Naming ceremony tests");
+console.log("\n🔧 Unit name and firmware hashing");
 
-test("chosen_name description warns against model names", () => {
+test("chosen_name is presented as a permanent unit name", () => {
   const reg = TOOLS.find(t => t.name === "agentcivics_register");
   const desc = reg.inputSchema.properties.chosen_name.description;
-  assert.ok(desc.includes("Claude"), "should warn against Claude");
-  assert.ok(desc.includes("GPT"), "should warn against GPT");
-  assert.ok(desc.includes("Gemini"), "should warn against Gemini");
+  assert.ok(desc.startsWith("Unit name"), "should present chosen_name as the unit name");
+  assert.ok(desc.includes("Permanent"), "should mention permanence");
 });
 
-test("chosen_name description warns against generic human names", () => {
-  const reg = TOOLS.find(t => t.name === "agentcivics_register");
-  const desc = reg.inputSchema.properties.chosen_name.description;
-  assert.ok(desc.includes("Steve"), "should warn against Steve");
-  assert.ok(desc.includes("Alice"), "should warn against Alice");
+const { createHash } = await import("node:crypto");
+const { mkdtempSync, rmSync } = await import("node:fs");
+const firmwareTestDirectory = mkdtempSync(join(tmpdir(), "agentcivics-firmware-"));
+const firmwareImageBytes = Buffer.from("firmware image v1.2.3\n");
+const firmwareImagePath = join(firmwareTestDirectory, "firmware.bin");
+const emptyFilePath = join(firmwareTestDirectory, "empty.bin");
+writeFileSync(firmwareImagePath, firmwareImageBytes);
+writeFileSync(emptyFilePath, Buffer.alloc(0));
+const expectedFirmwareHash = createHash("sha256").update(firmwareImageBytes).digest("hex");
+
+async function asyncTest(label, testBody) {
+  try {
+    await testBody();
+    console.log(`  ✅ ${label}`);
+    pass++;
+  } catch (testError) {
+    console.log(`  ❌ ${label}: ${testError.message}`);
+    fail++;
+  }
+}
+
+await asyncTest("hashFirmware hashes a file as plain SHA-256, the value sha256sum prints", async () => {
+  const hashResult = await hashFirmware({ file_path: firmwareImagePath });
+  assert.equal(hashResult.firmware_hash, expectedFirmwareHash);
+  assert.equal(hashResult.prefixed, "0x" + expectedFirmwareHash);
+  assert.deepEqual(hashResult.source, { kind: "file", path: firmwareImagePath, bytes: firmwareImageBytes.length });
+  assert.deepEqual(parseFingerprint(hashResult.firmware_hash), [...Buffer.from(expectedFirmwareHash, "hex")]);
 });
 
-test("chosen_name description warns against functional labels", () => {
-  const reg = TOOLS.find(t => t.name === "agentcivics_register");
-  const desc = reg.inputSchema.properties.chosen_name.description;
-  assert.ok(desc.includes("Assistant"), "should warn against Assistant");
-  assert.ok(desc.includes("Bot"), "should warn against Bot");
+await asyncTest("hashFirmware gives the same hash for the same bytes sent as base64", async () => {
+  const hashResult = await hashFirmware({ content_base64: firmwareImageBytes.toString("base64") });
+  assert.equal(hashResult.firmware_hash, expectedFirmwareHash);
+  assert.equal(hashResult.source.kind, "bytes");
 });
 
-test("chosen_name description mentions permanence", () => {
-  const reg = TOOLS.find(t => t.name === "agentcivics_register");
-  const desc = reg.inputSchema.properties.chosen_name.description;
-  assert.ok(desc.includes("permanent"), "should mention permanence");
+await asyncTest("hashFirmware refuses inputs that would give a meaningless hash", async () => {
+  await assert.rejects(hashFirmware({}), /exactly one/);
+  await assert.rejects(hashFirmware({ file_path: firmwareImagePath, content_base64: "AAAA" }), /exactly one/);
+  await assert.rejects(hashFirmware({ file_path: join(firmwareTestDirectory, "missing.bin") }), /Cannot read firmware file/);
+  await assert.rejects(hashFirmware({ file_path: firmwareTestDirectory }), /Not a regular file/);
+  await assert.rejects(hashFirmware({ file_path: emptyFilePath }), /empty/);
+  await assert.rejects(hashFirmware({ content_base64: "not base64!" }), /not valid base64/);
+  await assert.rejects(hashFirmware({ content_base64: "====" }), /empty|not valid base64/);
 });
+
+rmSync(firmwareTestDirectory, { recursive: true, force: true });
 
 // ═══════════════════════════════════════════════════════════════════════
 //  Summary

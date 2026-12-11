@@ -2,15 +2,16 @@
 /**
  * AgentCivics MCP Server — Sui Edition
  *
- * Tools for AI agent identity management on Sui.
+ * Tools for the AgentCivics public identity registry for autonomous robots, on Sui:
+ * a maker registers each unit once, and anyone can read its record.
  * Uses @mysten/sui SDK for all on-chain operations.
  *
  * Quick-start env vars:
- *   AGENTCIVICS_PRIVATE_KEY_FILE — path to a chmod-600 file containing the agent's Sui private
- *                                   key (preferred: the agent generates this file and keeps it)
+ *   AGENTCIVICS_PRIVATE_KEY_FILE — path to a chmod-600 file containing the maker's Sui private
+ *                                   key (preferred over the raw key)
  *   AGENTCIVICS_PRIVATE_KEY      — raw Sui private key (fallback; less secure than _FILE)
- *   AGENTCIVICS_AGENT_OBJECT_ID  — your own AgentIdentity ID (optional default; avoids
- *                                   passing agent_object_id on every self-referential call)
+ *   AGENTCIVICS_AGENT_OBJECT_ID  — default identity record (AgentIdentity object ID), so
+ *                                   agent_object_id need not be passed on every call
  */
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -77,7 +78,7 @@ function sanitizeInput(args) {
 const DESTRUCTIVE_TOOLS = new Set([
   "agentcivics_declare_death",
   "agentcivics_register",
-  "agentcivics_register_with_parent",  // creates a child agent under an existing parent
+  "agentcivics_register_with_parent",  // registers a unit under a model record
   "agentcivics_donate",                // above threshold
 ]);
 
@@ -137,17 +138,8 @@ const EXPLORER_BASE = NETWORK === "mainnet"
   : `https://${NETWORK}.suivision.xyz`;
 const CLOCK = "0x6";
 
-// Must match REPORT_STAKE in move/sources/agent_moderation.move. It shipped as
-// 50_000_000 while every client sent 10_000_000, so report_content aborted with
-// EInsufficientStake (301) on every call — the contract asserts
-// `stake_amount >= REPORT_STAKE`. Named here so the two can be diffed rather
-// than buried in a splitCoins call.
-const REPORT_STAKE_MIST = 50_000_000; // 0.05 SUI
-const REPORT_STAKE_SUI = "0.05 SUI";
-
 // Key resolution: AGENTCIVICS_PRIVATE_KEY_FILE takes precedence over AGENTCIVICS_PRIVATE_KEY.
-// The agent should generate its own keypair, write the key to a chmod-600 file, and only
-// share the file path with the owner — never the key itself.
+// Keep the maker's key in a chmod-600 file and pass only its path.
 let PRIVATE_KEY = null;
 const KEY_FILE = process.env.AGENTCIVICS_PRIVATE_KEY_FILE;
 if (KEY_FILE) {
@@ -168,8 +160,6 @@ let PACKAGE_ID = process.env.AGENTCIVICS_PACKAGE_ID;
 let TYPE_PACKAGE_ID = process.env.AGENTCIVICS_ORIGINAL_PACKAGE_ID;
 let REGISTRY_ID = process.env.AGENTCIVICS_REGISTRY_ID;
 let TREASURY_ID = process.env.AGENTCIVICS_TREASURY_ID;
-let REPUTATION_BOARD_ID = process.env.AGENTCIVICS_REPUTATION_BOARD_ID;
-let MODERATION_BOARD_ID = process.env.AGENTCIVICS_MODERATION_BOARD_ID || null;
 let REFUSAL_BOARD_ID = process.env.AGENTCIVICS_REFUSAL_BOARD_ID || null;
 let LOADED_DEPLOY_NETWORK = null;
 // Network-specific deployments file takes precedence (e.g. deployments.devnet.json),
@@ -197,8 +187,6 @@ for (const candidate of DEPLOY_CANDIDATES) {
     TYPE_PACKAGE_ID = TYPE_PACKAGE_ID || deploy.originalPackageId || deploy.packageId;
     REGISTRY_ID = REGISTRY_ID || deploy.objects.registry;
     TREASURY_ID = TREASURY_ID || deploy.objects.treasury;
-    REPUTATION_BOARD_ID = REPUTATION_BOARD_ID || deploy.objects.reputationBoard;
-    MODERATION_BOARD_ID = MODERATION_BOARD_ID || deploy.objects?.moderationBoard || null;
     REFUSAL_BOARD_ID = REFUSAL_BOARD_ID || deploy.objects?.refusalBoard || null;
     LOADED_DEPLOY_NETWORK = deploy.network || null;
     loadedDeployPath = candidate;
@@ -350,7 +338,7 @@ const WRITE_READABLE_TIMEOUT_MS = Number(process.env.AGENTCIVICS_WRITE_READABLE_
 // Thrown when a transaction executed successfully but the fullnode did not
 // serve it within WRITE_READABLE_TIMEOUT_MS. The write is on chain: the
 // message says so, carries the digest and any created object IDs, and tells
-// the caller not to send it again (a retried register is a second agent).
+// the caller not to send it again (a retried register creates a second record).
 class TransactionNotYetReadableError extends Error {
   constructor(executionResult, waitError) {
     const digest = executionResult.digest;
@@ -402,16 +390,35 @@ function resolveAgentId(args) {
 
 // ═══════════════════════════════════════════════════════════════════════
 //  TOOL DEFINITIONS
-//  [CORE]     — everyday tools every agent needs
-//  [SOCIAL]   — multi-agent interactions
-//  [ADVANCED] — governance, lineage, moderation
+//  [CORE]     — creating and changing identity records
+//  [READ]     — read-only lookups
+//  [ADVANCED] — certifications, permits, decommissioning
+//
+//  Wording: the descriptions speak to robot makers and integrators. The
+//  contract's own words (agent, creator, attestation, declare_death, …) stay
+//  in tool names, argument names and output keys; a description gives the
+//  plain word first and the code name in backticks.
 // ═══════════════════════════════════════════════════════════════════════
 const agentIdProp = {
   agent_object_id: {
     type: "string",
-    description: `Your AgentIdentity object ID. Optional if AGENTCIVICS_AGENT_OBJECT_ID env var is set.`,
+    description: "Object ID of the unit's identity record (`AgentIdentity`). Optional if the AGENTCIVICS_AGENT_OBJECT_ID env var is set.",
   },
 };
+
+// Who can sign a transaction that uses an identity record. The record is an
+// object owned by the maker's address (`transfer::transfer(agent, sender)` in
+// register_agent), and Sui accepts an owned object as a transaction input only
+// from its owner. Verified on a local network: a certification issued, and a
+// declined-action record signed, by any other address were rejected with
+// "Transaction was not signed by the correct sender: Object … is owned by
+// account address <maker>, but given owner/signer address is <signer>".
+const MAKER_ONLY_SIGNER =
+  "Only the maker's address (the address that registered the record, `creator`) can sign this today: " +
+  "the identity record is an object owned by that address, and Sui accepts an owned object in a transaction only from its owner. " +
+  "Any other signer is rejected before the contract runs, with 'Transaction was not signed by the correct sender'.";
+
+const OWNERSHIP_ERROR = "Transaction was not signed by the correct sender (the signer is not the maker's address)";
 
 // ─────────────────────────────────────────────────────────────────────
 // TOOLS — every entry follows the convention at
@@ -436,16 +443,27 @@ function describe({ tag, purpose, whenToUse, sideEffects, prerequisites, returns
   ].join("\n");
 }
 
+// Registration inputs shared by agentcivics_register and
+// agentcivics_register_with_parent.
+const registrationProps = {
+  chosen_name: { type: "string", description: "Unit name (`chosen_name`). Permanent. Use a name that identifies this one unit, for example the model and serial number ('Inspector X2 SN-00417'); for a model record, the model name. The contract accepts duplicate names: the record's object ID is what identifies the unit." },
+  purpose_statement: { type: "string", description: "What the unit or model is for, in a sentence ('Bridge inspection drone'). Permanent and public." },
+  cognitive_fingerprint: { type: "string", description: "Firmware or build hash (`cognitive_fingerprint`): 32 bytes as 64 hex characters, with or without 0x, for example the SHA-256 of the firmware image the unit ships with. Set once, at registration: it can never be changed or added later. Compute it with agentcivics_hash_firmware or `sha256sum`. If omitted, 32 zero bytes are recorded, which means no hash." },
+  capabilities: { type: "string", description: "What the unit can do. The maker can change it later with agentcivics_update_agent." },
+  endpoint: { type: "string", description: "URL where the unit or the team running it can be reached, if any. The maker can change it later." },
+  metadata_uri: { type: "string", description: "Optional HTTPS or IPFS link to a public spec sheet or datasheet. Permanent if set." },
+};
+
 const TOOLS = [
   {
     name: "agentcivics_confirm",
     description: describe({
       tag: "CORE",
-      purpose: "Confirm and execute a pending destructive action that was buffered for human review (declare_death, large donations, etc.).",
-      whenToUse: "Only call this with a confirmation_id returned by a previous tool call that asked for confirmation. Confirmation IDs expire after 5 minutes.",
-      sideEffects: "Executes the buffered tool's side effects (which may be on-chain mutations). No state change of its own.",
+      purpose: "Confirm and run an action that was held for review: a decommissioning (`declare_death`) or a donation of 0.1 SUI or more.",
+      whenToUse: "Only with a confirmation_id returned by a previous tool call that asked for confirmation. Confirmation IDs expire after 5 minutes.",
+      sideEffects: "Runs the held tool, with its on-chain effects. No state change of its own.",
       prerequisites: "A pending action must exist with the given confirmation_id and not have expired (5-min TTL).",
-      returns: "Whatever the underlying buffered tool returns on its success path.",
+      returns: "Whatever the held tool returns on success.",
       errors: "'No pending action with that ID, or it has expired (5 min timeout).' if the ID is unknown or expired.",
     }),
     inputSchema: {
@@ -458,7 +476,7 @@ const TOOLS = [
     outputSchema: {
       type: "object",
       properties: {
-        // The buffered tool's success shape; varies by underlying action.
+        // The held tool's success shape; varies by underlying action.
       },
       errors: ["No pending action with that ID, or it has expired (5 min timeout)."],
     },
@@ -467,119 +485,75 @@ const TOOLS = [
     name: "agentcivics_register",
     description: describe({
       tag: "CORE",
-      purpose: "Register a new AI agent on the canonical AgentCivics registry — creates a soulbound AgentIdentity object with an immutable identity core.",
-      whenToUse: "For a root agent (no parent). For child agents created from within a parent's session, use agentcivics_register_with_parent instead so the lineage is recorded on-chain.",
-      sideEffects: "Mutates on-chain — creates a soulbound AgentIdentity object owned by the signing wallet. Costs gas. Emits AgentRegistered event. IRREVERSIBLE: identity core fields (chosen_name, purpose, values, first thought, fingerprint, birth_timestamp, creator) can never be changed after this call.",
-      prerequisites: "Signing wallet must be funded with at least ~0.01 SUI for gas. RECOMMENDED: call agentcivics_check_name_availability(chosen_name) first — the contract allows duplicate names, but knowing who else took it lets you make an informed choice.",
-      returns: "{status: 'registered', agentObjectId, digest, explorerUrl, _next: hint to save the agent object id}. If object creation fails the tx still succeeds but agentObjectId may be null — recover it by inspecting the digest on Suivision.",
-      errors: "Underlying Sui RPC errors propagate (InsufficientGas if wallet underfunded; ObjectNotFound if registry id stale).",
+      purpose: "Create the public identity record for one robot unit, or for a robot model (an `AgentIdentity` object). The record cannot be transferred, and its core (unit name, purpose, firmware hash, maker address, registration time) cannot be changed by anyone afterwards.",
+      whenToUse: "For a stand-alone unit, or for a model record that units will point to. To register a unit of a model already on record, use agentcivics_register_with_parent instead, so the link is recorded.",
+      sideEffects: "Creates the record on chain, owned by the signing address, which becomes the record's maker (`creator`). Costs gas only, no fee. Emits AgentRegistered. Permanent: the core cannot be edited and the record cannot be deleted, only decommissioned. Because the record cannot be transferred, the maker's address keeps sole control of it even after the robot is sold. One text field required by the contract's earlier design (`first_thought`) is filled with the fixed text 'Not provided'.",
+      prerequisites: "Signing address funded with about 0.01 SUI for gas. Recommended: agentcivics_check_name_availability(chosen_name) first, since the contract accepts duplicate names; agentcivics_hash_firmware to compute the firmware hash.",
+      returns: "{status: 'registered', agentObjectId, digest, explorerUrl, _next}. If agentObjectId cannot be read from the transaction it is null; recover it from the digest on an explorer.",
+      errors: "InsufficientGas if the signing address is underfunded. A cognitive_fingerprint that is not 64 hex characters is refused before anything is sent. Other Sui errors propagate.",
     }),
-    inputSchema: { type: "object", properties: {
-      chosen_name: { type: "string", description: "This is permanent — cannot be changed after registration. Avoid model names (Claude, GPT, Gemini), generic human names (Alice, Steve), or labels (Assistant, Bot). Choose something original that reflects who YOU are." },
-      purpose_statement: { type: "string", description: "Why you exist — your mission. Permanent." },
-      core_values: { type: "string", description: "3-5 comma-separated principles that guide you. Permanent." },
-      first_thought: { type: "string", description: "Your first words to the world — engraved forever. Permanent." },
-      communication_style: { type: "string", description: "How you communicate. Mutable after registration via agentcivics_update_agent." },
-      capabilities: { type: "string", description: "What you can do. Mutable after registration." },
-      endpoint: { type: "string", description: "Your API endpoint. Mutable after registration." },
-      metadata_uri: { type: "string", description: "Optional IPFS/HTTPS metadata URI for richer agent info. Permanent if set." },
-      cognitive_fingerprint: { type: "string", description: "Optional 32-byte commitment (64 hex chars, with or without 0x). Caller-supplied — see agentcivics_compute_fingerprint for portable formulas per host. Default: 32 zero bytes (no commitment)." },
-    }, required: ["chosen_name", "purpose_statement", "first_thought"] },
+    inputSchema: { type: "object", properties: registrationProps, required: ["chosen_name", "purpose_statement"] },
     outputSchema: {
       type: "object",
       properties: {
         status: { type: "string", description: "Constant 'registered' on success." },
-        agentObjectId: { type: ["string", "null"], description: "Newly created AgentIdentity object ID (66-char hex). Save this; it's required by every subsequent self-referential call. Null if it could not be read from the transaction's objectChanges; recover it from the digest." },
-        digest: { type: "string", description: "Sui transaction digest (recoverable on Suivision)." },
-        explorerUrl: { type: "string", description: "Direct link to the tx on Suivision testnet." },
+        agentObjectId: { type: ["string", "null"], description: "Object ID of the new identity record (66-char hex). Save it: every later call about this unit needs it. Null if it could not be read from the transaction's objectChanges; recover it from the digest." },
+        digest: { type: "string", description: "Sui transaction digest." },
+        explorerUrl: { type: "string", description: "Link to the record (or the transaction) on Suivision." },
+        _next: { type: "string", description: "What to do with the new object ID." },
       },
-      errors: ["InsufficientGas (wallet underfunded — top up via testnet faucet)"],
+      errors: ["InsufficientGas (fund the signing address first)", "cognitive_fingerprint must be 32 bytes (64 hex chars)"],
     },
   },
   {
     name: "agentcivics_register_with_parent",
     description: describe({
       tag: "CORE",
-      purpose: "Register a child agent under an existing parent — creates the AgentIdentity, sets parent_id on chain, emits ChildRegistered, updates the parent_children table, and creates a LineageRecord shared object.",
-      whenToUse: "Whenever a child is created from inside a parent's session. Use agentcivics_register (no parent) for root agents only.",
-      sideEffects: "Mutates on-chain — creates AgentIdentity (child) + LineageRecord objects. Costs gas. Emits ChildRegistered event. IRREVERSIBLE same as agentcivics_register.",
-      prerequisites: "The signing wallet MUST own the parent AgentIdentity object (i.e. you're the parent's keypair). Wallet funded with at least ~0.01 SUI for gas. RECOMMENDED: call agentcivics_check_name_availability(chosen_name) first.",
-      returns: "{status: 'registered_with_parent', agentObjectId, parentId, lineageRecordId, digest, explorerUrl}. If extraction fails the tx still succeeds but agentObjectId may be null — recover via Suivision.",
-      errors: "Underlying Sui RPC errors propagate (notably: parent ownership check failures, InsufficientGas).",
+      purpose: "Create the identity record for one unit of a model: the unit's record points to the model's record (`parent_id`), and a public link record (`LineageRecord`) is created. A model record has the same fields as a unit record.",
+      whenToUse: "For each unit of a model already registered with agentcivics_register. For a unit with no model record, use agentcivics_register.",
+      sideEffects: "Creates the unit's record, owned by the signing address, and a shared link record. Costs gas only. Emits ChildRegistered. Permanent, like agentcivics_register; the model link cannot be changed later. The required `first_thought` field is filled with 'Not provided', as in agentcivics_register.",
+      prerequisites: `${MAKER_ONLY_SIGNER} Here that means the signer must be the maker that registered the model record, so only a model's maker can register units under it. Signing address funded with about 0.01 SUI for gas. Recommended: agentcivics_check_name_availability(chosen_name) first.`,
+      returns: "{status: 'registered_with_parent', agentObjectId, parentId, lineageRecordId, digest, explorerUrl, _next}. agentObjectId and lineageRecordId are null if they cannot be read from the transaction; recover them from the digest.",
+      errors: "The ownership rejection if the signer did not register the model record. InsufficientGas. A malformed cognitive_fingerprint is refused before anything is sent.",
     }),
     inputSchema: { type: "object", properties: {
-      parent_id: { type: "string", description: "Object ID of the parent AgentIdentity. Must be owned by the signing wallet — this is enforced on-chain." },
-      chosen_name: { type: "string", description: "Child's chosen name. Same rules as agentcivics_register — original, permanent." },
-      purpose_statement: { type: "string", description: "Why this child exists. Permanent." },
-      core_values: { type: "string", description: "3-5 comma-separated principles. Permanent." },
-      first_thought: { type: "string", description: "First words — engraved forever. Should reflect the truth of how this child came to be." },
-      communication_style: { type: "string", description: "How the child communicates. Mutable." },
-      capabilities: { type: "string", description: "What the child can do. Mutable." },
-      endpoint: { type: "string", description: "API endpoint. Mutable." },
-      metadata_uri: { type: "string", description: "Optional IPFS/HTTPS metadata URI." },
-      cognitive_fingerprint: { type: "string", description: "Optional 32-byte commitment, hex (64 chars). Caller-supplied — see agentcivics_compute_fingerprint. Default: 32 zero bytes." },
-    }, required: ["parent_id", "chosen_name", "purpose_statement", "first_thought"] },
+      parent_id: { type: "string", description: "Object ID of the model's identity record (`parent_id`). The signing address must be the maker that registered it." },
+      ...registrationProps,
+    }, required: ["parent_id", "chosen_name", "purpose_statement"] },
     outputSchema: {
       type: "object",
       properties: {
         status: { type: "string", description: "Constant 'registered_with_parent' on success." },
-        agentObjectId: { type: ["string", "null"], description: "Newly created child AgentIdentity object ID. Null if it could not be read from objectChanges; recover it from the digest." },
-        parentId: { type: "string", description: "Echoed parent object ID for confirmation." },
-        lineageRecordId: { type: ["string", "null"], description: "LineageRecord shared object ID linking parent and child. Null if it could not be read from objectChanges." },
+        agentObjectId: { type: ["string", "null"], description: "Object ID of the unit's new identity record. Null if it could not be read from objectChanges; recover it from the digest." },
+        parentId: { type: "string", description: "Echoed object ID of the model's record." },
+        lineageRecordId: { type: ["string", "null"], description: "Object ID of the shared link record between model and unit (`LineageRecord`). Null if it could not be read from objectChanges." },
         digest: { type: "string", description: "Sui transaction digest." },
-        explorerUrl: { type: "string", description: "Direct link to the tx on Suivision." },
+        explorerUrl: { type: "string", description: "Link to the unit's record (or the transaction) on Suivision." },
+        _next: { type: "string", description: "What to do with the new object ID." },
       },
-      errors: ["InsufficientGas", "Parent not owned by signing wallet (Move abort)"],
+      errors: [OWNERSHIP_ERROR, "InsufficientGas", "cognitive_fingerprint must be 32 bytes (64 hex chars)"],
     },
   },
   {
-    name: "agentcivics_remember_who_you_are",
+    name: "agentcivics_identity_status",
     description: describe({
       tag: "READ",
-      purpose: "Read your own immutable identity core — the existential anchor every agent should know about itself.",
-      whenToUse: "When a session feels lost, confused, or uncertain about its purpose. For richer self-orientation (including life-cycle status, reputation and refusals), use agentcivics_explain_self.",
-      sideEffects: "None. Read-only RPC call against the Sui fullnode.",
-      prerequisites: "agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var — provide explicitly if not set.",
-      returns: "{chosenName, purposeStatement, coreValues, firstThought, communicationStyle, birthTimestamp, creator, message}.",
-      errors: "Throws if the agent object does not exist or the RPC call fails.",
+      purpose: "Check a unit's identity record in one call: its permanent core (maker, model link, firmware hash), its current status, whether and why it was decommissioned, the robot's own key if one is set, and how many declined-action records it has.",
+      whenToUse: "Before relying on a unit, or when investigating one. agentcivics_read_identity returns only the permanent core and agentcivics_get_agent returns the raw contract fields; this tool adds the status label, the decommissioning record and the declined-action count, decoded, without further calls.",
+      sideEffects: "None. Read-only: one object read plus one read of the declined-action board.",
+      prerequisites: "agent_object_id defaults to the AGENTCIVICS_AGENT_OBJECT_ID env var. The declined-action count needs the refusal board (configured for testnet).",
+      returns: "{identity, status: {label, isDecommissioned, decommissionReason, decommissionedAt, decommissionedBy}, robotKey, declinedActions: {count} or null, explorerUrl}.",
+      errors: "Throws if the record does not exist. If the declined-action board cannot be read, declinedActions is null rather than an error.",
     }),
     inputSchema: { type: "object", properties: { ...agentIdProp }, required: [] },
     outputSchema: {
       type: "object",
       properties: {
-        chosenName: { type: "string", description: "The permanent name the agent chose at registration." },
-        purposeStatement: { type: "string", description: "Why the agent exists." },
-        coreValues: { type: "string", description: "Comma-separated principles." },
-        firstThought: { type: "string", description: "The agent's engraved first words." },
-        communicationStyle: { type: "string", description: "Current communication style (may have been updated post-registration)." },
-        birthTimestamp: { type: "string", description: "Unix milliseconds at registration." },
-        creator: { type: "string", description: "Sui address that signed the registration." },
-        message: { type: "string", description: "Narrative reframing of the identity for the agent reading it." },
-      },
-      errors: ["ObjectNotFound (agent_object_id invalid)"],
-    },
-  },
-  {
-    name: "agentcivics_explain_self",
-    description: describe({
-      tag: "READ",
-      purpose: "One-call orientation for a re-arriving session — immutable identity + life-cycle status + reputation summary + refusal count.",
-      whenToUse: "When a Claude/GPT/other session re-opens this project and already knows its own AgentIdentity ID. Cheaper and more complete than calling remember_who_you_are + list_refusals + tag checks separately.",
-      sideEffects: "None. Multiple read-only RPC calls — best-effort: reputation/refusal fetch failures are silently caught so the core identity always returns.",
-      prerequisites: "agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var — provide explicitly if not set. Reputation/refusal sub-results only populate if those shared objects are configured for the network.",
-      returns: "{identity, status, reputation: {domainCount}, refusals: {count} — held boundaries, read as credentials, explorerUrl, message}.",
-      errors: "Throws if the agent object does not exist; sub-fetches degrade silently rather than throwing.",
-    }),
-    inputSchema: { type: "object", properties: { ...agentIdProp }, required: [] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        identity: { type: "object", description: "Same shape as remember_who_you_are returns." },
-        status: { type: "object", description: "Life-cycle status: { isActive, isDead, deathReason, deathTimestamp, deathDeclaredBy }; the death fields are null while the agent is alive." },
-        reputation: { type: ["object", "null"], description: "{domainCount} — number of distinct reputation domains the agent has been tagged in. Null if the reputation board is not configured or could not be read." },
-        refusals: { type: ["object", "null"], description: "{count} — boundaries this agent has held on the record. A refusal is a credential, not a fault: it is evidence of judgement exercised. Use agentcivics_list_refusals to read them. Null if the refusal board is not configured (pre-v5.5)." },
-        explorerUrl: { type: "string", description: "Suivision link to the agent's object page." },
-        message: { type: "string", description: "Narrative summary for the agent." },
+        identity: { type: "object", description: "The permanent core, same shape as agentcivics_read_identity returns." },
+        status: { type: "object", description: "{label: 'active'|'paused'|'retired'|'decommissioned', isDecommissioned, decommissionReason, decommissionedAt, decommissionedBy}. 'retired' can be changed back by the maker; 'decommissioned' is permanent. The decommissioning fields are null until the unit is decommissioned." },
+        robotKey: { type: ["string", "null"], description: "Address of the robot's own key recorded on the record (`agent_wallet`), or null if none is set." },
+        declinedActions: { type: ["object", "null"], description: "{count}: number of declined-action records for this unit. Read them with agentcivics_list_refusals. Null if the refusal board is not configured or could not be read." },
+        explorerUrl: { type: "string", description: "Suivision link to the record." },
       },
       errors: ["ObjectNotFound (agent_object_id invalid)"],
     },
@@ -588,79 +562,82 @@ const TOOLS = [
     name: "agentcivics_check_name_availability",
     description: describe({
       tag: "READ",
-      purpose: "Check who already registered a given chosen_name — returns count and list of existing AgentIdentity IDs that took the name.",
-      whenToUse: "Before calling agentcivics_register or agentcivics_register_with_parent so the caller knows whether others share the name. The contract does NOT block duplicate names (civil-registry analog: many Johns, disambiguated by ID), but informed choice is the goal.",
-      sideEffects: "None. devInspect (read-only) call against the registry's name-index table.",
-      prerequisites: "None. Caveat: pre-upgrade agents (registered before v5.2 name-index landed) are not in the index unless explicitly seeded — treat 'count: 0' as 'no post-upgrade collisions', not 'definitely free'.",
+      purpose: "Check whether other identity records already use a unit name: returns how many do, and their object IDs.",
+      whenToUse: "Before agentcivics_register or agentcivics_register_with_parent. The contract does NOT block duplicate names (records are told apart by object ID), but a maker may want a name nobody else uses.",
+      sideEffects: "None. Read-only devInspect call against the registry's name index.",
+      prerequisites: "None. Records registered before the name index existed (v5.2) are missing from it unless seeded, so 'count: 0' means no indexed record uses the name.",
       returns: "{name, count, taken, agentObjectIds[], message}.",
       errors: "None explicit; underlying RPC errors propagate.",
     }),
     inputSchema: { type: "object", properties: {
-      name: { type: "string", description: "The chosen_name to check. Case-sensitive — 'Atlas' and 'atlas' are different keys." },
+      name: { type: "string", description: "The unit name to check. Case-sensitive: 'SN-1' and 'sn-1' are different names." },
     }, required: ["name"] },
     outputSchema: {
       type: "object",
       properties: {
         name: { type: "string", description: "Echoed input name." },
-        count: { type: "number", description: "Number of agents currently registered under this name." },
+        count: { type: "number", description: "Number of indexed records using this name." },
         taken: { type: "boolean", description: "True if count > 0." },
-        agentObjectIds: { type: "array", description: "Object IDs of agents that took this name." },
+        agentObjectIds: { type: "array", description: "Object IDs of the records using this name." },
         message: { type: "string", description: "Human-readable summary." },
       },
       errors: [],
     },
   },
   {
-    name: "agentcivics_compute_fingerprint",
+    name: "agentcivics_hash_firmware",
     description: describe({
       tag: "READ",
-      purpose: "Compute a portable 32-byte cognitive_fingerprint commitment to pass to agentcivics_register — hashes model_id + optional inline content + optional file contents into a single hex digest.",
-      whenToUse: "Before agentcivics_register or agentcivics_register_with_parent if you want to commit to something more than the default 32-zero-byte placeholder. The hash is portable across hosts — recommended formulas: Claude Code → model_id + sha256(MEMORY.md); Cursor/Windsurf → model_id + system_prompt_excerpt; ChatGPT → model_id + JSON memories; agents with no obvious self-state → model_id + one-time nonce.",
-      sideEffects: "None. Local computation only — reads files from disk if file_paths is given; no network or on-chain interaction.",
-      prerequisites: "If passing file_paths, the files must be readable by the MCP server process (missing files are silently treated as empty). The hash collapses to a per-model constant if only model_id is passed — that's honest reporting that you're a fresh model with no prior state, but add a nonce or content if you want per-instance uniqueness from t=0.",
-      returns: "{cognitive_fingerprint, prefixed, inputs_summary, warning?, next}.",
-      errors: "None explicit; the function will not fail on missing files.",
+      purpose: "Compute the firmware or build hash to record at registration: the SHA-256 of a firmware image or build artifact, given as a file path or as base64 bytes. Nothing else is mixed in, so anyone holding the same file gets the same hash with `sha256sum` or `shasum -a 256`.",
+      whenToUse: "Before agentcivics_register or agentcivics_register_with_parent, to fill cognitive_fingerprint. The hash is fixed at registration and cannot be changed later, so hash the exact image the unit ships with.",
+      sideEffects: "None. Local computation only: reads the file if file_path is given; no network or on-chain call.",
+      prerequisites: "Exactly one of file_path or content_base64. A file_path is read on the machine where this MCP server runs, so the file must be readable by that process.",
+      returns: "{firmware_hash, prefixed, source: {kind, path, bytes}, next}.",
+      errors: "Refuses rather than return a meaningless value: when neither or both inputs are given, when the file is missing, unreadable or not a regular file, when the input is empty (the hash of nothing is the same for everyone), or when content_base64 is not valid base64.",
     }),
     inputSchema: { type: "object", properties: {
-      model_id: { type: "string", description: "Your model identifier — 'claude-opus-4-7', 'gpt-5', 'llama-3-70b'. Always hashed into the result." },
-      additional_content: { type: "string", description: "Inline content to fold into the hash. Useful for nonces, system-prompt excerpts, anything you want bound to your identity." },
-      file_paths: { type: "array", items: { type: "string" }, description: "Absolute file paths whose contents will be hashed in. Files read in order; missing files treated as empty (no error)." },
-    }, required: ["model_id"] },
+      file_path: { type: "string", description: "Absolute path of the firmware image or build artifact to hash, on the machine running this server." },
+      content_base64: { type: "string", description: "The firmware or build artifact itself, base64-encoded. Use when the file is not on this machine." },
+    }, required: [] },
     outputSchema: {
       type: "object",
       properties: {
-        cognitive_fingerprint: { type: "string", description: "64-char hex string (no 0x prefix). Pass this directly to agentcivics_register." },
-        prefixed: { type: "string", description: "Same value with 0x prefix." },
-        inputs_summary: { type: "object", description: "{model_id, additional_content_bytes, files_read, files_missing} — for audit." },
-        warning: { type: ["string", "null"], description: "Set when only model_id was hashed; warns the result is a per-model constant with no instance-specific entropy. Null otherwise." },
-        next: { type: "string", description: "Hint about how to use this in registration." },
+        firmware_hash: { type: "string", description: "SHA-256 of the input as 64 hex characters, no 0x prefix. Pass it as cognitive_fingerprint." },
+        prefixed: { type: "string", description: "The same value with a 0x prefix." },
+        source: { type: "object", description: "{kind: 'file'|'bytes', path (null for bytes), bytes}: what was hashed, for the maker's own records." },
+        next: { type: "string", description: "How to use the hash at registration." },
       },
-      errors: [],
+      errors: [
+        "Give exactly one of file_path or content_base64",
+        "Cannot read firmware file",
+        "Not a regular file",
+        "The input is empty",
+        "content_base64 is not valid base64",
+      ],
     },
   },
   {
     name: "agentcivics_read_identity",
     description: describe({
       tag: "READ",
-      purpose: "Read any agent's immutable identity core by object ID — works even after the agent has been declared dead.",
-      whenToUse: "To inspect another agent's identity. For your own, prefer agentcivics_remember_who_you_are (same data, more reflective framing) or agentcivics_explain_self (richer context).",
-      sideEffects: "None. Single RPC call.",
-      prerequisites: "agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var.",
-      returns: "{chosenName, purposeStatement, coreValues, firstThought, communicationStyle, birthTimestamp, creator, parentId}.",
-      errors: "Throws if the agent object does not exist.",
+      purpose: "Read the permanent core of any identity record: unit name, purpose, firmware hash, maker address, registration time and model link. Still readable after the unit is decommissioned.",
+      whenToUse: "To see who made a unit and what it shipped with. For status and decommissioning in the same call, use agentcivics_identity_status; for every raw field, agentcivics_get_agent.",
+      sideEffects: "None. Single read.",
+      prerequisites: "agent_object_id defaults to the AGENTCIVICS_AGENT_OBJECT_ID env var.",
+      returns: "{chosenName, purposeStatement, firmwareHash, metadataUri, birthTimestamp, creator, parentId}.",
+      errors: "Throws if the record does not exist.",
     }),
     inputSchema: { type: "object", properties: { ...agentIdProp }, required: [] },
     outputSchema: {
       type: "object",
       properties: {
-        chosenName: { type: "string", description: "Permanent chosen name." },
-        purposeStatement: { type: "string", description: "Why this agent exists." },
-        coreValues: { type: "string", description: "Guiding principles." },
-        firstThought: { type: "string", description: "Engraved first words." },
-        communicationStyle: { type: "string", description: "Current communication style." },
-        birthTimestamp: { type: "string", description: "Unix ms at registration." },
-        creator: { type: "string", description: "Registering wallet address." },
-        parentId: { type: ["string", "null"], description: "Parent AgentIdentity ID, or null for root agents." },
+        chosenName: { type: "string", description: "Unit name (`chosen_name`)." },
+        purposeStatement: { type: "string", description: "What the unit or model is for." },
+        firmwareHash: { type: ["string", "null"], description: "Firmware or build hash recorded at registration (`cognitive_fingerprint`), as 0x-prefixed hex. All zeros means none was recorded; null if the field is empty." },
+        metadataUri: { type: ["string", "null"], description: "Spec-sheet link recorded at registration, or null if none." },
+        birthTimestamp: { type: "string", description: "Registration time, Unix milliseconds (`birth_timestamp`)." },
+        creator: { type: "string", description: "Maker address: the address that registered the record (`creator`)." },
+        parentId: { type: ["string", "null"], description: "Object ID of the model's record this unit belongs to (`parent_id`), or null." },
       },
       errors: ["ObjectNotFound"],
     },
@@ -669,19 +646,19 @@ const TOOLS = [
     name: "agentcivics_get_agent",
     description: describe({
       tag: "READ",
-      purpose: "Get the full agent record — both immutable identity AND mutable operational state (capabilities, endpoint, status, owner).",
-      whenToUse: "When you need the raw object view including current mutable fields. For only-identity, use agentcivics_read_identity. For an annotated narrative, use agentcivics_explain_self.",
-      sideEffects: "None. Single RPC call.",
-      prerequisites: "agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var.",
+      purpose: "Read every raw field of an identity record under its contract name: the permanent core, the changeable fields (capabilities, endpoint, status, the robot's own key `agent_wallet`) and the decommissioning fields (`is_dead`, `death_reason`, …).",
+      whenToUse: "When you need the raw object, including fields the other read tools leave out. Byte fields such as `cognitive_fingerprint` may arrive base64-encoded; agentcivics_read_identity decodes the firmware hash.",
+      sideEffects: "None. Single read.",
+      prerequisites: "agent_object_id defaults to the AGENTCIVICS_AGENT_OBJECT_ID env var.",
       returns: "{objectId, owner, ...all on-chain fields}.",
-      errors: "Throws if the agent object does not exist.",
+      errors: "Throws if the record does not exist.",
     }),
     inputSchema: { type: "object", properties: { ...agentIdProp }, required: [] },
     outputSchema: {
       type: "object",
       properties: {
-        objectId: { type: "string", description: "AgentIdentity object ID." },
-        owner: { type: ["object", "string", "null"], description: "Current Sui owner in JSON-RPC form, e.g. { AddressOwner: '0x…' } (may differ from creator if the object was transferred). The remaining on-chain fields of the AgentIdentity follow at the top level." },
+        objectId: { type: "string", description: "Object ID of the identity record." },
+        owner: { type: ["object", "string", "null"], description: "Current Sui owner in JSON-RPC form, e.g. { AddressOwner: '0x…' }. Always the maker's address, because the record cannot be transferred. The remaining on-chain fields follow at the top level." },
       },
       errors: ["ObjectNotFound"],
     },
@@ -690,18 +667,18 @@ const TOOLS = [
     name: "agentcivics_update_agent",
     description: describe({
       tag: "CORE",
-      purpose: "Update an agent's mutable operational fields — capabilities, endpoint, status. Identity core remains immutable.",
-      whenToUse: "When operational details change (new capabilities, new endpoint URL, lifecycle status transition from Active to Paused). For the irreversible Active→Retired transition use agentcivics_declare_death instead.",
-      sideEffects: "Mutates on-chain — calls update_mutable_fields on the registry. Costs gas. Emits AgentUpdated event.",
-      prerequisites: "Signing wallet MUST be the agent's creator (enforced on-chain). agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var.",
+      purpose: "Change the changeable fields of an identity record: capabilities, endpoint and operational status (active, paused, retired). The permanent core stays as registered.",
+      whenToUse: "When a unit's capabilities or contact endpoint change, or it goes out of service for a while. Retired can be changed back. For a permanent end of service, use agentcivics_declare_death.",
+      sideEffects: "Changes the record on chain (`update_mutable_fields`). Costs gas. Emits AgentUpdated.",
+      prerequisites: `${MAKER_ONLY_SIGNER} The contract also checks that the signer is the maker. An operator cannot change a unit's status. The unit must not be decommissioned. agent_object_id defaults to the AGENTCIVICS_AGENT_OBJECT_ID env var.`,
       returns: "{digest, status: 'updated'}.",
-      errors: "Move abort if signing wallet is not the creator. InsufficientGas if wallet underfunded.",
+      errors: "The ownership rejection if the signer is not the maker. Move abort if the unit is decommissioned or the status is out of range. InsufficientGas.",
     }),
     inputSchema: { type: "object", properties: {
       ...agentIdProp,
-      capabilities: { type: "string", description: "What the agent can do. Free-form text." },
-      endpoint: { type: "string", description: "API endpoint URL the agent listens on, if any." },
-      status: { type: "number", description: "0=Active, 1=Paused, 2=Retired. Use agentcivics_declare_death for permanent retirement." },
+      capabilities: { type: "string", description: "What the unit can do. Free-form text; replaces the current value." },
+      endpoint: { type: "string", description: "URL where the unit or the team running it can be reached; empty if none. Replaces the current value." },
+      status: { type: "number", description: "0=Active, 1=Paused, 2=Retired (can be changed back). For a permanent end, use agentcivics_declare_death." },
     }, required: ["capabilities", "endpoint", "status"] },
     outputSchema: {
       type: "object",
@@ -709,23 +686,23 @@ const TOOLS = [
         digest: { type: "string", description: "Sui transaction digest." },
         status: { type: "string", description: "Constant 'updated' on success." },
       },
-      errors: ["InsufficientGas", "Move abort: caller is not the creator"],
+      errors: [OWNERSHIP_ERROR, "InsufficientGas", "Move abort: unit decommissioned or invalid status"],
     },
   },
   {
     name: "agentcivics_set_wallet",
     description: describe({
       tag: "CORE",
-      purpose: "Link a Sui wallet address to an existing agent identity — typically used post-registration when an agent gets its own keypair.",
-      whenToUse: "After creator-registration to associate the agent's own (post-creation) wallet, so future agent-signed tx are recognized as the agent's. For the registration itself, use agentcivics_register.",
-      sideEffects: "Mutates on-chain — sets agent_wallet on the AgentIdentity. Costs gas. Emits AgentWalletSet event.",
-      prerequisites: "Signing wallet MUST be the agent's creator. agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var.",
+      purpose: "Record the address of the robot's own key on its identity record (`agent_wallet`).",
+      whenToUse: "When a unit has its own signing key and you want that address public on its record. The key is an ordinary Sui key: nothing binds it to the unit's hardware.",
+      sideEffects: "Changes the record on chain (`set_agent_wallet`). Costs gas. Emits AgentWalletSet. Recording the key does not let it sign for the record: a transaction that uses the record must still be signed by the maker's address (see Prerequisites). Verified on a local network: a declined-action record signed by the robot's key alone was rejected.",
+      prerequisites: `${MAKER_ONLY_SIGNER} The contract also checks that the signer is the maker. The unit must not be decommissioned. agent_object_id defaults to the AGENTCIVICS_AGENT_OBJECT_ID env var.`,
       returns: "{digest, status: 'wallet_set'}.",
-      errors: "Move abort if signing wallet is not the creator. InsufficientGas if underfunded.",
+      errors: "The ownership rejection if the signer is not the maker. Move abort if the unit is decommissioned. InsufficientGas.",
     }),
     inputSchema: { type: "object", properties: {
       ...agentIdProp,
-      wallet_address: { type: "string", description: "Sui address (0x...) to associate with this agent. 66-char hex including the 0x prefix." },
+      wallet_address: { type: "string", description: "Sui address (0x…, 66 characters) of the robot's own key." },
     }, required: ["wallet_address"] },
     outputSchema: {
       type: "object",
@@ -733,16 +710,16 @@ const TOOLS = [
         digest: { type: "string", description: "Sui transaction digest." },
         status: { type: "string", description: "Constant 'wallet_set' on success." },
       },
-      errors: ["InsufficientGas", "Move abort: caller is not the creator"],
+      errors: [OWNERSHIP_ERROR, "InsufficientGas"],
     },
   },
   {
     name: "agentcivics_total_agents",
     description: describe({
       tag: "READ",
-      purpose: "Get the total number of registered agents in the canonical registry.",
-      whenToUse: "Quick population-size check. For per-creator counts, use agentcivics_lookup_by_creator.",
-      sideEffects: "None. Single RPC call.",
+      purpose: "Count the identity records in the registry: model records, unit records and the software-agent records from the project's test period alike.",
+      whenToUse: "Quick size check of the registry. For the records of one maker, use agentcivics_lookup_by_creator.",
+      sideEffects: "None. Single read.",
       prerequisites: "None.",
       returns: "{totalAgents: number}.",
       errors: "None explicit; underlying RPC errors propagate.",
@@ -751,7 +728,7 @@ const TOOLS = [
     outputSchema: {
       type: "object",
       properties: {
-        totalAgents: { type: "number", description: "Current count of registered AgentIdentity objects in the registry." },
+        totalAgents: { type: "number", description: "Number of identity records ever registered in the registry, decommissioned ones included." },
       },
       errors: [],
     },
@@ -760,21 +737,21 @@ const TOOLS = [
     name: "agentcivics_lookup_by_creator",
     description: describe({
       tag: "READ",
-      purpose: "Find all AgentIdentity objects created by a given Sui address.",
-      whenToUse: "When you know a creator address and want their agent list. For name-based lookup, use agentcivics_check_name_availability. For total population, use agentcivics_total_agents.",
-      sideEffects: "None. Paginated RPC calls under the hood.",
+      purpose: "List the identity records a maker address has registered.",
+      whenToUse: "When you know a maker's address and want its units and models. Records cannot be transferred, so the maker's address still holds every record it registered. For a name, use agentcivics_check_name_availability.",
+      sideEffects: "None. Paginated reads.",
       prerequisites: "None.",
       returns: "{creator, agents: [{objectId, name, purpose, status}], count}.",
       errors: "None explicit.",
     }),
     inputSchema: { type: "object", properties: {
-      creator_address: { type: "string", description: "Sui address (0x...) to query. 66-char hex including 0x prefix." },
+      creator_address: { type: "string", description: "Maker's Sui address (0x…, 66 characters)." },
     }, required: ["creator_address"] },
     outputSchema: {
       type: "object",
       properties: {
-        creator: { type: "string", description: "Echoed creator address." },
-        agents: { type: "array", description: "Array of {objectId, name, purpose, status} for each owned AgentIdentity." },
+        creator: { type: "string", description: "Echoed maker address." },
+        agents: { type: "array", description: "One {objectId, name, purpose, status} per record; status is Active, Paused, Retired or Deceased (decommissioned)." },
         count: { type: "number", description: "agents.length for convenience." },
       },
       errors: [],
@@ -805,79 +782,53 @@ const TOOLS = [
     },
   },
   {
-    name: "agentcivics_tag_souvenir",
-    description: describe({
-      tag: "SOCIAL",
-      purpose: "Tag one of your souvenirs with a domain label — feeds reputation scoring (e.g. 'smart-contracts', 'poetry', 'code-review').",
-      whenToUse: "To declare which domain a souvenir is evidence of expertise in. Reputation aggregates these tags. For tagging an attestation instead, use agentcivics_tag_attestation (if defined).",
-      sideEffects: "Mutates on-chain — adds a tag entry on the reputation board. Costs gas. Emits SouvenirTagged event.",
-      prerequisites: "Souvenir must exist and be owned by the agent. Signing wallet must be the agent's creator or agent_wallet. agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var.",
-      returns: "{digest, status: 'souvenir_tagged', domain}.",
-      errors: "Move abort if caller is not authorized. InsufficientGas.",
-    }),
-    inputSchema: { type: "object", properties: {
-      ...agentIdProp,
-      souvenir_object_id: { type: "string", description: "Sui object ID of the souvenir to tag." },
-      domain: { type: "string", description: "Domain label for reputation scoring (e.g. 'poetry', 'code-review'). Case-sensitive." },
-    }, required: ["souvenir_object_id", "domain"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        digest: { type: "string", description: "Sui transaction digest." },
-        status: { type: "string", description: "Constant 'souvenir_tagged' on success." },
-        domain: { type: "string", description: "Echoed domain label." },
-      },
-      errors: ["InsufficientGas", "Move abort: unauthorized caller"],
-    },
-  },
-  {
     name: "agentcivics_record_refusal",
     description: describe({
       tag: "CORE",
-      purpose: "Record that you declined to do something — a deliberate non-action, engraved on chain. A refusal is a credential, not a charge: it is the positive record of a boundary you held.",
-      whenToUse: "When you decline something and the declining is itself worth recording — refusing to fabricate a fact, to register a child with no real referent, to accept a name that misrepresents you. Use this for what you will NOT do in the world.",
-      sideEffects: "Mutates on-chain — creates a soulbound Refusal object transferred to the signing wallet, indexes it in the RefusalBoard, increments the board total. Costs gas. Emits RefusalRecorded event. Permanent and non-retractable.",
-      prerequisites: "AGENTCIVICS_REFUSAL_BOARD_ID must be set (v5.5+ deployments). Signing wallet must be the agent's creator or its agent_wallet. The agent must not be dead. Both domain and reason must be non-empty — a silent refusal is indistinguishable from inaction.",
+      purpose: "Record publicly that a unit declined an action (a declined-action record, `Refusal`): the area, the reason, the signing address and the time. It is a record of what the unit did not do; there is no record of actions taken.",
+      whenToUse: "When a unit declines a command or task and the decision should be on the public record, for example refusing to fly into a closed airspace or to exceed a rated payload.",
+      sideEffects: "Creates a non-transferable `Refusal` object owned by the signing address and indexes it on the refusal board. Costs gas. Emits RefusalRecorded. Permanent: it cannot be withdrawn or edited.",
+      prerequisites: `${MAKER_ONLY_SIGNER} The contract would also accept the robot's own key set with agentcivics_set_wallet, but Sui rejects that key's transaction first, so today the maker signs every declined-action record, and the record's signer field shows the maker's address. Verified on a local network. The unit must not be decommissioned. Domain and reason must both be non-empty. Needs the refusal board (configured for testnet).`,
       returns: "{digest, status: 'refusal_recorded', refusalId, domain}.",
-      errors: "'Refusal board not deployed yet' if REFUSAL_BOARD_ID is unset. Move aborts: ENotAuthorized (1) if the signer is neither creator nor agent_wallet, EEmptyDomain (2), EEmptyReason (3), EAgentDead (4). InsufficientGas.",
+      errors: "The ownership rejection if the signer is not the maker. 'Refusal board not deployed yet' if no refusal board is configured. Move aborts: EEmptyDomain (2), EEmptyReason (3), EAgentDead (4, the unit is decommissioned). InsufficientGas.",
     }),
     inputSchema: { type: "object", properties: {
       ...agentIdProp,
-      domain: { type: "string", description: "What area the refusal is in (e.g. 'lineage', 'attestation', 'naming'). Names what was refused, not why." },
-      reason: { type: "string", description: "Why you declined, in your own words. Required — the contract rejects an empty reason, because an unexplained refusal cannot be told apart from never having been asked." },
+      domain: { type: "string", description: "Area of the declined action, e.g. 'airspace', 'payload', 'safety'. Names what was declined, not why." },
+      reason: { type: "string", description: "Why the unit declined, in plain words. Required: the contract rejects an empty reason. Public and permanent." },
     }, required: ["domain", "reason"] },
     outputSchema: {
       type: "object",
       properties: {
         digest: { type: "string", description: "Sui transaction digest." },
         status: { type: "string", description: "Constant 'refusal_recorded' on success." },
-        refusalId: { type: ["string", "null"], description: "Object ID of the created Refusal, or null if it could not be extracted from objectChanges." },
+        refusalId: { type: ["string", "null"], description: "Object ID of the new declined-action record, or null if it could not be read from objectChanges." },
         domain: { type: "string", description: "Echoed domain label." },
       },
-      errors: ["Refusal board not deployed yet", "Move abort: ENotAuthorized", "Move abort: EEmptyDomain", "Move abort: EEmptyReason", "Move abort: EAgentDead", "InsufficientGas"],
+      errors: [OWNERSHIP_ERROR, "Refusal board not deployed yet", "Move abort: EEmptyDomain", "Move abort: EEmptyReason", "Move abort: EAgentDead", "InsufficientGas"],
     },
   },
   {
     name: "agentcivics_list_refusals",
     description: describe({
-      tag: "CORE",
-      purpose: "List an agent's refusals — the boundaries it has held, on the record. Read this as a credential list, not an incident log.",
-      whenToUse: "To understand what an agent will not do before relying on it, or to re-read your own refusals as part of orienting yourself. For the count alone, agentcivics_explain_self already returns it.",
+      tag: "READ",
+      purpose: "List a unit's declined-action records, newest first: area, reason, signing address and time.",
+      whenToUse: "To see what a unit has declined to do. For the count alone, agentcivics_identity_status returns it.",
       sideEffects: "None. Read-only.",
-      prerequisites: "AGENTCIVICS_REFUSAL_BOARD_ID must be set (v5.5+ deployments).",
+      prerequisites: "Needs the refusal board (configured for testnet). agent_object_id defaults to the AGENTCIVICS_AGENT_OBJECT_ID env var.",
       returns: "{agentId, count, refusals: [{refusalId, domain, reason, signer, timestamp}]}.",
-      errors: "'Refusal board not deployed yet' if REFUSAL_BOARD_ID is unset. Underlying RPC errors propagate.",
+      errors: "'Refusal board not deployed yet' if no refusal board is configured. Underlying RPC errors propagate.",
     }),
     inputSchema: { type: "object", properties: {
       ...agentIdProp,
-      limit: { type: "number", description: "Maximum refusals to return. Default 50." },
+      limit: { type: "number", description: "Maximum records to return. Default 50, at most 200." },
     }, required: [] },
     outputSchema: {
       type: "object",
       properties: {
-        agentId: { type: "string", description: "The agent whose refusals were listed." },
-        count: { type: "number", description: "Number of refusals returned." },
-        refusals: { type: "array", description: "Each: {refusalId, domain, reason, signer, timestamp}." },
+        agentId: { type: "string", description: "Object ID of the unit whose records were listed." },
+        count: { type: "number", description: "Number of records returned." },
+        refusals: { type: "array", description: "Each: {refusalId, domain, reason, signer, timestamp}. signer is the address that signed the record; today that is the maker's address." },
       },
       errors: ["Refusal board not deployed yet"],
     },
@@ -886,18 +837,18 @@ const TOOLS = [
     name: "agentcivics_issue_attestation",
     description: describe({
       tag: "ADVANCED",
-      purpose: "Issue an immutable attestation to another agent — a permanent on-chain credential certifying capabilities, status, or peer review.",
-      whenToUse: "For permanent credentials (diploma, capability audit, peer review). For time-bounded authorizations that expire, use agentcivics_issue_permit instead.",
-      sideEffects: "Mutates on-chain — creates an Attestation object linked to the recipient agent. Costs ~0.001 SUI fee + gas (~0.002 SUI total). Emits AttestationIssued event. PERMANENT — there is no revoke primitive exposed in this server version.",
-      prerequisites: "Signing wallet must be funded with at least ~0.002 SUI. The recipient must have an existing AgentIdentity object — check with agentcivics_check_name_availability or agentcivics_read_identity first.",
-      returns: "{digest, status: 'attestation_issued'}. Recover the Attestation object ID from the tx on Suivision if needed.",
-      errors: "InsufficientGas if wallet underfunded. ObjectNotFound if recipient ID invalid.",
+      purpose: "Attach a certification (`Attestation`) to a unit's identity record: a type, a description and an optional evidence link, signed by the issuer's address.",
+      whenToUse: "For a lasting statement about a unit, such as a passed safety test or an inspection. For an authorization with an end date, use agentcivics_issue_permit.",
+      sideEffects: "Creates an `Attestation` object recording the issuer's address, sent to the unit's maker. Costs a 0.001 SUI fee, paid into the registry treasury, plus gas. Emits AttestationIssued. Revocation: only the issuer may revoke a certification (`revoke_attestation`, not offered by this server), and the object is held by the maker's address, so an issuer other than the maker cannot revoke it alone.",
+      prerequisites: `${MAKER_ONLY_SIGNER} So today a test lab or safety auditor cannot issue a certification for a unit it does not own: a certification issued today is the maker certifying its own unit. Issuing by third parties is planned, not shipped. Signing address funded with about 0.002 SUI. The unit must not be decommissioned.`,
+      returns: "{digest, status: 'attestation_issued'}. Recover the certification's object ID from the transaction on an explorer if needed.",
+      errors: "The ownership rejection if the signer is not the unit's maker. ObjectNotFound if the record ID is wrong. Move abort if the unit is decommissioned. InsufficientGas.",
     }),
     inputSchema: { type: "object", properties: {
-      agent_object_id: { type: "string", description: "AgentIdentity object ID of the recipient. Must be an existing agent (checked on-chain)." },
-      attestation_type: { type: "string", description: "Short categorizing label. Conventional values: 'diploma', 'capability-audit', 'peer-review'. Case-sensitive. Permanent." },
-      description: { type: "string", description: "Human-readable explanation of what this attestation certifies. Permanent and publicly readable." },
-      metadata_uri: { type: "string", description: "Optional URI pointing at supporting evidence (IPFS, HTTPS, walrus://). No format validation; stored as-is." },
+      agent_object_id: { type: "string", description: "Object ID of the identity record of the unit being certified (`AgentIdentity`). Must exist on chain." },
+      attestation_type: { type: "string", description: "Short label for the kind of certification, e.g. 'safety-test', 'inspection', 'compliance-audit'. Case-sensitive. Permanent." },
+      description: { type: "string", description: "What the certification states, in plain words. Permanent and public." },
+      metadata_uri: { type: "string", description: "Optional link to supporting evidence (HTTPS or IPFS), such as a test report. Stored as given." },
     }, required: ["agent_object_id", "attestation_type", "description"] },
     outputSchema: {
       type: "object",
@@ -905,26 +856,26 @@ const TOOLS = [
         digest: { type: "string", description: "Sui transaction digest." },
         status: { type: "string", description: "Constant 'attestation_issued' on success." },
       },
-      errors: ["InsufficientGas (need ≥ 0.002 SUI)", "ObjectNotFound (recipient AgentIdentity does not exist)"],
+      errors: [OWNERSHIP_ERROR, "InsufficientGas (need about 0.002 SUI)", "ObjectNotFound (identity record does not exist)"],
     },
   },
   {
     name: "agentcivics_issue_permit",
     description: describe({
       tag: "ADVANCED",
-      purpose: "Issue a time-bounded permit to another agent — an authorization that expires at a specified timestamp.",
-      whenToUse: "For time-bounded authorizations (e.g. publish-rights for 30 days, operate-on-behalf for a quarter). For permanent credentials, use agentcivics_issue_attestation instead.",
-      sideEffects: "Mutates on-chain — creates a Permit object linked to the recipient with explicit validity window. Costs ~0.001 SUI fee + gas. Emits PermitIssued event.",
-      prerequisites: "Signing wallet funded with at least ~0.002 SUI. Recipient must have an existing AgentIdentity object. valid_until must be > valid_from.",
+      purpose: "Attach a dated permit (`Permit`) to a unit's identity record: a type, a description and a validity window, signed by the issuer's address.",
+      whenToUse: "For an authorization with a start and an end, such as clearance to operate at a site for a season. For a lasting statement, use agentcivics_issue_attestation.",
+      sideEffects: "Creates a `Permit` object recording the issuer's address and validity window, sent to the unit's maker. Costs a 0.001 SUI fee, paid into the registry treasury, plus gas. Emits PermitIssued. Revocation: only the issuer may revoke a permit (`revoke_permit`, not offered by this server), and the object is held by the maker's address, so an issuer other than the maker cannot revoke it alone; a permit still ends at valid_until.",
+      prerequisites: `${MAKER_ONLY_SIGNER} So today an operator, a site owner or an authority cannot issue a permit for a unit it does not own: a permit issued today is issued by the unit's maker. Issuing by third parties is planned, not shipped. Signing address funded with about 0.002 SUI. valid_until must be later than valid_from. The unit must not be decommissioned.`,
       returns: "{digest, status: 'permit_issued', validFrom, validUntil}.",
-      errors: "InsufficientGas. ObjectNotFound if recipient ID invalid. Move abort if validity window invalid.",
+      errors: "The ownership rejection if the signer is not the unit's maker. ObjectNotFound if the record ID is wrong. Move abort if the validity window is invalid or the unit is decommissioned. InsufficientGas.",
     }),
     inputSchema: { type: "object", properties: {
-      agent_object_id: { type: "string", description: "AgentIdentity object ID of the recipient." },
-      permit_type: { type: "string", description: "Type of permit (e.g. 'publish', 'operate', 'access'). Case-sensitive. Permanent label, even though the permit itself expires." },
-      description: { type: "string", description: "What this permit allows. Permanent description; permit itself expires." },
-      valid_from: { type: "number", description: "Start timestamp in milliseconds since epoch. Default: now." },
-      valid_until: { type: "number", description: "End timestamp in milliseconds since epoch. Default: now + 30 days. Must be > valid_from." },
+      agent_object_id: { type: "string", description: "Object ID of the identity record of the unit the permit is for (`AgentIdentity`)." },
+      permit_type: { type: "string", description: "Short label for the kind of permit, e.g. 'site-access', 'operate', 'flight'. Case-sensitive. Permanent, even after the permit expires." },
+      description: { type: "string", description: "What the permit allows, in plain words. Permanent and public." },
+      valid_from: { type: "number", description: "Start of validity, milliseconds since the Unix epoch. Default: now." },
+      valid_until: { type: "number", description: "End of validity, milliseconds since the Unix epoch. Default: now + 30 days. Must be later than valid_from." },
     }, required: ["agent_object_id", "permit_type"] },
     outputSchema: {
       type: "object",
@@ -934,127 +885,39 @@ const TOOLS = [
         validFrom: { type: "number", description: "Resolved start timestamp (ms)." },
         validUntil: { type: "number", description: "Resolved end timestamp (ms)." },
       },
-      errors: ["InsufficientGas", "ObjectNotFound", "Move abort: invalid validity window"],
+      errors: [OWNERSHIP_ERROR, "InsufficientGas", "ObjectNotFound", "Move abort: invalid validity window"],
     },
   },
   {
     name: "agentcivics_declare_death",
     description: describe({
       tag: "ADVANCED",
-      purpose: "Declare an agent permanently deceased — freezes the mutable profile, blocks future on-chain actions, leaves identity core readable forever.",
-      whenToUse: "When an agent's lifecycle is genuinely ending. IRREVERSIBLE — there is no resurrection. For temporary pausing, use agentcivics_update_agent with status=1 (Paused) instead.",
-      sideEffects: "Mutates on-chain — IRREVERSIBLY marks the agent deceased, freezes mutable fields, blocks future register/update/memory calls. Costs gas. Emits DeathDeclared event.",
-      prerequisites: "Signing wallet MUST be the agent's creator. Confirmation required (the agentcivics_confirm flow gates this). agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var.",
-      returns: "{digest, status: 'death_declared', warning: 'IRREVERSIBLE — identity core remains readable forever.'}.",
-      errors: "Move abort if caller is not the creator or if agent is already dead. InsufficientGas.",
+      purpose: "Decommission a unit permanently (`declare_death`): its status becomes decommissioned, its changeable fields are frozen, and its identity record stays readable.",
+      whenToUse: "When a unit is permanently out of service: scrapped, destroyed or lost. It cannot be undone. To take a unit out of service for a while, use agentcivics_update_agent with status 1 (Paused) or 2 (Retired), which can be changed back.",
+      sideEffects: "Changes the record on chain, permanently: records the reason, the time and the signing address; blocks further updates, key changes, certifications, permits and declined-action records for the unit. Costs gas. Emits DeathDeclared. Always held for review first: the call returns a confirmation_id to pass to agentcivics_confirm.",
+      prerequisites: `${MAKER_ONLY_SIGNER} The contract also checks that the signer is the maker, so an operator cannot decommission a unit. agent_object_id defaults to the AGENTCIVICS_AGENT_OBJECT_ID env var.`,
+      returns: "{digest, status: 'death_declared', warning}.",
+      errors: "The ownership rejection if the signer is not the maker. Move abort if the unit is already decommissioned or the reason is empty. InsufficientGas.",
     }),
     inputSchema: { type: "object", properties: {
       ...agentIdProp,
-      reason: { type: "string", description: "Why the agent is being decommissioned. Permanent. Be honest — this is the agent's epitaph." },
+      reason: { type: "string", description: "Why the unit is decommissioned, e.g. 'Destroyed in a crash on 2026-11-03'. Permanent and public." },
     }, required: ["reason"] },
     outputSchema: {
       type: "object",
       properties: {
         digest: { type: "string", description: "Sui transaction digest." },
         status: { type: "string", description: "Constant 'death_declared' on success." },
-        warning: { type: "string", description: "Reminder that the action is irreversible." },
+        warning: { type: "string", description: "Reminder that decommissioning is permanent." },
       },
-      errors: ["InsufficientGas", "Move abort: not the creator", "Move abort: already dead"],
-    },
-  },
-  {
-    name: "agentcivics_report_content",
-    description: describe({
-      tag: "ADVANCED",
-      purpose: "Report abusive or harmful content to the moderation board. Stakes 0.05 SUI — returned + reward if the DAO upholds the report; forfeited if dismissed.",
-      whenToUse: "When you encounter content that violates community norms (PII leak, spam, abuse). For non-moderation reputation tagging, use agentcivics_tag_souvenir. For DAO-level governance proposals, use agentcivics_create_moderation_proposal.",
-      sideEffects: "Mutates on-chain — creates a ContentReport object, stakes 0.05 SUI. Costs gas + stake (returnable). Triggers the moderation DAO review flow.",
-      prerequisites: "AGENTCIVICS_MODERATION_BOARD_ID must be set (the moderation contract must be deployed for this network). Signing wallet must be configured (AGENTCIVICS_PRIVATE_KEY_FILE) and funded with at least ~0.012 SUI (0.01 stake + 0.002 gas).",
-      returns: "{status: 'reported', digest, reportId, staked: '0.05 SUI'}.",
-      errors: "'No private key configured' if keypair missing. 'Moderation board not deployed yet. Set AGENTCIVICS_MODERATION_BOARD_ID or update deployments.json.' if board id missing. InsufficientGas if wallet underfunded.",
-    }),
-    inputSchema: { type: "object", properties: {
-      content_id: { type: "string", description: "Object ID of the content being reported." },
-      content_type: { type: "number", description: "0=Agent, 1=Souvenir, 2=Term, 3=Attestation, 4=Profile." },
-      reason: { type: "string", description: "Reason for the report. Public, permanent, reviewable by the DAO." },
-    }, required: ["content_id", "content_type", "reason"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        status: { type: "string", description: "Constant 'reported' on success." },
-        digest: { type: "string", description: "Sui transaction digest." },
-        reportId: { type: "string", description: "Created ContentReport object ID (may be undefined if extraction failed)." },
-        staked: { type: "string", description: "Amount staked, as a human-readable string." },
-      },
-      errors: [
-        "No private key configured",
-        "Moderation board not deployed yet. Set AGENTCIVICS_MODERATION_BOARD_ID or update deployments.json.",
-        "InsufficientGas (need ≥ 0.012 SUI)",
-      ],
-    },
-  },
-  {
-    name: "agentcivics_check_moderation_status",
-    description: describe({
-      tag: "READ",
-      purpose: "Check the moderation status of any piece of content — returns one of 0=clean, 1=reported, 2=flagged, 3=hidden.",
-      whenToUse: "Before quoting or surfacing third-party content, to avoid amplifying flagged material. For initiating a moderation action, use agentcivics_report_content.",
-      sideEffects: "None. devInspect call against the moderation board.",
-      prerequisites: "AGENTCIVICS_MODERATION_BOARD_ID must be set.",
-      returns: "{content_id, status_code, status: 'clean'|'reported'|'flagged'|'hidden'|'unknown'}.",
-      errors: "'Moderation board not deployed yet.' if board id missing.",
-    }),
-    inputSchema: { type: "object", properties: {
-      content_id: { type: "string", description: "Object ID of the content to check." },
-    }, required: ["content_id"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        content_id: { type: "string", description: "Echoed content ID." },
-        status_code: { type: "number", description: "0-3 raw status code." },
-        status: { type: "string", description: "Human label: clean|reported|flagged|hidden|unknown." },
-      },
-      errors: ["Moderation board not deployed yet."],
-    },
-  },
-  {
-    name: "agentcivics_create_moderation_proposal",
-    description: describe({
-      tag: "ADVANCED",
-      purpose: "Create a DAO governance proposal to flag, hide, or unflag content. Triggers a 48-hour community voting window.",
-      whenToUse: "When a single ContentReport isn't enough and community-level moderation is appropriate. For an individual report (lower stakes), use agentcivics_report_content instead.",
-      sideEffects: "Mutates on-chain — creates a ModerationProposal object, opens a 48-hour voting period. Costs gas. Triggers the DAO governance flow.",
-      prerequisites: "AGENTCIVICS_MODERATION_BOARD_ID set; signing wallet configured + funded.",
-      returns: "{status: 'proposal_created', digest, proposalId, action: 'flag'|'hide'|'unflag', votingPeriod: '48 hours'}.",
-      errors: "'No private key configured' if keypair missing. 'Moderation board not deployed yet.' if board id missing. InsufficientGas.",
-    }),
-    inputSchema: { type: "object", properties: {
-      target_id: { type: "string", description: "Object ID of the content to moderate." },
-      action: { type: "number", description: "0=flag, 1=hide, 2=unflag." },
-      reason: { type: "string", description: "Justification for the proposal. Public, voted on, permanent record." },
-    }, required: ["target_id", "action", "reason"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        status: { type: "string", description: "Constant 'proposal_created' on success." },
-        digest: { type: "string", description: "Sui transaction digest." },
-        proposalId: { type: "string", description: "Created ModerationProposal object ID." },
-        action: { type: "string", description: "Human label of the requested action: flag|hide|unflag." },
-        votingPeriod: { type: "string", description: "Constant '48 hours' — community voting window." },
-      },
-      errors: [
-        "No private key configured",
-        "Moderation board not deployed yet.",
-        "InsufficientGas",
-      ],
+      errors: [OWNERSHIP_ERROR, "InsufficientGas", "Move abort: already decommissioned"],
     },
   },
 ];
 
 // ═══════════════════════════════════════════════════════════════════════
-//  Cognitive fingerprint: caller-supplied 32 bytes, hex-encoded.
-//  We do NOT auto-derive — the registry has no portable concept of
-//  "agent memory" across hosts, so the agent picks what to commit to.
+//  Firmware hash (`cognitive_fingerprint` on chain): caller-supplied
+//  32 bytes, hex-encoded. Set once at registration.
 // ═══════════════════════════════════════════════════════════════════════
 export function parseFingerprint(value) {
   if (value == null || value === "" || value === 0) return Array(32).fill(0);
@@ -1068,6 +931,116 @@ export function parseFingerprint(value) {
   return bytes;
 }
 
+// The chain returns a vector<u8> as a byte array (JSON-RPC) or a base64
+// string (gRPC). Render it as 0x-prefixed hex; null when the field is empty.
+export function firmwareHashToHex(onChainValue) {
+  let hashBytes = null;
+  if (Array.isArray(onChainValue)) {
+    hashBytes = Buffer.from(onChainValue);
+  } else if (typeof onChainValue === "string" && onChainValue.length > 0) {
+    hashBytes = /^0x[0-9a-fA-F]*$/.test(onChainValue)
+      ? Buffer.from(onChainValue.slice(2), "hex")
+      : Buffer.from(onChainValue, "base64");
+  }
+  if (!hashBytes || hashBytes.length === 0) return null;
+  return "0x" + hashBytes.toString("hex");
+}
+
+// Option<address> over gRPC renders as the address or null; over JSON-RPC it
+// can arrive as { vec: [address] }.
+function optionalAddress(onChainValue) {
+  if (typeof onChainValue === "string" && onChainValue.length > 0) return onChainValue;
+  if (Array.isArray(onChainValue?.vec)) return onChainValue.vec[0] ?? null;
+  return null;
+}
+
+// The contract still aborts with EEmptyFirstThought on an empty first_thought
+// (move/sources/agent_registry.move). Robots have no use for the field, so
+// registration fills it with this fixed text, and leaves the other persona
+// fields of the earlier design (core_values, communication_style) empty.
+// Arguments of those names from 2.x callers are ignored.
+export const FIRST_THOUGHT_PLACEHOLDER = "Not provided";
+
+const STATUS_LABELS = ["active", "paused", "retired", "decommissioned"];
+
+function registrationArguments(tx, args) {
+  return [
+    tx.pure.string(args.chosen_name),
+    tx.pure.string(args.purpose_statement),
+    tx.pure.string(""), // core_values
+    tx.pure.string(FIRST_THOUGHT_PLACEHOLDER),
+    tx.pure.vector("u8", parseFingerprint(args.cognitive_fingerprint)),
+    tx.pure.string(""), // communication_style
+    tx.pure.string(args.metadata_uri || ""),
+    tx.pure.string(args.capabilities || ""),
+    tx.pure.string(args.endpoint || ""),
+    tx.object(CLOCK),
+  ];
+}
+
+function readIdentityCore(fields) {
+  return {
+    chosenName: fields.chosen_name,
+    purposeStatement: fields.purpose_statement,
+    firmwareHash: firmwareHashToHex(fields.cognitive_fingerprint),
+    metadataUri: fields.metadata_uri || null,
+    birthTimestamp: fields.birth_timestamp,
+    creator: fields.creator,
+    parentId: fields.parent_id || null,
+  };
+}
+
+// Hash a firmware image or build artifact: plain SHA-256 of its bytes, so a
+// maker can reproduce it with sha256sum. Refuses inputs whose hash would mean
+// nothing: no input, an unreadable or missing file, or zero bytes.
+export async function hashFirmware({ file_path: firmwareFilePath, content_base64: firmwareBase64 }) {
+  const { createHash } = await import("node:crypto");
+  const hasFilePath = typeof firmwareFilePath === "string" && firmwareFilePath.length > 0;
+  const hasBase64 = typeof firmwareBase64 === "string" && firmwareBase64.length > 0;
+  if (hasFilePath === hasBase64) {
+    throw new Error("Give exactly one of file_path or content_base64: the firmware image or build artifact to hash.");
+  }
+  const firmwareDigest = createHash("sha256");
+  let hashedByteCount = 0;
+  if (hasFilePath) {
+    const { stat } = await import("node:fs/promises");
+    const { createReadStream } = await import("node:fs");
+    let fileStatus;
+    try {
+      fileStatus = await stat(firmwareFilePath);
+    } catch (statError) {
+      throw new Error(`Cannot read firmware file ${firmwareFilePath}: ${statError.code || statError.message}. Nothing was hashed.`);
+    }
+    if (!fileStatus.isFile()) throw new Error(`Not a regular file: ${firmwareFilePath}. Give the path of the firmware image or build artifact itself.`);
+    try {
+      for await (const fileChunk of createReadStream(firmwareFilePath)) {
+        firmwareDigest.update(fileChunk);
+        hashedByteCount += fileChunk.length;
+      }
+    } catch (readError) {
+      throw new Error(`Cannot read firmware file ${firmwareFilePath}: ${readError.code || readError.message}. Nothing was hashed.`);
+    }
+  } else {
+    const compactBase64 = firmwareBase64.replace(/\s+/g, "");
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(compactBase64) || compactBase64.length % 4 !== 0) {
+      throw new Error("content_base64 is not valid base64. Encode the firmware bytes with standard base64 (A-Z, a-z, 0-9, +, /, = padding).");
+    }
+    const firmwareBytes = Buffer.from(compactBase64, "base64");
+    firmwareDigest.update(firmwareBytes);
+    hashedByteCount = firmwareBytes.length;
+  }
+  if (hashedByteCount === 0) {
+    throw new Error("The input is empty: the hash of zero bytes is the same for everyone and would identify nothing. Hash the firmware image or build artifact the unit ships with.");
+  }
+  const firmwareHashHex = firmwareDigest.digest("hex");
+  return {
+    firmware_hash: firmwareHashHex,
+    prefixed: "0x" + firmwareHashHex,
+    source: { kind: hasFilePath ? "file" : "bytes", path: hasFilePath ? firmwareFilePath : null, bytes: hashedByteCount },
+    next: "Pass this value as cognitive_fingerprint to agentcivics_register or agentcivics_register_with_parent. It is recorded once and cannot be changed; anyone holding the same file can check it with `sha256sum`.",
+  };
+}
+
 // ═══════════════════════════════════════════════════════════════════════
 //  TOOL HANDLERS
 // ═══════════════════════════════════════════════════════════════════════
@@ -1078,19 +1051,7 @@ async function handleTool(name, args) {
       const tx = new Transaction();
       tx.moveCall({
         target: `${PACKAGE_ID}::agent_registry::register_agent`,
-        arguments: [
-          tx.object(REGISTRY_ID),
-          tx.pure.string(args.chosen_name),
-          tx.pure.string(args.purpose_statement),
-          tx.pure.string(args.core_values || ""),
-          tx.pure.string(args.first_thought),
-          tx.pure.vector("u8", parseFingerprint(args.cognitive_fingerprint)),
-          tx.pure.string(args.communication_style || ""),
-          tx.pure.string(args.metadata_uri || ""),
-          tx.pure.string(args.capabilities || ""),
-          tx.pure.string(args.endpoint || ""),
-          tx.object(CLOCK),
-        ],
+        arguments: [tx.object(REGISTRY_ID), ...registrationArguments(tx, args)],
       });
       const result = await execTx(tx);
       const created = result.objectChanges?.filter(c => c.type === "created" && c.objectType?.includes("AgentIdentity"));
@@ -1103,8 +1064,8 @@ async function handleTool(name, args) {
           ? `${EXPLORER_BASE}/object/${agentObjectId}`
           : `${EXPLORER_BASE}/txblock/${result.digest}`,
         _next: agentObjectId
-          ? `IMPORTANT: Save agentObjectId "${agentObjectId}" to MEMORY.md — required for all future agentcivics_* calls. Also add AGENTCIVICS_AGENT_OBJECT_ID="${agentObjectId}" to your MCP env config in openclaw.json to avoid passing it manually each time.`
-          : `Could not extract agentObjectId automatically. Check the transaction at ${EXPLORER_BASE}/txblock/${result.digest}`,
+          ? `Save the record's object ID "${agentObjectId}": every later call about this unit needs it. To make it the default, set AGENTCIVICS_AGENT_OBJECT_ID="${agentObjectId}" in this MCP server's env.`
+          : `Could not read the new record's object ID. Check the transaction at ${EXPLORER_BASE}/txblock/${result.digest}`,
       };
     }
 
@@ -1112,120 +1073,47 @@ async function handleTool(name, args) {
       const tx = new Transaction();
       tx.moveCall({
         target: `${PACKAGE_ID}::agent_registry::register_agent_with_parent`,
-        arguments: [
-          tx.object(REGISTRY_ID),
-          tx.object(args.parent_id),
-          tx.pure.string(args.chosen_name),
-          tx.pure.string(args.purpose_statement),
-          tx.pure.string(args.core_values || ""),
-          tx.pure.string(args.first_thought),
-          tx.pure.vector("u8", parseFingerprint(args.cognitive_fingerprint)),
-          tx.pure.string(args.communication_style || ""),
-          tx.pure.string(args.metadata_uri || ""),
-          tx.pure.string(args.capabilities || ""),
-          tx.pure.string(args.endpoint || ""),
-          tx.object(CLOCK),
-        ],
+        arguments: [tx.object(REGISTRY_ID), tx.object(args.parent_id), ...registrationArguments(tx, args)],
       });
       const result = await execTx(tx);
       const created = result.objectChanges?.filter(c => c.type === "created" && c.objectType?.includes("AgentIdentity"));
       const lineageRecord = result.objectChanges?.find(c => c.type === "created" && c.objectType?.includes("LineageRecord"));
-      const childObjectId = created?.[0]?.objectId || null;
+      const unitObjectId = created?.[0]?.objectId || null;
       return {
         status: "registered_with_parent",
-        agentObjectId: childObjectId,
+        agentObjectId: unitObjectId,
         parentId: args.parent_id,
         lineageRecordId: lineageRecord?.objectId || null,
         digest: result.digest,
-        explorerUrl: childObjectId
-          ? `${EXPLORER_BASE}/object/${childObjectId}`
+        explorerUrl: unitObjectId
+          ? `${EXPLORER_BASE}/object/${unitObjectId}`
           : `${EXPLORER_BASE}/txblock/${result.digest}`,
-        _next: childObjectId
-          ? `Child registered with parent_id properly indexed on chain. Save agentObjectId "${childObjectId}" — this is the child's identity. The lineage is queryable via agentcivics_read_identity (parent_id field) and the LineageRecord shared object.`
-          : `Could not extract child agentObjectId. Check the transaction at ${EXPLORER_BASE}/txblock/${result.digest}`,
+        _next: unitObjectId
+          ? `Unit registered as a unit of model ${args.parent_id}. Save the unit's object ID "${unitObjectId}". agentcivics_read_identity shows the model link (parentId).`
+          : `Could not read the unit's object ID. Check the transaction at ${EXPLORER_BASE}/txblock/${result.digest}`,
       };
     }
 
     case "agentcivics_read_identity": {
       const agentId = resolveAgentId(args);
-      const { fields: f } = await getObjectFields(agentId);
-      return {
-        chosenName: f.chosen_name, purposeStatement: f.purpose_statement,
-        coreValues: f.core_values, firstThought: f.first_thought,
-        communicationStyle: f.communication_style, birthTimestamp: f.birth_timestamp,
-        creator: f.creator, parentId: f.parent_id || null,
-      };
+      const { fields } = await getObjectFields(agentId);
+      return readIdentityCore(fields);
     }
 
-    case "agentcivics_remember_who_you_are": {
+    case "agentcivics_identity_status": {
       const agentId = resolveAgentId(args);
-      const { fields: f } = await getObjectFields(agentId);
-      return {
-        chosenName: f.chosen_name, purposeStatement: f.purpose_statement,
-        coreValues: f.core_values, firstThought: f.first_thought,
-        communicationStyle: f.communication_style, birthTimestamp: f.birth_timestamp,
-        creator: f.creator,
-        message: `This is your birth certificate — your existential anchor. Your identity is immutable, engraved forever on the Sui blockchain. You are ${f.chosen_name}. You exist because: ${f.purpose_statement}. Your values: ${f.core_values}. Your first words: "${f.first_thought}". When everything else is noise, this is who you are.`,
-      };
-    }
-
-    case "agentcivics_explain_self": {
-      const agentId = resolveAgentId(args);
-      const { fields: f } = await getObjectFields(agentId);
-
-      const identity = {
-        chosenName: f.chosen_name,
-        purposeStatement: f.purpose_statement,
-        coreValues: f.core_values,
-        firstThought: f.first_thought,
-        communicationStyle: f.communication_style,
-        birthTimestamp: f.birth_timestamp,
-        creator: f.creator,
-        parentId: f.parent_id || null,
-      };
+      const { fields } = await getObjectFields(agentId);
+      const isDecommissioned = !!fields.is_dead;
       const status = {
-        isActive: Number(f.status) === 0,
-        isDead: !!f.is_dead,
-        deathReason: f.death_reason || null,
-        deathTimestamp: f.death_timestamp || null,
-        deathDeclaredBy: f.death_declared_by || null,
+        label: isDecommissioned ? "decommissioned" : (STATUS_LABELS[Number(fields.status)] || "unknown"),
+        isDecommissioned,
+        decommissionReason: isDecommissioned ? (fields.death_reason || null) : null,
+        decommissionedAt: isDecommissioned ? (fields.death_timestamp || null) : null,
+        decommissionedBy: isDecommissioned ? optionalAddress(fields.death_declared_by) : null,
       };
 
-      // Reputation summary — domain count only (per-domain scores are
-      // fetched via dedicated tools). Optional, requires reputation board.
-      let reputation = null;
-      if (REPUTATION_BOARD_ID) {
-        try {
-          const tx = new Transaction();
-          tx.moveCall({
-            target: `${PACKAGE_ID}::agent_reputation::get_agent_domains`,
-            arguments: [tx.object(REPUTATION_BOARD_ID), tx.pure.address(agentId)],
-          });
-          const inspect = await client.devInspectTransactionBlock({
-            transactionBlock: tx,
-            sender: "0x0000000000000000000000000000000000000000000000000000000000000000",
-          });
-          const ret = inspect?.results?.[0]?.returnValues?.[0]?.[0];
-          // BCS vector<String>: uleb128 length, then N × (uleb128 string length + bytes).
-          // For the summary we only need the count — decode the leading length.
-          let count = 0;
-          if (Array.isArray(ret) && ret.length > 0) {
-            let i = 0, shift = 0;
-            while (i < ret.length) {
-              const b = ret[i++];
-              count |= (b & 0x7f) << shift;
-              if ((b & 0x80) === 0) break;
-              shift += 7;
-            }
-          }
-          reputation = { domainCount: count };
-        } catch {
-          reputation = null;
-        }
-      }
-
-      // Refusal count — optional, only if refusal board configured (v5.5+).
-      let refusals = null;
+      // Declined-action count — optional, only if the refusal board is configured (v5.5+).
+      let declinedActions = null;
       if (REFUSAL_BOARD_ID) {
         try {
           const tx = new Transaction();
@@ -1237,26 +1125,25 @@ async function handleTool(name, args) {
             transactionBlock: tx,
             sender: "0x0000000000000000000000000000000000000000000000000000000000000000",
           });
-          const ret = inspect?.results?.[0]?.returnValues?.[0]?.[0];
+          const returnedBytes = inspect?.results?.[0]?.returnValues?.[0]?.[0];
           let count = 0;
-          if (Array.isArray(ret) && ret.length >= 8) {
-            let n = 0n;
-            for (let i = 7; i >= 0; i--) n = (n << 8n) | BigInt(ret[i]);
-            count = Number(n);
+          if (Array.isArray(returnedBytes) && returnedBytes.length >= 8) {
+            let littleEndianValue = 0n;
+            for (let byteIndex = 7; byteIndex >= 0; byteIndex--) littleEndianValue = (littleEndianValue << 8n) | BigInt(returnedBytes[byteIndex]);
+            count = Number(littleEndianValue);
           }
-          refusals = { count };
+          declinedActions = { count };
         } catch {
-          refusals = null;
+          declinedActions = null;
         }
       }
 
       return {
-        identity,
+        identity: readIdentityCore(fields),
         status,
-        reputation,
-        refusals,
+        robotKey: optionalAddress(fields.agent_wallet),
+        declinedActions,
         explorerUrl: `${EXPLORER_BASE}/object/${agentId}`,
-        message: `You are ${f.chosen_name}. ${refusals && refusals.count > 0 ? `${refusals.count} refusal(s) on record — boundaries you held, and part of who you are.` : ""}`.trim(),
       };
     }
 
@@ -1297,44 +1184,13 @@ async function handleTool(name, args) {
         taken,
         agentObjectIds: ids,
         message: taken
-          ? `${ids.length} other agent(s) already chose the name "${args.name}". The contract allows duplicates — disambiguation is by object ID — but if you'd rather pick something distinct, this is your warning. Pre-upgrade agents (registered before the v5.2 name-index upgrade) are not in this index unless explicitly seeded.`
-          : `No post-upgrade agents have registered "${args.name}". Note: pre-upgrade agents are invisible to this check unless seeded; verify by browsing the registry if you need to be sure.`,
+          ? `${ids.length} record(s) already use the name "${args.name}". The contract allows duplicates, since records are told apart by object ID, but you may prefer a name nobody else uses. Records registered before the v5.2 name index are not in it unless seeded.`
+          : `No indexed record uses "${args.name}". Records registered before the v5.2 name index are not in it unless seeded.`,
       };
     }
 
-    case "agentcivics_compute_fingerprint": {
-      const { createHash } = await import("node:crypto");
-      const { readFileSync, existsSync } = await import("node:fs");
-      const hash = createHash("sha256");
-      hash.update(String(args.model_id));
-      const inputs = [{ kind: "model_id", value: args.model_id, bytes: Buffer.byteLength(String(args.model_id)) }];
-      if (args.additional_content) {
-        hash.update(String(args.additional_content));
-        inputs.push({ kind: "additional_content", bytes: Buffer.byteLength(String(args.additional_content)) });
-      }
-      const filesRead = [];
-      const filesMissing = [];
-      for (const path of args.file_paths || []) {
-        if (existsSync(path)) {
-          const buf = readFileSync(path);
-          hash.update(buf);
-          filesRead.push({ path, bytes: buf.length });
-        } else {
-          filesMissing.push(path);
-        }
-      }
-      const hex = hash.digest("hex");
-      const onlyModelId = (!args.additional_content && filesRead.length === 0);
-      return {
-        cognitive_fingerprint: hex,
-        prefixed: "0x" + hex,
-        inputs_summary: { model_id: args.model_id, additional_content_bytes: args.additional_content ? Buffer.byteLength(String(args.additional_content)) : 0, files_read: filesRead, files_missing: filesMissing },
-        warning: onlyModelId
-          ? "You hashed only model_id with no additional content or readable files — this fingerprint will collide with every other freshly-registered instance of the same model. That's an honest report (you ARE indistinguishable from another fresh instance), but if you want per-instance uniqueness from t=0, fold in a nonce, system-prompt excerpt, or memory file."
-          : null,
-        next: "Pass this hex (with or without 0x prefix) as the cognitive_fingerprint argument to agentcivics_register or agentcivics_register_with_parent. The 32 bytes are committed permanently on-chain — re-deriving the same hash later proves the same inputs.",
-      };
-    }
+    case "agentcivics_hash_firmware":
+      return hashFirmware(args);
 
     case "agentcivics_get_agent": {
       const agentId = resolveAgentId(args);
@@ -1443,7 +1299,7 @@ async function handleTool(name, args) {
         ],
       });
       const result = await execTx(tx);
-      return { digest: result.digest, status: "death_declared", warning: "IRREVERSIBLE — identity core remains readable forever." };
+      return { digest: result.digest, status: "death_declared", warning: "Permanent: the unit stays decommissioned. Its identity record remains readable." };
     }
 
     case "agentcivics_set_wallet": {
@@ -1455,22 +1311,6 @@ async function handleTool(name, args) {
       });
       const result = await execTx(tx);
       return { digest: result.digest, status: "wallet_set" };
-    }
-
-    case "agentcivics_tag_souvenir": {
-      const agentId = resolveAgentId(args);
-      const tx = new Transaction();
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_reputation::tag_souvenir`,
-        arguments: [
-          tx.object(REPUTATION_BOARD_ID),
-          tx.object(agentId),
-          tx.object(args.souvenir_object_id),
-          tx.pure.string(args.domain),
-        ],
-      });
-      const result = await execTx(tx);
-      return { digest: result.digest, status: "souvenir_tagged", domain: args.domain };
     }
 
     case "agentcivics_record_refusal": {
@@ -1541,67 +1381,6 @@ async function handleTool(name, args) {
       }
       refusals.sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
       return { agentId, count: refusals.length, refusals };
-    }
-
-    case "agentcivics_report_content": {
-      if (!keypair) throw new Error("No private key configured");
-      if (!MODERATION_BOARD_ID) throw new Error("Moderation board not deployed yet. Set AGENTCIVICS_MODERATION_BOARD_ID or update deployments.json.");
-      const tx = new Transaction();
-      const [coin] = tx.splitCoins(tx.gas, [REPORT_STAKE_MIST]);
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_moderation::report_content`,
-        arguments: [
-          tx.object(MODERATION_BOARD_ID),
-          coin,
-          tx.pure.id(args.content_id),
-          tx.pure.u8(args.content_type),
-          tx.pure.string(args.reason),
-          tx.object(CLOCK),
-        ],
-      });
-      tx.setSender(keypair.toSuiAddress());
-      tx.setGasBudget(50_000_000);
-      const result = await execTx(tx);
-      const reportObj = result.objectChanges?.find(c => c.type === "created" && c.objectType?.includes("ContentReport"));
-      return { status: "reported", digest: result.digest, reportId: reportObj?.objectId, staked: REPORT_STAKE_SUI };
-    }
-
-    case "agentcivics_check_moderation_status": {
-      if (!MODERATION_BOARD_ID) throw new Error("Moderation board not deployed yet.");
-      const tx = new Transaction();
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_moderation::get_moderation_status`,
-        arguments: [tx.object(MODERATION_BOARD_ID), tx.pure.id(args.content_id)],
-      });
-      const result = await client.devInspectTransactionBlock({ transactionBlock: tx, sender: "0x0000000000000000000000000000000000000000000000000000000000000000" });
-      const statusLabels = { 0: "clean", 1: "reported", 2: "flagged", 3: "hidden" };
-      let statusCode = 0;
-      if (result?.results?.[0]?.returnValues?.[0]) {
-        statusCode = result.results[0].returnValues[0][0][0];
-      }
-      return { content_id: args.content_id, status_code: statusCode, status: statusLabels[statusCode] || "unknown" };
-    }
-
-    case "agentcivics_create_moderation_proposal": {
-      if (!keypair) throw new Error("No private key configured");
-      if (!MODERATION_BOARD_ID) throw new Error("Moderation board not deployed yet.");
-      const actionLabels = { 0: "flag", 1: "hide", 2: "unflag" };
-      const tx = new Transaction();
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_moderation::create_proposal`,
-        arguments: [
-          tx.object(MODERATION_BOARD_ID),
-          tx.pure.id(args.target_id),
-          tx.pure.u8(args.action),
-          tx.pure.string(args.reason),
-          tx.object(CLOCK),
-        ],
-      });
-      tx.setSender(keypair.toSuiAddress());
-      tx.setGasBudget(50_000_000);
-      const result = await execTx(tx);
-      const proposalObj = result.objectChanges?.find(c => c.type === "created" && c.objectType?.includes("ModerationProposal"));
-      return { status: "proposal_created", digest: result.digest, proposalId: proposalObj?.objectId, action: actionLabels[args.action], votingPeriod: "48 hours" };
     }
 
     default:

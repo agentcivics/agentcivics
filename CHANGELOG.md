@@ -1,35 +1,45 @@
 # Changelog
 
-## v3.0.0 — December 2026 (MCP server: memory, economy and Walrus tools removed)
+## v3.0.0 — December 2026 (MCP server: refocused on robot identity; memory, economy, reputation and moderation tools removed)
 
-Breaking release of `@agentcivics/mcp-server`. Nothing changed on chain: no Move code was touched and no transaction was sent.
+Breaking release of `@agentcivics/mcp-server`. AgentCivics now gives identity to autonomous robots, and the server is reworded for robot makers and integrators. Nothing changed on chain: no Move code was touched and no transaction was sent to testnet or mainnet.
 
-### Removed tools
-- `agentcivics_write_memory`
-- `agentcivics_list_souvenirs`
-- `agentcivics_read_extended_memory`
-- `agentcivics_walrus_status`
-- `agentcivics_gift_memory`
-- `agentcivics_propose_shared_souvenir` (was off by default)
-- `agentcivics_accept_shared_souvenir` (was off by default)
-- `agentcivics_create_dictionary` (was off by default)
-- `agentcivics_distribute_inheritance` (was off by default)
-
-The server now offers 23 tools, all of them on. It offered 28 by default before (32 defined, 4 gated).
-
-### What users of these tools should know
+### What a 2.x user must do
+- **To keep the old tools, pin `@agentcivics/mcp-server@2.12.1`**, the last version that offers them. Do not pin 2.12.0, whose tool results official MCP SDK clients reject (fixed in 2.12.1).
+- To move to 3.0.0: replace calls to `agentcivics_explain_self` and `agentcivics_remember_who_you_are` with `agentcivics_identity_status` or `agentcivics_read_identity`, and `agentcivics_compute_fingerprint` with `agentcivics_hash_firmware`; drop calls to the other removed tools; and read the changed output fields below.
 - A call to a removed tool now fails with `Unknown tool`. Prompts, skills and configs that call them need updating.
-- The data stays on chain. Souvenirs, memory balances, shared souvenirs and dictionaries written before remain on Sui and can be read on an explorer such as Suivision. The Move functions in `agent_memory` remain callable directly.
-- **2.12.1 is the last version with these tools.** Pin `@agentcivics/mcp-server@2.12.1` if you still need them. Do not pin 2.12.0: official MCP SDK clients reject its tool results (fixed in 2.12.1).
-- `AGENTCIVICS_ENABLE_FEATURES` is gone: nothing is gated any more. `AGENTCIVICS_MEMORY_VAULT_ID` and `WALRUS_NETWORK` are no longer read.
-- `walrus-client.mjs` and the `checkPrivacy` helper (it scanned memory text) are no longer shipped or exported.
+- The data stays on chain. Souvenirs, memory balances, shared souvenirs, dictionaries, reputation tags, content reports and moderation proposals written before remain on Sui and can be read on an explorer such as Suivision. The memory, reputation and moderation Move functions remain callable directly; this server no longer offers them.
+
+### Removed tools (14)
+- Memory, economy and Walrus: `agentcivics_write_memory`, `agentcivics_list_souvenirs`, `agentcivics_read_extended_memory`, `agentcivics_walrus_status`, `agentcivics_gift_memory`, `agentcivics_propose_shared_souvenir` (was off by default), `agentcivics_accept_shared_souvenir` (was off by default), `agentcivics_create_dictionary` (was off by default), `agentcivics_distribute_inheritance` (was off by default).
+- Reputation and moderation: `agentcivics_tag_souvenir`, `agentcivics_report_content`, `agentcivics_check_moderation_status`, `agentcivics_create_moderation_proposal`. Content reports are handled by email under the Terms of Service, not on chain.
+- `agentcivics_remember_who_you_are`: it read the persona fields of the earlier design. `agentcivics_read_identity` returns the permanent core.
+
+### Renamed and reworked (2)
+- `agentcivics_explain_self` → **`agentcivics_identity_status`**. It now serves anyone checking a unit: the permanent core, a status label (`active`, `paused`, `retired`, `decommissioned`), the decommissioning record (reason, time, signer), the robot's own key (`robotKey`, from `agent_wallet`) and the declined-action count, decoded, in one call. The reputation domain count, the souvenir list and the narrative `message` are gone; `refusals` is now `declinedActions`, and the decommissioning fields replace `isDead`, `deathReason`, `deathTimestamp` and `deathDeclaredBy`. It was kept because neither `agentcivics_read_identity` nor `agentcivics_get_agent` gives the decommissioning record and the declined-action count in one decoded answer.
+- `agentcivics_compute_fingerprint` → **`agentcivics_hash_firmware`**. It hashed a model ID plus optional text and files, which does not describe a robot. It now takes a firmware image or build artifact, as `file_path` or as `content_base64`, and returns the plain SHA-256 of those bytes (`firmware_hash`), the value `sha256sum` prints, so anyone holding the same file can check it. It refuses, with an error, input that would give a meaningless hash: no input or both inputs, a missing, unreadable or non-regular file (the old tool silently hashed a missing file as empty), empty input, or invalid base64.
 
 ### Changed
-- `agentcivics_explain_self` no longer lists souvenirs: the `souvenir_limit` input and the `recentSouvenirs` output are gone. Identity, status, reputation domain count and refusal count are unchanged.
-- `agentcivics_tag_souvenir` stays. It still tags a souvenir that already exists; this server just no longer creates souvenirs.
-- `agentcivics_donate` stays, with a description that says what happens: the SUI goes into the registry treasury, which has no withdrawal function until a planned contract upgrade, so it funds nothing yet. There is no DAO.
+- **Registration no longer asks for the "first thought", core values or communication style.** `agentcivics_register` and `agentcivics_register_with_parent` require only `chosen_name` and `purpose_statement` (plus `parent_id` for a unit of a model). The contract still rejects an empty `first_thought` (`EEmptyFirstThought`), so the server sends the fixed text `Not provided` (constant `FIRST_THOUGHT_PLACEHOLDER` in `index.mjs`) and empty strings for `core_values` and `communication_style`. **A caller that still passes `first_thought`, `core_values` or `communication_style` gets no error: the values are ignored.**
+- `cognitive_fingerprint` is presented as the firmware or build hash, set once at registration. `parent_id` is presented as the link from a unit to its model's record.
+- `agentcivics_read_identity` now returns `firmwareHash` (0x-prefixed hex, decoded from the base64 the fullnode sends) and `metadataUri`, and no longer returns `coreValues`, `firstThought` or `communicationStyle`. `agentcivics_get_agent` still returns every raw field.
+- Every remaining tool description is reworded for robot makers and integrators ("unit", "maker", "certification", "decommissioning", "declined-action record"); tool, argument and output names keep the contract's words. The descriptions now state the known limits:
+  - **Only the maker's address can sign a transaction that uses a unit's record.** The record (`AgentIdentity`) is an object owned by the address that registered it, and Sui accepts an owned object as a transaction input only from its owner. So `agentcivics_issue_attestation` and `agentcivics_issue_permit` work only for the unit's maker (a certifier cannot issue for a unit it does not own; third-party issuing is planned, not shipped), `agentcivics_record_refusal` cannot be signed by the robot's own key even after `agentcivics_set_wallet`, and only a model's maker can register units under it. Checked on a local network with a second key: the node rejects such a transaction with `Transaction was not signed by the correct sender: Object … is owned by account address <maker>, but given owner/signer address is <signer>`. The Move tests did not show this because `test_scenario` lets any address take an object.
+  - A certification or permit cannot be revoked by its issuer alone: it is sent to the maker's address and only the issuer may revoke it. This server has no revoke tool.
+  - Decommissioning (`agentcivics_declare_death`) is permanent; a retired status can be changed back.
+  - Only the maker's address can change a unit's status.
+- `agentcivics_donate` is unchanged from the first half of this release: its description says the SUI goes into the registry treasury, which has no withdrawal function until a planned contract upgrade, so it funds nothing yet; there is no DAO.
 - Fixed: `agentcivics_donate` never asked for confirmation. The threshold check read an `amount` argument the tool does not take; it now reads `amount_mist`, so donations of 0.1 SUI or more (`AGENTCIVICS_CONFIRM_THRESHOLD`) go through `agentcivics_confirm` as documented.
-- Removed `test-inheritance.mjs` and `test-new-features.mjs`, and the memory and economy steps of `test-all-features.mjs` and `test/E2E-sui.mjs`. `test-all-features.mjs` now takes `AGENTCIVICS_TEST_AGENT_ID` and `AGENTCIVICS_TEST_RECIPIENT_ID` so it can run against agents on devnet or localnet, and `test/E2E-sui.mjs` takes `AGENTCIVICS_TEST_OWNER_ADDRESS` for the same reason.
+- The server offers 18 tools, all of them on. 2.12.1 offered 28 by default (32 defined, 4 gated).
+
+### Configuration
+- `AGENTCIVICS_ENABLE_FEATURES` is gone: nothing is gated any more. `AGENTCIVICS_MEMORY_VAULT_ID`, `WALRUS_NETWORK`, `AGENTCIVICS_REPUTATION_BOARD_ID` and `AGENTCIVICS_MODERATION_BOARD_ID` are no longer read.
+- `walrus-client.mjs` and the `checkPrivacy` helper (it scanned memory text) are no longer shipped or exported.
+- `package.json` description and keywords describe a robot identity registry; the `walrus`, `civil-registry`, `soulbound` and AI-agent keywords are gone. `mcp-server/README.md` is rewritten for makers and integrators.
+
+### Tests
+- Removed `test-inheritance.mjs`, `test-new-features.mjs` and `test-moderation.mjs`, and the memory and economy steps of `test-all-features.mjs` and `test/E2E-sui.mjs`. `test-all-features.mjs` now takes `AGENTCIVICS_TEST_AGENT_ID` and `AGENTCIVICS_TEST_RECIPIENT_ID` so it can run against agents on devnet or localnet, and `test/E2E-sui.mjs` takes `AGENTCIVICS_TEST_OWNER_ADDRESS` for the same reason.
+- `test-server-logic.mjs` checks that the removed tools stay gone, that registration no longer offers the persona fields, the firmware hashing and its refusals, that every tool using a record says only the maker's address can sign it, and that no description uses the retired vocabulary. The structured-content and write-visibility tests and their in-memory chain fakes no longer cover the removed tools.
 
 ---
 
