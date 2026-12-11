@@ -232,18 +232,31 @@ members sign on separate machines: publish, deposit, verify, upgrade,
 migrate, the admin hand-over and the fees. The procedure for the council's
 members is [docs/runbooks/robot-package-council.md](../docs/runbooks/robot-package-council.md).
 
-These checks guard upgrades, in CI and in the tool
+Before signing an upgrade, every council member reads the diff of
+`sources/config.move` against the published commit. That reading is what
+decides whether the new version lets anyone but the council change the
+admin, the pending admin, the version or the upgrade key. A check that
+reads source text cannot be complete; the one below is a net under the
+council's reading, not a replacement for it. It runs in CI and in the tool
 (`node scripts/check-robot-upgrade-rules.mjs`):
 
-- `authorize_upgrade`, `commit_upgrade`, `assert_admin`, `accept_admin`,
-  `now` and `assert_current_version` must stay exactly as merged (comments
-  and spacing aside), because the first two stay callable in every
-  published version and rely on the others. Changing one means changing
-  the pinned text in that script, in the same pull request. In
-  `config.move`, only `accept_admin` may write the admin; only
-  `deposit_upgrade_cap`, `authorize_upgrade` and `commit_upgrade` may touch
-  the upgrade key, and nothing may take it out; every other function that
-  takes `&mut Config` must check the version first.
+- Ten functions are pinned (comments and spacing aside):
+  `authorize_upgrade`, `commit_upgrade` and `deposit_upgrade_cap`, which
+  stay callable in every published version; `accept_admin`,
+  `propose_admin` and `cancel_admin_handover`, which write the admin and
+  the pending admin; and `assert_admin`, `assert_current_version`, `now`
+  and `this_package_address`, which they rely on. `migrate` must keep its
+  opening (the admin check, then the version comparison). Changing a pin
+  means changing that script in the same pull request.
+- In `config.move`, only `accept_admin` writes the admin, only the three
+  hand-over functions write the pending admin, only `migrate` writes the
+  version, and only the deposit, `authorize_upgrade` and `commit_upgrade`
+  touch the upgrade key other than to read it. Every other function that
+  can be called from outside the module and takes `Config` other than as
+  `&Config` (in any spelling) must open with the version guard, then the
+  admin check. Functions that take only `&Config` are read-only accessors
+  and are not checked. Macros, `use fun` and other names for `Config` are
+  refused in `config.move`.
 - `VERSION` must be declared once and be above the last published version,
   read from `move-robot/deployments.<network>.json` (a council member
   commits that file after a publish or an upgrade). Nothing is published

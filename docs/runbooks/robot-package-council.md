@@ -89,12 +89,22 @@ else (the next council's, for a hand-over) is never trusted on its own. Its addr
 to you by that council's own members over the second channel, and you type it (see
 [Hand the admin role to a new council](#hand-the-admin-role-to-a-new-council)).
 
-**Gas.** The council address pays for its own transactions, from **one coin**: its largest.
-The tool sets a gas budget of 5 SUI for a publish or an upgrade and 0.2 SUI for every other
-step, and refuses to prepare a step when no single coin of the council holds the budget. Only
-the gas actually used is charged. Before the publish, **fund the council address with one
-transfer of at least 5.2 SUI** (the publish's budget, then the deposit's), from any wallet. Ten
-transfers of 1 SUI would not do: they make ten coins, and none holds 5 SUI.
+**Gas.** The council address pays for its own transactions, with **every coin it holds**. That
+is deliberate: a step that executes spends all of them, so it makes stale every envelope
+prepared before it, including one that was signed and then dropped (see
+[How every step works](#_2-how-every-step-works)). The tool sets a gas budget of 5 SUI for a
+publish or an upgrade and 0.2 SUI for every other step, and refuses to prepare a step when the
+council's coins together hold less. Only the gas actually used is charged. Before the publish,
+**fund the council address with at least 5.2 SUI** (the publish's budget, then the deposit's),
+from any wallet, in one transfer or several.
+
+A payment holds at most 200 coins. If the council ever holds more (anyone can send it coins),
+the tool refuses every step and says so; then prepare, sign and execute the step
+`merge-coins`, which takes only `--council`, until it holds at most 200. Anyone can also send
+the council a coin between a prepare and a sign: the members' rebuild then no longer matches,
+and the tool says "a coin arrived after the bytes were prepared". Prepare again. Someone who
+keeps doing this can delay the council, at the cost of a transaction each time; they cannot
+make it sign anything else.
 
 ## 2. How every step works
 
@@ -132,9 +142,9 @@ take them from the envelope. The tool then:
   and the options you typed. If one byte of the commands differs from the envelope, it refuses;
 - checks that the bytes name **your network's chain**; that they have a start epoch no later
   than the current one and an end epoch **no later than the next one**; that their gas price
-  is the network's reference price and their gas budget the step's; and that they pay gas from
-  exactly one coin, **the one the tool chooses now**: the council's largest coin, at its
-  current version;
+  is the network's reference price and their gas budget the step's; and that they pay gas
+  with **every coin the council holds now**, at its current version, in the tool's order
+  (largest first), no more and no fewer;
 - checks that every object they use exists on your network at exactly that version;
 - refuses if the digest you typed after `--approve` is not the digest of these bytes;
 - only then asks `sui keytool` to sign. It writes a signature file, which holds no key.
@@ -171,10 +181,13 @@ Signed bytes are valid only on the network they name, and at most until the end 
 after the one they were prepared in (on testnet, an epoch is about a day, so up to about two
 days). **Until then, anyone who holds the bytes and enough signatures can submit them**, with
 or without this tool, even if the council has given up on the step. Two things end them
-sooner: every step the council executes spends the council's largest coin, which the bytes
-name, so executing any later step makes them stale; and the end epoch. To drop a step that
-already has enough signatures, execute the next step, or wait out the end epoch, before
-anything else depends on it not happening. If the epoch changes between prepare and sign, the
+sooner: the end epoch, and **any step the council executes**. Every envelope pays gas with
+every coin the council held when it was prepared; those coins are still there when a later
+step is prepared, so the later step pays with them too, and executing it spends them all.
+A coin that arrives in between changes nothing: the later step pays with it as well. To drop a
+step that already has enough signatures, execute any other step (if there is none to run, set
+a fee to its current value), or wait out the end epoch, before anything else depends on it not
+happening. If the epoch changes between prepare and sign, the
 reference gas price may change with it: then prepare again.
 
 ## 3. The steps
@@ -290,7 +303,9 @@ node scripts/deploy-robot.mjs verify --network testnet \
 That member copies it to `move-robot/deployments.testnet.json` on a new branch from `main`,
 commits it, and opens a pull request. Another member runs the same verify with
 `--public-record` on their own machine and compares the two files: at the same commit they are
-identical. Once merged, CI's upgrade-rules check reads the published version from it. Until it
+identical. The record names only the **latest** published version (`latestVersion`), not every
+version before it: a member who joined in a hand-over cannot list the earlier ones from their
+own data, and the upgrade-rules check needs only the latest. Once merged, CI's upgrade-rules check reads the published version from it. Until it
 is merged, the council can keep working: the clean-checkout check ignores this one file, so a
 member may hold it uncommitted. Go back to the announced commit (`git checkout <commit>`)
 before preparing or signing the next step.
@@ -323,17 +338,30 @@ out every older version. Before preparing an upgrade:
 
 - the new commit must raise `VERSION` in `move-robot/sources/config.move` above the last
   published version. The tool refuses otherwise, and so does CI;
-- the new commit must not change `authorize_upgrade`, `commit_upgrade`, `assert_admin`,
-  `accept_admin`, `now` or `assert_current_version`. The first two stay callable in every
-  published version and the others are what they rely on, so a mistake there would be
-  permanent;
-- in `config.move`, only `accept_admin` may write the admin; only `deposit_upgrade_cap` may put
-  the upgrade key in, and only `authorize_upgrade` and `commit_upgrade` may borrow it mutably;
-  nothing may take it out, swap or destroy it; and every other function that takes
-  `&mut Config` must check the version first, so `migrate` locks it out of older versions.
-  `VERSION` must be declared exactly once (a second one in a comment is ignored).
-  `scripts/check-robot-upgrade-rules.mjs` checks all of this. The tool refuses an upgrade that
-  breaks a rule, and so does CI;
+- **every member reads the diff of `move-robot/sources/config.move`** between the published
+  commit and the new one, before signing. That reading is the real control over who can become
+  admin or take the upgrade key in the new version. The check below is a net under it, not a
+  replacement: it reads source text, and no list of patterns covers every way Move code can
+  reach a field. Ask, for every changed line, whether it lets anyone but the council change the
+  admin, the pending admin, the version or the upgrade key, or call something that does;
+- `scripts/check-robot-upgrade-rules.mjs` catches the known ways to do that. The tool refuses
+  an upgrade it fails, and so does CI. It requires that:
+  - `authorize_upgrade`, `commit_upgrade` and `deposit_upgrade_cap` (callable in every published
+    version), `accept_admin`, `propose_admin` and `cancel_admin_handover` (the only writers of
+    the admin and the pending admin), and `assert_admin`, `assert_current_version`, `now` and
+    `this_package_address` (which those rely on) do not change; and `migrate`, also callable in
+    every version, still opens with the admin check and the version comparison;
+  - only `accept_admin` writes the admin; only those three write the pending admin; only
+    `migrate` writes the version; only `deposit_upgrade_cap` puts the upgrade key in and only
+    `authorize_upgrade` and `commit_upgrade` borrow it mutably; nothing else builds or unpacks a
+    `Config`;
+  - every other function in `config.move` that can be called from outside the module and takes
+    `Config` other than as `&Config` (in any spelling: `Config`, `Self::Config`, the full path)
+    opens with the version guard and then the admin check. A function that takes only `&Config`
+    is a read-only accessor and is not checked: nothing can be written through `&Config`;
+  - `config.move` has no `macro fun`, no `use fun` and no other name for `Config`, and nothing
+    the check cannot read;
+  - `VERSION` is declared exactly once (a second one in a comment is ignored);
 - on a public network, the role check must have passed on the new commit, as for a publish.
 
 Check out the new commit, then:
@@ -358,12 +386,15 @@ writes, so nobody sees an outage.
 ### Hand the admin role to a new council
 
 The admin role, and with it the upgrade key, moves in two steps. Form the new council first
-(section 1), and fund its address (one coin of at least 0.2 SUI).
+(section 1), and fund its address (at least 0.2 SUI).
 
 1. **The next council's address reaches each current member over the second channel.** At
    least two members of the next council read out its full address (all 66 characters, never a
    prefix) to each current member, by voice or in a chat that is not the channel the files
-   travel through. Each current member writes it down from what they heard.
+   travel through. Each current member writes it down from what they heard. **If two of them
+   read out different addresses, stop**: nobody prepares or signs. The next council's members
+   first compare their own council files with each other (each runs `council-address` with the
+   same keys and the same order), agree on one address, and read it out again.
 2. **The current council proposes.** Each current member also receives the next council's file.
    Everyone, the preparer and every signer, types the address they heard after
    `--next-council-address`:
@@ -394,7 +425,8 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
    ```
    The current council's file reaches you the way the next council's file reached them: its
    address is read out to you by at least two of its members, and verify then checks that this
-   address is the admin on chain.
+   address is the admin on chain. **Check that the admin address verify prints is the one read
+   out to you**, character by character; if it is not, stop.
 4. **The new council accepts**, signed by its own members. The preparer **and every signer**
    name the current council's file with `--current-council`, because the step is checked against
    the council that is admin today:
@@ -414,9 +446,11 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
 | Any | `sign` refuses: "not what your own data gives" | Do not sign. Either you typed different options, your checkout is a different commit, your record is out of date (run verify), or the envelope was changed. Ask the preparer over the second channel. |
 | Any | `sign` refuses: "not the bytes that were announced" | Do not sign. The envelope is not the one announced. Ask for the digest again over the second channel. |
 | Any | "These bytes are for another network" | The envelope was made for another network, or your node is on another one. Check `--network` (and `--rpc`). Never sign bytes for a network you did not intend. |
-| Any | "stale bytes: prepare again" | The council spent the coin the bytes pay with, or an object changed, or the bytes expired. Prepare again and announce the new digest. Destroy the old envelope and its signatures. |
-| Any | "signs nothing valid past epoch", "no end epoch", "not the network's reference price", "the coin the tool chooses now" | The bytes would stay valid longer than the tool allows, or pay differently from what your own tool chooses. Do not sign. If the epoch changed since the bytes were prepared, prepare again; otherwise the envelope was changed. |
-| Any | "No single coin of the council holds the gas budget" | Send the council one coin of at least the budget, in one transfer. |
+| Any | "stale bytes: prepare again" | A step was executed since (it spent the coins the bytes pay with), a coin arrived, an object changed, or the bytes expired. Prepare again and announce the new digest. Destroy the old envelope and its signatures. |
+| Any | "a coin arrived after the bytes were prepared, or the preparer left it out" | Someone sent the council a coin between the prepare and your sign (or the preparer left a coin out). Do not sign. Prepare again. If it keeps happening, someone is delaying the council on purpose: prepare and sign within a short, agreed window. |
+| Any | "signs nothing valid past epoch", "no end epoch", "not the network's reference price", "in another order than the tool does" | The bytes would stay valid longer than the tool allows, or pay differently from what your own tool computes. Do not sign. If the epoch changed since the bytes were prepared, prepare again; otherwise the envelope was changed. |
+| Any | "The council's coins together hold … less than this step's gas budget" | Send the council the missing SUI. |
+| Any | "The council holds N coins … Merge them first" | Prepare, sign and execute `merge-coins` (it takes only `--council`), until the council holds at most 200 coins. Then prepare the step again. |
 | Any | Two envelopes for the same step were signed | Tell the council. Execute **one** of them; the other then fails as stale. Never submit two conflicting envelopes at the same time: the network can lock the council's gas coin until the end of the epoch. |
 | Execute | "the council needs 2" | Not enough valid signatures. Collect another member's signature. Nothing was sent. |
 | Execute | "it was made over other bytes" | A member signed another envelope. That member signs this one. |
@@ -428,7 +462,8 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
 | Verify | "The latest package is the one built from this checkout" fails | Your checkout is not the commit that was published, or your Sui version differs. Check out the announced commit and check `sui --version`. If it still fails, stop: what is on chain is not what was reviewed. |
 | Verify | "Config's admin is this council" fails | Either your council file is wrong, or the admin moved. Compare with the others before doing anything. |
 | Upgrade | "Raise VERSION" | The new commit forgot to raise `VERSION`. Fix it in a pull request; do not work around it. |
-| Upgrade | A frozen function changed | The new commit changes one of the four functions that stay callable forever. Stop; that change needs its own review. |
+| Upgrade | A frozen function changed | The new commit changes one of the ten pinned functions (the three that stay callable in every version, the three that write the admin or the pending admin, and the four they rely on), or the opening of `migrate`. Stop; that change needs its own review, and a change of the pin in the check itself, in the same pull request. |
+| Upgrade | The check passes, but your reading of the `config.move` diff finds a way for someone other than the council to change the admin, the pending admin, the version or the upgrade key | Do not sign. Your reading wins over the check. Say so to the council, and open an issue so the check learns the new way. |
 | Upgrade → migrate | The council stops after the upgrade | Nothing breaks: the old version keeps working. Run migrate when ready. |
 | Hand-over | "This is not their council file" | The file you were given does not give the address the next council's members read out to you. Do not sign. Ask the next council's members for their address again, over the second channel, and ask where the file came from. |
 | Hand-over | Members of the old council are unreachable after the proposal | The proposal waits. It can be cancelled by the current council, or accepted by the new one. |
@@ -447,8 +482,9 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
 - **A signature replayed on another network.** The bytes name their chain, and the validators
   of any other chain reject them. They also spend objects that exist on one network only.
 - **Signed bytes kept for later.** Members sign only bytes that end at most one epoch after the
-  current one and pay from the council's largest coin, which every later step spends. Within
-  that window, signed bytes can still be submitted by anyone who holds them (see
+  current one and pay gas with every coin the council holds, so any later step the council
+  executes spends their coins and voids them, even if a coin arrived in between. Until then,
+  signed bytes can still be submitted by anyone who holds them (see
   [How every step works](#_2-how-every-step-works)).
 - **A council file made from someone else's keys.** For a hand-over, every member types the
   next council's address as its members read it out, and the tool refuses a file that does not
@@ -465,6 +501,11 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
   checks still hold, and an attacker who controls one machine still holds only one key.
 - **The whole council agreeing to the wrong thing.** The tool checks that the bytes match what
   members asked for. It cannot check that what they asked for is right. Review is still needed.
+- **A new version that hands control away in a way the upgrade-rules check does not know.** The
+  check reads source text and cannot be complete; the council's own reading of the
+  `config.move` diff is the control (see [Upgrade, then migrate](#upgrade-then-migrate)).
+- **Someone sending the council coins to delay it.** Each coin that arrives between a prepare
+  and a sign forces a new prepare. It cannot make the council sign anything else.
 - **An announced digest sent through the same channel as the envelope.** Then the two checks
   are one. Use a separate channel.
 - **A node that lies.** Each member reads the chain through a node (`--rpc`, or the network's
@@ -484,8 +525,12 @@ every member; two upgrades, each followed by migrate; a hand-over to a second co
 (propose, cancel, propose again, accept), which then upgrades; and the refusals in its result
 table. Each refusal row passes only if the tool refused for the stated reason. They include a
 consistent council file made from other keys, bytes rewritten to last 1000 epochs, to have no
-end epoch, to pay from another coin or at another gas price, and a verify against code that
-differs from the chain's.
+end epoch, to pay with fewer coins, in another order or at another gas price, a coin arriving
+between prepare and sign, a fully signed fee dropped and then a coin arriving before the next
+step (it is refused by the tool and by the network after that step), a merge of more than 200
+coins, and a verify against code that differs from the chain's. The upgrade-rules check is run
+on packages that break each rule, including the seven of the second review and variants tried
+afterwards.
 
 It also rehearses the public-network gates on a local network (`--rehearse-public-gates yes`),
 from a clean clone of the checkout, with GitHub's answers given by a stand-in for `gh`: a

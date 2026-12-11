@@ -178,14 +178,23 @@ three conditions.
    is refused until verify passes. For a hand-over, each member types the next
    council's address as its members read it out. The procedure for the members is
    [the robot package council procedure](./runbooks/robot-package-council.md).
-2. **Freeze the upgrade path.** `scripts/check-robot-upgrade-rules.mjs` fails
-   if `authorize_upgrade`, `commit_upgrade`, `assert_admin`, `accept_admin`,
-   `now` or `assert_current_version` changes; if any function but
-   `accept_admin` writes the admin; if any function but the deposit, authorize
-   and commit touches the upgrade key, or anything takes it out; if a function
-   that takes `&mut Config` skips the version check; and if an upgrade does not
-   raise `VERSION` above the last published version. CI and the deploy tool
-   both run it.
+2. **A net under the upgrade path.** Before signing an upgrade, each council
+   member reads the diff of `config.move`; that reading is the control.
+   `scripts/check-robot-upgrade-rules.mjs` is a net under it, and a check that
+   reads source text cannot be complete. It fails if one of ten pinned
+   functions changes (the three callable in every version, the three that
+   write the admin or the pending admin, and the four they rely on) or
+   `migrate` loses its opening; if any other function writes the admin, the
+   pending admin, the version or the upgrade key; if a callable function that
+   takes `Config` other than as `&Config` does not open with the version guard
+   and the admin check; if `config.move` has a macro, a `use fun` or another
+   name for `Config`; and if an upgrade does not raise `VERSION` above the
+   last published version. CI and the deploy tool both run it.
+3. **Gas.** Every step pays gas with every coin the council holds, so
+   executing any step makes every envelope prepared before it stale, even one
+   that was fully signed and dropped. Past 200 coins, a `merge-coins` step
+   brings the count down. Anyone can delay the council by sending it a coin
+   between a prepare and a sign.
 
 `scripts/test-deploy-robot-localnet.mjs` runs the whole procedure on two
 throwaway local networks in CI, and rehearses the public-network gates there

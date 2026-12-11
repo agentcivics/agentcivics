@@ -24,11 +24,13 @@
  * Signed bytes name the chain they are for (a `ValidDuring` expiration with
  * the chain identifier, checked by the validators), so they cannot be
  * replayed on another network. Members sign only bytes whose end epoch is at
- * most the epoch after the current one, at the reference gas price, paid
- * from the council's largest coin. Until they expire, signed bytes can be
+ * most the epoch after the current one, at the reference gas price, and that
+ * pay gas with every coin the council holds (at most 200; `merge-coins`
+ * brings a larger number down). Until they expire, signed bytes can be
  * executed by anyone who holds them and enough signatures, whether or not
- * the council still wants the step; executing any later step of the council
- * spends that coin and makes them stale sooner.
+ * the council still wants the step. Executing any later step of the council
+ * spends every coin, and with them the coins every earlier envelope pays
+ * with, so it makes every abandoned envelope stale at once.
  *
  * Commands:
  *   council-address --threshold N --member <public key> ... [--weight W ...] --out <council.json>
@@ -42,7 +44,7 @@
  *          [--public-record <file outside the checkout>]
  *
  * Steps: publish, deposit, upgrade, migrate, propose-admin, cancel-admin,
- *        accept-admin, set-fee.
+ *        accept-admin, set-fee, merge-coins (takes no --deployment).
  * Step options: set-fee --kind certification|permit --mist <amount>;
  *               propose-admin --to-council <council.json of the next council>
  *                             --next-council-address <its full address, as its members read it out>;
@@ -118,12 +120,18 @@ const NETWORKS = {
   testnet: { isPublic: true, defaultRpc: 'https://fullnode.testnet.sui.io:443', chainIdentifier: TESTNET_CHAIN_IDENTIFIER },
 };
 
-const STEPS = ['publish', 'deposit', 'upgrade', 'migrate', 'propose-admin', 'cancel-admin', 'accept-admin', 'set-fee'];
+const STEPS = ['publish', 'deposit', 'upgrade', 'migrate', 'propose-admin', 'cancel-admin', 'accept-admin', 'set-fee', 'merge-coins'];
 /** Steps that put code on chain: on a public network they need the role check on this commit. */
 const STEPS_WITH_CODE = new Set(['publish', 'upgrade']);
 
 const PUBLISH_GAS_BUDGET = 5_000_000_000n;
 const ORDINARY_GAS_BUDGET = 200_000_000n;
+/** Sui caps a gas payment at 256 coins; the tool stays below it. */
+const MAX_GAS_COINS = 200;
+/** How many further coins one merge-coins step folds into the gas coin (keeps the transaction well under its size limit). */
+const MAX_MERGED_COINS = 1000;
+/** How many coins one MergeCoins command takes. */
+const MERGE_COMMAND_SIZE = 250;
 /** The upgrade policy the package keeps: 0 = compatible (Sui's default). */
 const UPGRADE_POLICY_COMPATIBLE = 0;
 /** Signed bytes are valid in the epoch they were prepared in and the next one. */
@@ -717,6 +725,13 @@ function buildStepTransaction(step, { council, deployment, packageBuild, stepArg
     case 'set-fee':
       configCall(deployment.latestPackage, stepArguments.feeKind === 'certification' ? 'set_certification_fee' : 'set_permit_fee', [transaction.pure.u64(stepArguments.feeMist)]);
       break;
+    case 'merge-coins':
+      // The gas payment already holds the council's 200 largest coins; the
+      // next ones (in the same order) are folded into the gas coin.
+      for (let start = 0; start < stepArguments.mergedCoins.length; start += MERGE_COMMAND_SIZE) {
+        transaction.mergeCoins(transaction.gas, stepArguments.mergedCoins.slice(start, start + MERGE_COMMAND_SIZE).map((coin) => transaction.objectRef(coin)));
+      }
+      break;
     default:
       refuse(`Unknown step ${step}`);
   }
@@ -789,6 +804,9 @@ function plainWordsFor(step, { network, council, deployment, packageBuild, stepA
     case 'set-fee':
       lines.push(`Calls ${deployment.latestPackage}::config::set_${stepArguments.feeKind}_fee: sets the ${stepArguments.feeKind} fee to ${stepArguments.feeMist} MIST (${Number(stepArguments.feeMist) / 1e9} SUI).`);
       break;
+    case 'merge-coins':
+      lines.push(`Merges ${MAX_GAS_COINS + stepArguments.mergedCoins.length} of the council's ${stepArguments.coinCount} coins into one, so later steps can pay with every coin. Calls no package; moves nothing out of the council.`);
+      break;
     default:
       break;
   }
@@ -810,6 +828,14 @@ async function stepContext(step, network, options, { forPrepare = false } = {}) 
       refuse(`${options.get('--deployment')} already records a deployment. A publish starts a new one: name a new deployment file, so two runs are never mixed up.`);
     }
     context.packageBuild = buildPackage(packageDirectory, network.rpcUrl);
+    return context;
+  }
+
+  if (step === 'merge-coins') {
+    if (options.has('--deployment')) refuse('merge-coins takes no --deployment: it touches only the council\'s coins.');
+    const coins = await councilCoins(network, council);
+    if (coins.length <= MAX_GAS_COINS) refuse(`The council holds ${coins.length} coin${coins.length === 1 ? '' : 's'}, no more than ${MAX_GAS_COINS}: every step already pays with all of them, so there is nothing to merge.`);
+    context.stepArguments = { coinCount: coins.length, mergedCoins: coins.slice(MAX_GAS_COINS, MAX_GAS_COINS + MAX_MERGED_COINS).map(({ objectId, version, digest }) => ({ objectId, version, digest })) };
     return context;
   }
 
@@ -878,14 +904,8 @@ async function stepContext(step, network, options, { forPrepare = false } = {}) 
 
 const gasBudgetFor = (step) => (step === 'publish' || step === 'upgrade' ? PUBLISH_GAS_BUDGET : ORDINARY_GAS_BUDGET);
 
-/**
- * The one coin a step pays gas with: the council's largest SUI coin (ties
- * broken by object ID), which must hold the whole budget. Every member
- * computes the same coin from the chain, and refuses bytes that pay with
- * another. Since every step spends that coin, executing any step makes the
- * bytes of every abandoned step stale.
- */
-async function councilGasCoin(network, council, budget) {
+/** Every SUI coin the council holds, largest first (ties by object ID): the same list for every member who reads the same chain. */
+async function councilCoins(network, council) {
   const coins = [];
   let cursor = null;
   do {
@@ -893,15 +913,32 @@ async function councilGasCoin(network, council, budget) {
     coins.push(...page.objects);
     cursor = page.hasNextPage ? page.cursor : null;
   } while (cursor);
-  if (coins.length === 0) refuse(`The council address ${council.address} holds no SUI to pay for gas. Send it one coin of at least ${Number(budget) / 1e9} SUI, in one transfer.`);
-  const largestCoin = coins.reduce((largest, coin) => {
-    const difference = BigInt(coin.balance) - BigInt(largest.balance);
-    return difference > 0n || (difference === 0n && coin.objectId < largest.objectId) ? coin : largest;
-  });
-  if (BigInt(largestCoin.balance) < budget) {
-    refuse(`No single coin of the council holds the gas budget of ${Number(budget) / 1e9} SUI (the largest holds ${Number(largestCoin.balance) / 1e9} SUI). The tool pays from one coin: send the council one coin of at least ${Number(budget) / 1e9} SUI, in one transfer.`);
+  return coins
+    .map((coin) => ({ objectId: normalizeSuiAddress(coin.objectId), version: String(coin.version), digest: coin.digest, balance: BigInt(coin.balance) }))
+    .sort((left, right) => (left.balance === right.balance ? (left.objectId < right.objectId ? -1 : 1) : (left.balance > right.balance ? -1 : 1)));
+}
+
+/**
+ * The coins a step pays gas with: every coin the council holds, so that
+ * executing the step spends (or merges away) every coin an earlier,
+ * abandoned envelope pays with, and makes that envelope stale. Bytes
+ * prepared earlier pay with coins that still exist when later bytes are
+ * prepared, and later bytes pay with all of them; so any step the council
+ * executes voids every envelope prepared before it. merge-coins pays with
+ * the 200 largest and merges the next ones.
+ */
+async function councilGasPayment(network, council, step) {
+  const budget = gasBudgetFor(step);
+  const coins = await councilCoins(network, council);
+  const sui = (mist) => `${Number(mist) / 1e9} SUI`;
+  if (coins.length === 0) refuse(`The council address ${council.address} holds no SUI to pay for gas. Send it at least ${sui(budget)}.`);
+  if (step !== 'merge-coins' && coins.length > MAX_GAS_COINS) {
+    refuse(`The council holds ${coins.length} coins. Every step pays gas with all of them (that is what makes abandoned envelopes stale), and a payment holds at most ${MAX_GAS_COINS}. Merge them first: prepare, sign and execute the step merge-coins, repeating it until the council holds at most ${MAX_GAS_COINS} coins, then prepare this step again.`);
   }
-  return { objectId: normalizeSuiAddress(largestCoin.objectId), version: String(largestCoin.version), digest: largestCoin.digest };
+  const payment = coins.slice(0, MAX_GAS_COINS);
+  const total = payment.reduce((sum, coin) => sum + coin.balance, 0n);
+  if (total < budget) refuse(`The council's coins together hold ${sui(total)}, less than this step's gas budget of ${sui(budget)}. Send the council at least ${sui(budget - total)} more.`);
+  return payment.map(({ objectId, version, digest }) => ({ objectId, version, digest }));
 }
 
 /** Builds the full transaction: kind, sender, gas, and the chain-bound expiration. */
@@ -914,7 +951,7 @@ async function buildFullTransaction(step, context) {
   transaction.setGasOwner(council.address);
   transaction.setGasPrice(BigInt((await network.client.core.getReferenceGasPrice()).referenceGasPrice));
   transaction.setGasBudget(gasBudgetFor(step));
-  transaction.setGasPayment([await councilGasCoin(network, council, gasBudgetFor(step))]);
+  transaction.setGasPayment(await councilGasPayment(network, council, step));
   const epoch = await currentEpoch(network.client);
   transaction.setExpiration({
     ValidDuring: {
@@ -966,22 +1003,27 @@ async function compareWithOwnRebuild(envelope, transactionBytes, step, context) 
     else if (BigInt(validDuring.minEpoch) > epoch) problems.push(`the bytes are only valid from epoch ${validDuring.minEpoch}; it is epoch ${epoch}`);
     if (validDuring.minTimestamp != null || validDuring.maxTimestamp != null) problems.push('the bytes carry a time window, which this tool never sets');
   }
-  // Gas comes from exactly one coin: the one this member's own tool would choose now.
-  const payment = transactionData.gasData.payment ?? [];
-  if (payment.length !== 1) {
-    problems.push(`the bytes pay gas with ${payment.length} coins; the tool always pays with exactly one`);
-  } else {
-    let expectedCoin = null;
-    try {
-      expectedCoin = await councilGasCoin(network, council, expectedBudget);
-    } catch (error) {
-      if (!(error instanceof Refusal)) throw error;
-      problems.push(error.message);
-    }
-    const [paidWith] = payment;
-    if (expectedCoin && (normalizeSuiAddress(paidWith.objectId) !== expectedCoin.objectId || String(paidWith.version) !== expectedCoin.version || paidWith.digest !== expectedCoin.digest)) {
-      problems.push(`the bytes pay gas with coin ${normalizeSuiAddress(paidWith.objectId)} at version ${paidWith.version}, but the coin the tool chooses now is ${expectedCoin.objectId} at version ${expectedCoin.version} (the council's largest coin: stale bytes, prepare again)`);
-    }
+  // Gas comes from every coin the council holds now, in the tool's order.
+  const payment = (transactionData.gasData.payment ?? []).map((coin) => ({ objectId: normalizeSuiAddress(coin.objectId), version: String(coin.version), digest: coin.digest }));
+  let expectedPayment = null;
+  try {
+    expectedPayment = await councilGasPayment(network, council, step);
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    problems.push(error.message);
+  }
+  const coinKey = (coin) => `${coin.objectId}@${coin.version}#${coin.digest}`;
+  if (expectedPayment && payment.map(coinKey).join() !== expectedPayment.map(coinKey).join()) {
+    const inBytes = new Set(payment.map(coinKey));
+    const onChain = new Set(expectedPayment.map(coinKey));
+    const arrived = expectedPayment.filter((coin) => !inBytes.has(coinKey(coin))).map((coin) => coin.objectId);
+    const gone = payment.filter((coin) => !onChain.has(coinKey(coin))).map((coin) => coin.objectId);
+    const details = [
+      arrived.length ? `the council holds ${arrived.length} coin${arrived.length === 1 ? '' : 's'} the bytes do not pay with (${arrived.join(', ')}): a coin arrived after the bytes were prepared, or the preparer left it out` : '',
+      gone.length ? `the bytes pay with ${gone.length} coin${gone.length === 1 ? '' : 's'} the council no longer holds at that version (${gone.join(', ')}): a step was executed since` : '',
+      !arrived.length && !gone.length ? 'the bytes list the coins in another order than the tool does' : '',
+    ].filter(Boolean);
+    problems.push(`the bytes do not pay gas with every coin the council holds now, in the tool's order: ${details.join('; ')} (stale bytes: prepare again)`);
   }
   // Owned inputs and gas must exist on this network at exactly these versions.
   const ownedReferences = [...(transactionData.gasData.payment ?? [])];
@@ -1205,6 +1247,10 @@ async function recordExecutedStep(step, executed, context, options) {
     say('NEXT: the deposit must be the council\'s very next transaction. The registry refuses every write until then.');
     return;
   }
+  if (step === 'merge-coins') {
+    say('The council\'s coins are merged. Prepare the step you wanted again (or merge-coins again, if the council still holds more than 200 coins).');
+    return;
+  }
   const { deployment, deploymentPath } = context;
   if (step === 'upgrade') {
     const [newPackage] = createdObjects(executed).find(([, objectType]) => objectType === 'package') ?? [];
@@ -1270,8 +1316,10 @@ async function commandVerify(options) {
       directoryId: deployment.directoryId,
       upgradeCapId: deployment.upgradeCapId,
       publishTransaction: deployment.publishTransaction,
-      // Package and version only, so every member's record of the same state is identical.
-      publishedVersions: (deployment.publishedVersions ?? []).map(({ package: packageId, version }) => ({ package: packageId, version })),
+      // Only the latest version: a member who joined late cannot list the
+      // earlier ones, and every member's record of the same state must be
+      // identical. The check of the upgrade rules needs only this one.
+      latestVersion: { package: deployment.latestPackage, version: packageBuild.version },
       admin: council.address,
       verifiedCommit: deployment.verified.commit,
     };

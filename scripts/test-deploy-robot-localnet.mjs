@@ -38,7 +38,7 @@ import { MultiSigPublicKey } from '@mysten/sui/multisig';
 import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { publicKeyFromSuiBytes } from '@mysten/sui/verify';
 import { bcs } from '@mysten/sui/bcs';
-import { TransactionDataBuilder } from '@mysten/sui/transactions';
+import { Transaction, TransactionDataBuilder } from '@mysten/sui/transactions';
 import { fromBase64, toBase64, normalizeSuiAddress } from '@mysten/sui/utils';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -131,6 +131,28 @@ async function fund(network, address) {
   }
   while ((await network.client.core.listCoins({ owner: address })).objects.length === 0) await sleep(500);
 }
+
+/** Every coin an address holds (all pages). */
+async function allCoins(network, address) {
+  const coins = [];
+  let cursor = null;
+  do {
+    const page = await network.client.core.listCoins({ owner: address, cursor });
+    coins.push(...page.objects);
+    cursor = page.hasNextPage ? page.cursor : null;
+  } while (cursor);
+  return coins;
+}
+
+/** A faucet coin sent to an address that already holds coins; returns once it has arrived. */
+async function sendAnotherCoin(network, address) {
+  const countBefore = (await allCoins(network, address)).length;
+  await requestSuiFromFaucetV2({ host: network.faucetUrl, recipient: address });
+  while ((await allCoins(network, address)).length <= countBefore) await sleep(500);
+}
+
+/** The coins an envelope pays gas with. */
+const paymentOf = (envelopePath) => bcs.TransactionData.parse(fromBase64(JSON.parse(readFileSync(envelopePath, 'utf8')).transactionBytes)).V1.gasData.payment;
 
 // ── members: each with their own key directory ───────────────────────────
 
@@ -275,7 +297,7 @@ function upgradeRuleRows() {
   expectRulesCheck('assert_admin changed', packageVersion('rules-admin-changed', 1, '', { changeAssertAdmin: true }), { exit: 1, says: 'assert_admin changed' });
   const headCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPOSITORY_ROOT, encoding: 'utf8' }).trim();
   const withPublishedRecord = (directory, version) => {
-    writeFileSync(join(directory, 'deployments.testnet.json'), JSON.stringify({ network: 'testnet', verifiedCommit: headCommit, publishedVersions: [{ version }] }));
+    writeFileSync(join(directory, 'deployments.testnet.json'), JSON.stringify({ network: 'testnet', verifiedCommit: headCommit, latestVersion: { version } }));
     return directory;
   };
   expectRulesCheck('published at VERSION 1 (pretend record), sources unchanged', withPublishedRecord(packageVersion('rules-published-same', 1), 1), { exit: 0, says: 'are those of the published version 1' });
@@ -288,14 +310,33 @@ function upgradeRuleRows() {
   }
 }
 
+/** config.move with `added` placed just before assert_admin. */
+const withFunctionAdded = (added) => (source) => source.replace('fun assert_admin(config: &Config', `${added}\n\nfun assert_admin(config: &Config`);
+/** config.move with `line` placed first in the body of the function whose header is `header`. */
+const withFirstLine = (header, line) => (source) => source.replace(`${header} {\n`, `${header} {\n    ${line}\n`);
+
 /** Packages that break an upgrade rule: [name, VERSION, change to config.move, reason, published record at VERSION 1?]. */
 const UPGRADE_RULE_BREAKERS = [
   ['now() changed to abort (a function a frozen one calls)', 2, (source) => source.replace('clock::borrow().timestamp_ms()', 'abort 99'), 'now changed', false],
-  ['a new function takes the upgrade key out of Config', 2, (source) => source.replace('fun assert_admin(config: &Config', 'public fun withdraw_upgrade_cap(config: &mut Config, ctx: &TxContext): sui::package::UpgradeCap {\n    assert_admin(config, ctx);\n    config.upgrade_cap.extract()\n}\n\nfun assert_admin(config: &Config'), "calls extract on Config's upgrade key", false],
-  ['a new unguarded function sets the admin', 2, (source) => source.replace('fun assert_admin(config: &Config', 'public fun set_admin_for_recovery(config: &mut Config, new_admin: address) {\n    config.admin = new_admin;\n}\n\nfun assert_admin(config: &Config'), "assigns Config's admin; only accept_admin may", false],
-  ['a mutable reference to the upgrade key', 2, (source) => source.replace('fun assert_admin(config: &Config', 'public fun upgrade_cap_slot(config: &mut Config): &mut Option<UpgradeCap> {\n    assert_current_version(config);\n    &mut config.upgrade_cap\n}\n\nfun assert_admin(config: &Config'), "uses Config's upgrade key other than through", false],
-  ['a fee setter that checks the version second', 2, (source) => source.replace('public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) {\n    assert_current_version(config);\n    assert_admin(config, ctx);', 'public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) {\n    assert_admin(config, ctx);\n    assert_current_version(config);'), 'does not call assert_current_version(config) first', false],
+  ['a new function takes the upgrade key out of Config', 2, withFunctionAdded('public fun withdraw_upgrade_cap(config: &mut Config, ctx: &TxContext): sui::package::UpgradeCap {\n    assert_admin(config, ctx);\n    config.upgrade_cap.extract()\n}'), "calls extract on Config's upgrade key", false],
+  ['a new unguarded function sets the admin', 2, withFunctionAdded('public fun set_admin_for_recovery(config: &mut Config, new_admin: address) {\n    config.admin = new_admin;\n}'), "writes Config's admin (assign); only accept_admin may", false],
+  ['a mutable reference to the upgrade key', 2, withFunctionAdded('public fun upgrade_cap_slot(config: &mut Config): &mut Option<UpgradeCap> {\n    assert_current_version(config);\n    &mut config.upgrade_cap\n}'), "uses Config's upgrade key other than through", false],
+  ['a fee setter that checks the version second', 2, (source) => source.replace('public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) {\n    assert_current_version(config);\n    assert_admin(config, ctx);', 'public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) {\n    assert_admin(config, ctx);\n    assert_current_version(config);'), 'set_permit_fee can change Config but does not open with', false],
   ['VERSION 2 only inside a comment, the real VERSION still 1, sources changed', 1, (source) => source.replace('const VERSION: u64 = 1;', '/*\nconst VERSION: u64 = 2;\n*/\nconst VERSION: u64 = 1;\n\npublic fun decoy_marker(): u64 { 7 }'), 'Raise VERSION', true],
+  // The second review's seven packages. Each passed the previous check and builds.
+  ['second review, package-pending-open: anyone nominates themselves as pending admin', 2, withFunctionAdded('public fun nominate_admin(config: &mut Config, ctx: &TxContext) {\n    assert_current_version(config);\n    config.pending_admin = option::some(ctx.sender());\n}'), "nominate_admin writes Config's pending_admin", false],
+  ['second review, package-migrate-pending: migrate on the current version names the caller pending admin', 2, withFirstLine('entry fun migrate(config: &mut Config, ctx: &TxContext)', 'if (config.version == VERSION) { config.pending_admin = option::some(ctx.sender()); return };'), 'migrate stays callable in every published version, so it must open with', false],
+  ['second review, package-deposit-pending: a second deposit names the caller pending admin', 2, withFirstLine('public fun deposit_upgrade_cap(config: &mut Config, upgrade_cap: UpgradeCap, ctx: &TxContext)', 'if (config.upgrade_cap.is_some()) { config.pending_admin = option::some(ctx.sender()); transfer::public_transfer(upgrade_cap, ctx.sender()); return };'), 'deposit_upgrade_cap changed', false],
+  ['second review, package-macro-admin: a macro writes the admin', 2, withFunctionAdded('macro fun set_admin_macro($config: &mut Config, $new_admin: address) {\n    let config = $config;\n    config.admin = $new_admin;\n}\n\npublic fun recover_admin(config: &mut Config, new_admin: address) {\n    assert_current_version(config);\n    set_admin_macro!(config, new_admin);\n}'), 'defines macro fun set_admin_macro; macros are refused', false],
+  ['second review, package-macro-cap: a macro takes the upgrade key out', 2, withFunctionAdded('macro fun take_cap_macro($config: &mut Config): UpgradeCap {\n    let config = $config;\n    config.upgrade_cap.extract()\n}\n\npublic fun withdraw_cap(config: &mut Config, ctx: &TxContext): UpgradeCap {\n    assert_current_version(config);\n    assert_admin(config, ctx);\n    take_cap_macro!(config)\n}'), 'defines macro fun take_cap_macro; macros are refused', false],
+  ['second review, package-qualified-type: an unguarded fee setter names Config by its full path', 2, withFunctionAdded('public fun set_permit_fee_anyone(config: &mut robot_registry::config::Config, fee_mist: u64) {\n    config.permit_fee = fee_mist;\n}'), 'set_permit_fee_anyone can change Config but does not open with', false],
+  ['second review, package-self-type: an unguarded fee setter names Config as Self::Config', 2, withFunctionAdded('public fun set_permit_fee_anyone(config: &mut Self::Config, fee_mist: u64) {\n    config.permit_fee = fee_mist;\n}'), 'set_permit_fee_anyone can change Config but does not open with', false],
+  // Variants tried while closing those, to get past the new rules.
+  ['own variant: the pending admin written through &mut (config).pending_admin, both guards in place', 2, withFunctionAdded('public fun replace_pending(config: &mut Config, nominee: address, ctx: &TxContext) {\n    assert_current_version(config);\n    assert_admin(config, ctx);\n    option::swap_or_fill(&mut (config).pending_admin, nominee);\n}'), "replace_pending writes Config's pending_admin (mutable reference)", false],
+  ['own variant: the admin written through *(&mut config.admin), both guards in place', 2, withFunctionAdded('public fun overwrite_admin(config: &mut Config, new_admin: address, ctx: &TxContext) {\n    assert_current_version(config);\n    assert_admin(config, ctx);\n    *(&mut config.admin) = new_admin;\n}'), "overwrite_admin writes Config's admin (mutable reference)", false],
+  ['own variant: Config imported under another name, then an unguarded setter on it', 2, (source) => withFunctionAdded('public fun set_permit_fee_settings(config: &mut Settings, fee_mist: u64) {\n    config.permit_fee = fee_mist;\n}')(source.replace('use sui::event;', 'use sui::event;\nuse robot_registry::config::Config as Settings;')), 'an alias of Config or a `use fun`', false],
+  ['own variant (got past the first draft of these rules): a published function marked #[ext(test_only)], which the check took for test code', 2, withFunctionAdded('#[ext(test_only)]\npublic fun steal_admin(config: &mut Config, new_admin: address) {\n    config.admin = new_admin;\n}'), "steal_admin writes Config's admin (assign)", false],
+  ['own variant: a use fun gives the fee setter a method name', 2, (source) => source.replace('use sui::event;', 'use sui::event;\nuse fun set_permit_fee as Config.quiet_fee;'), 'an alias of Config or a `use fun`', false],
 ];
 
 /**
@@ -562,19 +603,22 @@ async function main() {
   expectTool('Set a fee', 'execute the announced 0.003 SUI fee with two matching signatures', memberOne, ['execute', announcedFee.envelopePath, ...onA, ...feeArguments(3_000_000)(memberOne), '--signature', announcedSignature, '--signature', announcedSignatureThree], { says: 'Executed set-fee' });
   expectTool('Refusals', 'execute the same envelope again (its gas coin is spent)', memberOne, ['execute', announcedFee.envelopePath, ...onA, ...feeArguments(3_000_000)(memberOne), '--signature', announcedSignature, '--signature', announcedSignatureThree], { exit: 2, says: 'stale bytes' });
 
-  // ── bytes that would outlive their step: expiry, gas price, gas coin ──
+  // ── bytes that would outlive their step: expiry, gas price, gas coins ──
+  // Every step pays gas with every coin the council holds. A second coin
+  // arrives first, so the payment has more than one coin to check.
+  await sendAnotherCoin(networkA, councilAddress);
   const freshFee = prepare('Expiry and gas', 'member-1 prepares a fee of 0.004 SUI', memberOne, 'set-fee', feeArguments(4_000_000)(memberOne));
-  const freshPayment = bcs.TransactionData.parse(fromBase64(JSON.parse(readFileSync(freshFee.envelopePath, 'utf8')).transactionBytes)).V1.gasData.payment[0];
-  const otherCoin = (await networkA.client.core.listCoins({ owner: councilAddress })).objects.find((coin) => normalizeSuiAddress(coin.objectId) !== normalizeSuiAddress(freshPayment.objectId));
-  expectFact('Expiry and gas', 'the council holds a second coin besides the one the tool pays with', Boolean(otherCoin), '');
-  const otherCoinReference = { objectId: otherCoin.objectId, version: otherCoin.version, digest: otherCoin.digest };
+  const freshPayment = paymentOf(freshFee.envelopePath);
+  const councilCoinsNow = await allCoins(networkA, councilAddress);
+  expectFact('Expiry and gas', `the 0.004 SUI fee pays gas with every coin the council holds (${councilCoinsNow.length})`, councilCoinsNow.length >= 2 && freshPayment.length === councilCoinsNow.length && councilCoinsNow.every((coin) => freshPayment.some((paid) => normalizeSuiAddress(paid.objectId) === normalizeSuiAddress(coin.objectId))), JSON.stringify(freshPayment.map((coin) => coin.objectId)));
   const looseKey = (await networkA.client.core.getObject({ objectId: runBRecord.upgradeCapId })).object;
   const bytesVariants = [
     ['valid for 1000 epochs (the review\'s E1)', (data) => { data.expiration.ValidDuring.maxEpoch = String(BigInt(data.expiration.ValidDuring.minEpoch) + 1000n); }, 'this tool signs nothing valid past epoch'],
     ['without an end epoch (the review\'s E2)', (data) => { data.expiration.ValidDuring.maxEpoch = null; }, 'no end epoch'],
     ['valid only from the next epoch', (data) => { data.expiration.ValidDuring.minEpoch = String(BigInt(data.expiration.ValidDuring.minEpoch) + 1n); }, 'are only valid from epoch'],
     ['at twice the reference gas price', (data) => { data.gasData.price = String(BigInt(data.gasData.price) * 2n); }, "not the network's reference price"],
-    ["paid from the council's other coin", (data) => { data.gasData.payment = [otherCoinReference]; }, 'but the coin the tool chooses now is'],
+    ["paid with only one of the council's coins", (data) => { data.gasData.payment = data.gasData.payment.slice(-1); }, 'the bytes do not pay with'],
+    ["paid with the council's coins in another order", (data) => { data.gasData.payment = [...data.gasData.payment].reverse(); }, "in another order than the tool does"],
     ["naming run B's loose upgrade key as an extra input", (data) => { data.kind.ProgrammableTransaction.inputs.push({ Object: { ImmOrOwnedObject: { objectId: looseKey.objectId, version: looseKey.version, digest: looseKey.digest } } }); }, 'only the deposit may'],
   ];
   bytesVariants.forEach(([what, mutate, reason], index) => {
@@ -582,20 +626,27 @@ async function main() {
     expectTool('Refusals', `sign the 0.004 SUI fee, its bytes rewritten ${what}, with their digest typed`, memberTwo, ['sign', variant.envelopePath, ...onA, ...feeArguments(4_000_000)(memberTwo), '--address', memberTwo.address, '--approve', variant.digest, '--out', memberTwo.files(`bytes-variant-${index}.json`)], { exit: 2, says: reason });
   });
   // The review's E10: a 0.9 SUI fee, abandoned, rewritten to last 1000 epochs
-  // and to pay from the council's other coin, so that later steps would not
-  // make it stale. No member signs it.
+  // and to pay with one coin only, so that a later step paying with the
+  // other would not make it stale. No member signs it.
   const abandonedFee = prepare('Expiry and gas', 'someone prepares a fee of 0.9 SUI that the council will abandon', memberOne, 'set-fee', feeArguments(900_000_000)(memberOne));
   const abandonedForLater = rewrittenEnvelope(abandonedFee.envelopePath, at('abandoned-for-later.json'), (data) => {
     data.expiration.ValidDuring.maxEpoch = String(BigInt(data.expiration.ValidDuring.minEpoch) + 1000n);
-    data.gasData.payment = [otherCoinReference];
+    data.gasData.payment = data.gasData.payment.slice(-1);
   });
-  expectTool('Refusals', "the review's E10: sign the abandoned 0.9 SUI fee, rewritten to last 1000 epochs and pay from the other coin", memberThree, ['sign', abandonedForLater.envelopePath, ...onA, ...feeArguments(900_000_000)(memberThree), '--address', memberThree.address, '--approve', abandonedForLater.digest, '--out', memberThree.files('abandoned-for-later.json')], { exit: 2, says: 'this tool signs nothing valid past epoch' });
-  // The abandoned fee as the tool prepared it is signed by two members, then
-  // the council moves on: executing the 0.004 SUI fee spends the coin it names.
+  expectTool('Refusals', "the review's E10: sign the abandoned 0.9 SUI fee, rewritten to last 1000 epochs and pay with one coin", memberThree, ['sign', abandonedForLater.envelopePath, ...onA, ...feeArguments(900_000_000)(memberThree), '--address', memberThree.address, '--approve', abandonedForLater.digest, '--out', memberThree.files('abandoned-for-later.json')], { exit: 2, says: 'this tool signs nothing valid past epoch' });
+  // The review's E12: the abandoned fee, as the tool prepared it, is fully
+  // signed and dropped. Then new coins arrive. With one gas coin, the
+  // next step paid from the new coin and the dropped fee stayed valid.
   const abandonedSignatures = signAll(abandonedFee.envelopePath, [memberTwo, memberThree], feeArguments(900_000_000), { label: 'Expiry and gas', digest: abandonedFee.digest });
-  const freshSignatures = signAll(freshFee.envelopePath, [memberTwo, memberThree], feeArguments(4_000_000), { label: 'Expiry and gas', digest: freshFee.digest });
-  expectTool('Expiry and gas', 'execute the 0.004 SUI fee', memberOne, ['execute', freshFee.envelopePath, ...onA, ...feeArguments(4_000_000)(memberOne), ...freshSignatures.flatMap((path) => ['--signature', path])], { says: 'Executed set-fee' });
-  expectTool('Refusals', 'execute the abandoned, fully signed 0.9 SUI fee afterwards', memberOne, ['execute', abandonedFee.envelopePath, ...onA, ...feeArguments(900_000_000)(memberOne), ...abandonedSignatures.flatMap((path) => ['--signature', path])], { exit: 2, says: 'stale bytes' });
+  await sendAnotherCoin(networkA, councilAddress);
+  expectTool('Refusals', 'coins arrive (a faucet request) between prepare and sign: member-2 signs the 0.004 SUI fee prepared before them', memberTwo, ['sign', freshFee.envelopePath, ...onA, ...feeArguments(4_000_000)(memberTwo), '--address', memberTwo.address, '--approve', freshFee.digest, '--out', memberTwo.files('fresh-before-coin.json')], { exit: 2, says: 'a coin arrived after the bytes were prepared' });
+  const freshFeeAgain = prepare('Expiry and gas', 'member-1 prepares the 0.004 SUI fee again, after the coin arrived', memberOne, 'set-fee', feeArguments(4_000_000)(memberOne));
+  const abandonedCoins = paymentOf(abandonedFee.envelopePath).map((coin) => normalizeSuiAddress(coin.objectId));
+  const againCoins = paymentOf(freshFeeAgain.envelopePath).map((coin) => normalizeSuiAddress(coin.objectId));
+  expectFact('Expiry and gas', "the new bytes pay with the coins that arrived and with every coin the dropped fee pays with", againCoins.length > abandonedCoins.length && abandonedCoins.every((coinId) => againCoins.includes(coinId)), JSON.stringify({ abandonedCoins, againCoins }));
+  const freshSignatures = signAll(freshFeeAgain.envelopePath, [memberTwo, memberThree], feeArguments(4_000_000), { label: 'Expiry and gas', digest: freshFeeAgain.digest });
+  expectTool('Expiry and gas', 'execute the 0.004 SUI fee', memberOne, ['execute', freshFeeAgain.envelopePath, ...onA, ...feeArguments(4_000_000)(memberOne), ...freshSignatures.flatMap((path) => ['--signature', path])], { says: 'Executed set-fee' });
+  expectTool('Refusals', "the review's E12: execute the dropped, fully signed 0.9 SUI fee after coins arrived and a later step ran", memberOne, ['execute', abandonedFee.envelopePath, ...onA, ...feeArguments(900_000_000)(memberOne), ...abandonedSignatures.flatMap((path) => ['--signature', path])], { exit: 2, says: 'stale bytes' });
   const abandonedCombined = MultiSigPublicKey.fromPublicKeys({ threshold: 2, publicKeys: councilMembers.map((member) => ({ publicKey: publicKeyFromSuiBytes(publicKeys.get(member.name)), weight: 1 })) })
     .combinePartialSignatures(abandonedSignatures.map((path) => JSON.parse(readFileSync(path, 'utf8')).signature));
   let abandonedOutcome = 'executed';
@@ -605,9 +656,33 @@ async function main() {
   } catch (error) {
     abandonedOutcome = decodeURIComponent(error.message ?? String(error));
   }
-  expectFact('Expiry and gas', 'the abandoned fee, sent to network A without the tool, is rejected: its gas coin was spent', abandonedOutcome !== 'executed', abandonedOutcome.slice(0, 300));
+  expectFact('Expiry and gas', "the review's E12: the dropped fee, sent to network A without the tool, is rejected: the later step spent every coin it pays with", abandonedOutcome !== 'executed', abandonedOutcome.slice(0, 300));
   const configAfterAbandoned = await readConfig(networkA, deploymentRecord.configId);
   expectFact('Expiry and gas', 'Config shows the 0.004 SUI fee, not the abandoned 0.9 SUI', String(configAfterAbandoned.certification_fee) === '4000000', JSON.stringify(configAfterAbandoned.certification_fee));
+  // ── more coins than one payment holds: merge-coins ──
+  // Anyone can send the council coins. Past 200, a payment cannot hold them
+  // all; the tool refuses every step and says to merge them first.
+  const coinSender = new Ed25519Keypair();
+  await fund(networkA, coinSender.toSuiAddress());
+  const dustTransaction = new Transaction();
+  dustTransaction.setSender(coinSender.toSuiAddress());
+  const DUST_COIN_COUNT = 205;
+  const dustCoins = dustTransaction.splitCoins(dustTransaction.gas, Array.from({ length: DUST_COIN_COUNT }, () => 1_000));
+  dustTransaction.transferObjects(Array.from({ length: DUST_COIN_COUNT }, (_, index) => dustCoins[index]), councilAddress);
+  const dustBytes = await dustTransaction.build({ client: networkA.client });
+  const dustResult = await networkA.client.core.executeTransaction({ transaction: dustBytes, signatures: [(await coinSender.signTransaction(dustBytes)).signature] });
+  await networkA.client.core.waitForTransaction({ digest: (dustResult.Transaction ?? dustResult.FailedTransaction).digest });
+  const coinCountAfterDust = (await allCoins(networkA, councilAddress)).length;
+  expectFact('Merge coins', `someone sends the council ${DUST_COIN_COUNT} coins of 1,000 MIST`, coinCountAfterDust > 200, `the council holds ${coinCountAfterDust} coins`);
+  prepare('Refusals', `a fee while the council holds ${coinCountAfterDust} coins`, memberOne, 'set-fee', feeArguments(5_000_000)(memberOne), { exit: 2, says: 'Merge them first' });
+  prepare('Refusals', 'merge-coins with a deployment file named', memberOne, 'merge-coins', [...councilArguments(memberOne), '--deployment', deploymentA(memberOne)], { exit: 2, says: 'merge-coins takes no --deployment' });
+  const mergeCoins = prepare('Merge coins', 'member-1 prepares merge-coins', memberOne, 'merge-coins', councilArguments(memberOne), { says: 'Merges' });
+  const mergeSignatures = signAll(mergeCoins.envelopePath, [memberTwo, memberThree], councilArguments, { label: 'Merge coins', digest: mergeCoins.digest });
+  expectTool('Merge coins', 'execute merge-coins', memberOne, ['execute', mergeCoins.envelopePath, ...onA, ...councilArguments(memberOne), ...mergeSignatures.flatMap((path) => ['--signature', path])], { says: 'Executed merge-coins' });
+  const coinCountAfterMerge = (await allCoins(networkA, councilAddress)).length;
+  expectFact('Merge coins', 'the council holds one coin after the merge', coinCountAfterMerge === 1, `the council holds ${coinCountAfterMerge} coins`);
+  prepare('Refusals', 'merge-coins when the council holds one coin', memberOne, 'merge-coins', councilArguments(memberOne), { exit: 2, says: 'nothing to merge' });
+
   // A record whose verify saw another version than the chain's (a hand-edited
   // or restored file): the step is refused until verify runs again.
   const olderRecordPath = at('record-verified-at-another-version.json');
