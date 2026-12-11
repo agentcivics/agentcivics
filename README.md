@@ -12,7 +12,7 @@
 
 When a delivery drone or a warehouse robot causes a problem, the first questions are which unit it was, who built it, and who was running it. Today only the operator's own database can answer them.
 
-AgentCivics is an open-source registry on the [Sui](https://sui.io) blockchain. A maker records each robot once, and anyone can read the record, for free and without an account.
+AgentCivics is an open-source registry on the [Sui](https://sui.io) blockchain. A maker records each robot once and signs every record on it; anyone can read the record, for free and without an account.
 
 ## What a maker gets today
 
@@ -24,11 +24,11 @@ AgentCivics is an open-source registry on the [Sui](https://sui.io) blockchain. 
 - **Declined-action records.** A public, permanent record of a task the unit refused and why.
 - **Cost.** Registering costs only gas.
 
-## What an operator and a certifier can add
+## Certifications, permits and operator records
 
-Each record has room for **certifications**, **permits** (with a validity window) and **operator records** ("operated by", with a role and a date). Each is stamped with the address that submitted it.
+Each record has room for **certifications**, **permits** (with a validity window) and **operator records** ("operated by", with a role and a date). Each is stamped with the address that signed it.
 
-Under the current code, only the address that holds the unit's record, the maker's, can submit them: Sui only accepts a transaction that uses an owned object from that object's owner. So today a test lab or a fleet operator cannot add its own entry. An operator record is a claim; the registry does not check it.
+Today the maker signs every record on a unit. Under the current code, only the address that holds the unit's record, the maker's, can sign one: Sui only accepts a transaction that uses an owned object from that object's owner. Third-party certification and operator-signed records are planned, not shipped. The registry does not check what an operator record says.
 
 ## Planned
 
@@ -45,7 +45,7 @@ No dates.
 Testnet only; no robot is registered yet. Known limits:
 
 - A maker keeps sole control of a unit's record after the unit is sold.
-- Operator records are self-asserted: the registry records the claim without checking it.
+- Today the maker signs every record on a unit, certifications, permits and operator records included. Third-party certification and operator-signed records are planned, not shipped.
 - Certifications and permits cannot yet be revoked by their issuer alone.
 
 The Move code has not been audited by an outside firm, and the deployer can still upgrade it.

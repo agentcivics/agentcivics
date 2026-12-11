@@ -37,15 +37,15 @@ AgentCivics is an open-source registry on the Sui blockchain. A maker records ea
 
 Registering costs only network gas.
 
-## What an operator and a certifier can add
+## Certifications, permits and operator records
 
 Each record has room for:
 
-- **Certifications**, for example a test lab's safety test or an audit;
+- **Certifications**, such as a safety test or an audit;
 - **Permits**, with a start and an end date that anyone can check;
 - **Operator records** ("operated by"), with a role and a date.
 
-Each is stamped with the address that submitted it. Under the current code, though, only the address that holds the unit's record, the maker's, can submit one: Sui only accepts a transaction that uses an owned object from that object's owner. So today a test lab or a fleet operator cannot add its own entry. An operator record is a claim; the registry does not check it.
+Each is stamped with the address that signed it. Today the maker signs every record on a unit: under the current code, only the address that holds the unit's record, the maker's, can sign one, because Sui only accepts a transaction that uses an owned object from that object's owner. Third-party certification and operator-signed records are planned, not shipped. The registry does not check what an operator record says.
 
 ## What is planned
 
@@ -64,7 +64,7 @@ AgentCivics runs on Sui's test network, and no robot is registered yet. We are l
 Known limits:
 
 - **A maker keeps sole control of a unit's record after the unit is sold.**
-- **Operator records are self-asserted:** the registry records the claim without checking it.
+- **Today the maker signs every record on a unit,** certifications, permits and operator records included. Third-party certification and operator-signed records are planned, not shipped.
 - **Certifications and permits cannot yet be revoked by their issuer alone.**
 
 The Move code has not been audited by an outside firm, and the deployer can still upgrade it. There is no mainnet deployment; the [mainnet pre-commitment](/governance/mainnet-pre-commitment) sets out what would have to be true first.

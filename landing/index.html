@@ -481,7 +481,7 @@ footer .about {
     <div class="section-header reveal">
       <span class="eyebrow">What a maker gets today</span>
       <h2>One record per unit, written once</h2>
-      <p>An open-source registry on the Sui blockchain. The maker records each robot once, and anyone can read the record without an account.</p>
+      <p>An open-source registry on the Sui blockchain. The maker records each robot once and signs every record on it; anyone can read the record without an account.</p>
     </div>
     <div class="steps reveal">
       <div class="step">
@@ -503,7 +503,7 @@ footer .about {
 
     <!-- Who writes what -->
     <div style="text-align:center;margin:48px 0 0" class="reveal">
-      <img src="./assets/diagram-architecture.svg" alt="Who writes what on a robot's identity record: the maker writes the identity record and its status; an operator attaches an operator record; a certifier attaches certifications and permits; anyone can read" style="border-radius:var(--radius);border:1px solid var(--border);background:var(--bg)">
+      <img src="./assets/diagram-architecture.svg" alt="Who writes what on a robot's identity record: today the maker signs the record, its status, and every certification, permit and operator record on it; certifier- and operator-signed records are planned; anyone can read" style="border-radius:var(--radius);border:1px solid var(--border);background:var(--bg)">
     </div>
 
     <div class="contract-cards reveal" style="margin-top:32px">
@@ -515,12 +515,12 @@ footer .about {
       <div class="contract-card">
         <span class="badge" style="color:var(--accent);background:var(--accent-glow)">OPERATOR</span>
         <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">An operator record</h3>
-        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The record has room for a public &ldquo;operated by&rdquo; entry, with a role and a date. It is a claim, not a confirmation. Today only the maker&rsquo;s address can submit one; operators submitting their own is planned.</p>
+        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The record has room for a public &ldquo;operated by&rdquo; entry, with a role and a date. It is a claim, not a confirmation. Today the maker signs it; operator-signed records are planned.</p>
       </div>
       <div class="contract-card purple">
         <span class="badge">CERTIFIER</span>
         <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">Certifications and permits</h3>
-        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The record has room for certifications, and for permits with a validity window, each stamped with the submitting address. Today only the maker&rsquo;s address can submit them; a test lab issuing its own is planned.</p>
+        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The record has room for certifications, and for permits with a validity window, each stamped with the submitting address. Today the maker signs them; third-party certification is planned.</p>
       </div>
       <div class="contract-card">
         <span class="badge" style="color:var(--green);background:rgba(34,197,94,.08)">ANYONE</span>
@@ -699,8 +699,8 @@ footer .about {
         <p style="font-size:.9rem;color:var(--text)"><strong>Known limits</strong></p>
         <ul style="font-size:.88rem;color:var(--text-dim);margin:8px 0 0 20px;line-height:1.7">
           <li>A maker keeps sole control of a unit&rsquo;s record after the unit is sold.</li>
-          <li>Operator records are self-asserted: the registry records the claim without checking it.</li>
-          <li>Certifications and permits cannot yet be revoked by their issuer alone. Today they cannot be added by a certifier alone either: only the maker&rsquo;s address can submit them.</li>
+          <li>Today the maker signs every record on a unit, certifications, permits and operator records included. Third-party certification and operator-signed records are planned, not shipped.</li>
+          <li>Certifications and permits cannot yet be revoked by their issuer alone.</li>
         </ul>
         <p style="font-size:.88rem;color:var(--text-dim);margin-top:12px">Also: the Move code has not been audited by an outside firm, and the deployer can still upgrade it. There is no mainnet deployment.</p>
       </div>

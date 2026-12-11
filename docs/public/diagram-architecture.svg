@@ -57,8 +57,8 @@
   <text x="770" y="142" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="17" fill="#c084fc">Certifier</text>
   <text x="770" y="168" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Certifications, permits.</text>
   <text x="770" y="190" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Today the maker's address</text>
-  <text x="770" y="207" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">submits them. Planned:</text>
-  <text x="770" y="224" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">the lab submits its own.</text>
+  <text x="770" y="207" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">signs them. Planned:</text>
+  <text x="770" y="224" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">third-party certification.</text>
   <path d="M 748 175 L 672 200" stroke="#64748b" stroke-width="2" stroke-dasharray="5 5" fill="none" marker-end="url(#arrowDim)"/>
 
   <!-- Operator (planned direct submission) -->
@@ -67,7 +67,7 @@
   <text x="770" y="348" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">"Operated by" record:</text>
   <text x="770" y="367" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">a claim, not checked.</text>
   <text x="770" y="390" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Today the maker's address</text>
-  <text x="770" y="407" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">submits it. Planned: direct.</text>
+  <text x="770" y="407" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">signs it; operator: planned.</text>
   <path d="M 748 355 L 672 330" stroke="#64748b" stroke-width="2" stroke-dasharray="5 5" fill="none" marker-end="url(#arrowDim)"/>
 
   <!-- Readers -->

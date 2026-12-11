@@ -25,7 +25,7 @@ features:
     details: When a delivery drone or a warehouse robot causes a problem, the first questions are which unit it was, who built it and who was running it. Today only the operator's own database can answer them.
   - icon: ◆
     title: What a maker gets today
-    details: One non-transferable record per unit, linked to its model, with a firmware hash fixed at registration, a status the maker keeps current, and permanent decommissioning. Anyone can read it for free.
+    details: One non-transferable record per unit, linked to its model, with a firmware hash fixed at registration, a status the maker keeps current, and permanent decommissioning. Today the maker signs every record on a unit; third-party certification and operator-signed records are planned. Anyone can read it for free.
   - icon: ◆
     title: Status
     details: Sui testnet only. No robot is registered yet. We are looking for a first maker or integrator willing to try it on a fleet.
