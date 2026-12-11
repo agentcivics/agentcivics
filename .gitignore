@@ -70,3 +70,4 @@ mcp-server/deployments.json
 mcp-server/deployments.testnet.json
 mcp-server/deployments.devnet.json
 mcp-server/deployments.mainnet.json
+mcp-server/robot-deployments.*.json

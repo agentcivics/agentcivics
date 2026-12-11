@@ -1,5 +1,51 @@
 # Changelog
 
+## v4.0.0 — unreleased (MCP server: the robot contracts)
+
+Breaking release of `@agentcivics/mcp-server`, **not published to npm**. 3.0.0 stays the published version and keeps working against the old package until 4.0.0 is published, which waits for the council to publish the robot package (`move-robot/`) on testnet. Until a robot deployment record is configured for the chosen network, every robot tool answers that the robot contracts are not published there yet and signs nothing. No Move code changed; no transaction was sent to testnet, devnet or mainnet.
+
+### What a 3.x user must do
+- **To keep the old tools, pin `@agentcivics/mcp-server@3.0.0`.** Every 3.0.0 tool that wrote to the old package is gone, and a call to one fails with `Unknown tool`.
+- One server signs as one role. Give it the key that controls your party record (`AGENTCIVICS_PRIVATE_KEY_FILE`) and, on a robot, the robot's own key (`AGENTCIVICS_ROBOT_KEY_FILE`). Create your party record with `agentcivics_create_party` first.
+
+### Removed tools (16)
+`agentcivics_register`, `agentcivics_register_with_parent`, `agentcivics_check_name_availability`, `agentcivics_read_identity`, `agentcivics_get_agent`, `agentcivics_update_agent`, `agentcivics_set_wallet`, `agentcivics_total_agents`, `agentcivics_lookup_by_creator`, `agentcivics_donate`, `agentcivics_record_refusal`, `agentcivics_list_refusals`, `agentcivics_issue_attestation`, `agentcivics_declare_death`, `agentcivics_identity_status`, and the old `agentcivics_issue_permit` (the name is reused, see below). None of the remaining tools writes to the old package.
+
+### Renamed (1)
+- Reading the old package is now `agentcivics_get_test_period_entry`: read-only, testnet only, the four test-period entries (software agents, not robots). It replaces what `agentcivics_read_identity`, `agentcivics_get_agent` and `agentcivics_total_agents` read.
+
+### Same name, new meaning (1)
+- `agentcivics_issue_permit` issues a permit on the robot package, as the issuing party, paying the permit fee. The 3.0.0 tool of that name wrote to the old package and only worked for the unit's maker.
+
+### Kept (2)
+`agentcivics_hash_firmware` (unchanged) and `agentcivics_confirm` (now only for the held tools: decommissioning, handing over control of a party, revoking a certification or a permit, and an operator stepping down).
+
+### New tools (29)
+- Status: `agentcivics_server_status`.
+- Parties: `agentcivics_create_party`, `agentcivics_update_party_profile`, `agentcivics_propose_party_controller` (held for `agentcivics_confirm`), `agentcivics_cancel_party_controller`, `agentcivics_accept_party_controller`, `agentcivics_get_party`.
+- Models and units: `agentcivics_register_model`, `agentcivics_publish_firmware_release`, `agentcivics_get_model`, `agentcivics_register_unit`, `agentcivics_get_unit`, `agentcivics_list_unit_records`.
+- Custody: `agentcivics_nominate_operator`, `agentcivics_cancel_nomination`, `agentcivics_accept_operator`, `agentcivics_release_operator` (held for `agentcivics_confirm`), `agentcivics_set_robot_key`, `agentcivics_revoke_robot_key`, `agentcivics_set_status`, `agentcivics_record_firmware`, `agentcivics_decommission` (held for `agentcivics_confirm`).
+- The robot's own key: `agentcivics_report_firmware`, `agentcivics_record_declined_action`.
+- Certifications, permits and answers: `agentcivics_issue_certification`, `agentcivics_revoke_certification` (held for `agentcivics_confirm`), `agentcivics_revoke_permit` (held for `agentcivics_confirm`), `agentcivics_answer_record`.
+- Test period: `agentcivics_get_test_period_entry`.
+
+32 tools in all (3.0.0 had 18).
+
+### How it signs
+- **Every write returns the plan of what it signs** (which party, which unit by ID, serial number and maker name, which key, and the most fee it may pay). With `preview: true` it returns that plan and the contract's verdict without signing; without it, it signs and sends at once. Only the held tools show the plan before signing, until `agentcivics_confirm`: decommissioning, handing over control of a party with `agentcivics_propose_party_controller`, revoking a certification or a permit, and an operator stepping down with `agentcivics_release_operator`. Their plans name the unit and the record or operator term in marked text, say the action cannot be undone, and say official or unofficial registry. The list of held tools is kept in one place in the server, `preview: false` does not skip a hold, and a newer hold of the same tool on the same object replaces an older one still waiting. For a revocation the object is the record, not the unit, so holds on two records of one unit do not cancel each other. Every call is simulated first: a call the contract would refuse is answered with a plain sentence and nothing is signed. A refusal after sending (the chain changed in between) is reported with its digest. Abort codes map to sentences in one place, `robot-errors.mjs`, checked against `move-robot/sources` by the tests.
+- **Fees.** A certification or permit is signed only with an explicit `max_fee_mist`; without one the tool shows the current fee and signs nothing. The server never lets a caller agree to more than `AGENTCIVICS_MAX_FEE_MIST` (default 1,000,000 MIST = 0.001 SUI, the contract's initial fee), and the contract refuses the transaction, taking no fee, if the fee rose above the agreed maximum before it ran. Only the current fee is paid; the rest of the agreed amount returns in the same transaction.
+- **The robot's own key** (secp256r1, usually without SUI): when it holds less than 0.05 SUI, a gas-only key on the same server (`AGENTCIVICS_GAS_KEY_FILE`), or else its party key, pays the gas while the robot key signs; with all three keys, the gas-only key pays. A gas key that is the robot's own key is not a second payer: the robot pays its own gas, with one signature, once it holds 0.05 SUI or more, and below that its calls are refused unless the party key can pay. A robot server with neither cannot complete a call and says so. A key sealed in hardware cannot be used by this server.
+- **Which deployment.** IDs come only from a robot deployment record, checked for consistency with the chain: the node's chain identifier, the types of the configuration and directory objects against the record's own package, and the package the upgrade key names. A full copy of the package published by someone else passes those checks with its own record, so the **official record** (`robot-deployments.<network>.json` bundled at publish, or `move-robot/deployments.<network>.json` in a checkout) decides: a record from `AGENTCIVICS_ROBOT_DEPLOYMENT_FILE` whose original package or admin differs is refused unless `AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY` names its original package, and with the official record the admin on chain must be the record's. There is no official testnet record until the council publishes, so until then any testnet record needs that opt-in. `agentcivics_server_status` shows whether the record is official and its admin address, and every write result and plan says `official` or `unofficial`. There is no per-ID override. Mainnet is refused.
+- **Keys.** Keys are read from a file (preferred) or an environment variable. Recovery phrases are refused. No key, in any encoding, appears in a tool result, error or log line; the end-to-end test scans all of them.
+- **Arguments.** Unknown arguments are refused, which also removes 3.0.0's undocumented `_confirmed` argument (it skipped the confirmation step); so are list items outside their allowed values. Dates are whole Unix milliseconds or a full ISO 8601 date-time with a time zone, between 2000 and 9999. Text is sent as written: 3.0.0's input sanitising, which could change signed text, is gone. Free text from chain is marked as `[DATA:field] … [/DATA]` wherever the server returns it (reads, plans, previews, held plans, refusals), with square brackets and backslashes inside it escaped with a backslash, so no value can open or close a marker and two names differing only in bracket style never read the same.
+
+### Configuration
+- New: `AGENTCIVICS_ROBOT_DEPLOYMENT_FILE`, `AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY`, `AGENTCIVICS_ROBOT_KEY_FILE` / `AGENTCIVICS_ROBOT_KEY`, `AGENTCIVICS_GAS_KEY_FILE` / `AGENTCIVICS_GAS_KEY`, `AGENTCIVICS_PARTY_ID`, `AGENTCIVICS_ROBOT_UNIT_ID`, `AGENTCIVICS_MAX_FEE_MIST`.
+- No longer read: `AGENTCIVICS_AGENT_OBJECT_ID`, `AGENTCIVICS_PACKAGE_ID`, `AGENTCIVICS_ORIGINAL_PACKAGE_ID`, `AGENTCIVICS_REGISTRY_ID`, `AGENTCIVICS_TREASURY_ID`, `AGENTCIVICS_REFUSAL_BOARD_ID`, `AGENTCIVICS_CONFIRM_THRESHOLD`, `AGENTCIVICS_WRITE_READABLE_TIMEOUT_MS`.
+
+### Tests
+- `test-robot-localnet.mjs` starts a local network, publishes the robot package, and drives every tool through the MCP protocol with one server process per role (a maker, two operators, a certifier, a permit issuer, an outsider, the robot's own key without SUI). It also writes hostile names, a hostile serial number and a hostile certification kind and checks every copy the client receives is inside one marker, holds the party hand-over, both revocations and the step-down for confirmation (including holds on two records of one unit that leave each other in place), runs a server with robot, gas-only and party keys, and publishes the same source a second time from another key to check that only the official record is accepted without the opt-in. It runs in CI next to the role check. `test-structured-content.mjs` and `test-write-visibility.mjs`, which used a simulated chain, are replaced by it.
+
 ## v3.0.0 — December 2026 (MCP server: refocused on robot identity; memory, economy, reputation and moderation tools removed)
 
 Breaking release of `@agentcivics/mcp-server`. AgentCivics now gives identity to autonomous robots, and the server is reworded for robot makers and integrators. Nothing changed on chain: no Move code was touched and no transaction was sent to testnet or mainnet.

@@ -3,9 +3,11 @@ name: Robot contracts — Move tests and role check
 # The robot package (move-robot/) is not deployed anywhere. This workflow
 # builds it, runs its Move unit tests, the two upgrade-rule checks, the role
 # check (every row of the design's "who may sign what" table as real
-# transactions, signed by each role's own key) and the end-to-end test of the
-# council's deploy tooling, on throwaway local networks started inside the
-# runner. Nothing here talks to testnet, mainnet or devnet.
+# transactions, signed by each role's own key), the end-to-end test of the
+# council's deploy tooling, and the end-to-end test of the MCP server (every
+# tool driven through the MCP protocol, one server process per role), on
+# throwaway local networks started inside the runner. Nothing here talks to
+# testnet, mainnet or devnet.
 #
 # The job runs on every pull request and every push to main, so that it can
 # be a required check: a path filter on the trigger would leave a required
@@ -50,7 +52,7 @@ jobs:
           PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          robot_paths='^(move-robot/|scripts/(test-roles-localnet|deploy-robot|test-deploy-robot-localnet|check-robot-upgrade-rules)\.mjs$|\.github/workflows/robot-contracts\.yml$|package(-lock)?\.json$)'
+          robot_paths='^(move-robot/|mcp-server/|scripts/(test-roles-localnet|deploy-robot|test-deploy-robot-localnet|check-robot-upgrade-rules)\.mjs$|\.github/workflows/robot-contracts\.yml$|package(-lock)?\.json$)'
           case "$EVENT_NAME" in
             pull_request) base="$PULL_REQUEST_BASE" ;;
             push) base="$PUSH_BEFORE" ;;
@@ -121,11 +123,27 @@ jobs:
         if: steps.changes.outputs.robot == 'true'
         run: node scripts/test-deploy-robot-localnet.mjs --markdown council-tooling-results.md
 
+      - name: Install MCP server dependencies
+        if: steps.changes.outputs.robot == 'true'
+        run: cd mcp-server && npm ci --no-audit --no-fund
+
+      - name: MCP server end to end on a throwaway local network
+        if: steps.changes.outputs.robot == 'true'
+        run: |
+          status=0
+          cd mcp-server && node test-robot-localnet.mjs \
+            --results ../mcp-server-results.json \
+            --markdown > ../mcp-server-results.log 2>&1 || status=$?
+          cat ../mcp-server-results.log
+          sed -n '/^| # |/,/^$/p' ../mcp-server-results.log > ../mcp-server-results.md
+          exit $status
+
       - name: Show the result tables in the run summary
         if: always() && steps.changes.outputs.robot == 'true'
         run: |
           if [ -f role-check-results.md ]; then { echo "## Role check"; cat role-check-results.md; echo; } >> "$GITHUB_STEP_SUMMARY"; fi
-          if [ -f council-tooling-results.md ]; then { echo "## Council tooling"; cat council-tooling-results.md; } >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f council-tooling-results.md ]; then { echo "## Council tooling"; cat council-tooling-results.md; echo; } >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f mcp-server-results.md ]; then { echo "## MCP server"; cat mcp-server-results.md; } >> "$GITHUB_STEP_SUMMARY"; fi
 
       - name: Keep the result tables
         if: always() && steps.changes.outputs.robot == 'true'
@@ -136,4 +154,6 @@ jobs:
             role-check-results.json
             role-check-results.md
             council-tooling-results.md
+            mcp-server-results.json
+            mcp-server-results.md
           if-no-files-found: ignore

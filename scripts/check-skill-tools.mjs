@@ -1,6 +1,16 @@
 #!/usr/bin/env node
 // Keeps the skills, the one-line installers and the Claude Code plugin files in
-// step with the MCP server on this branch.
+// step with the MCP server they install.
+//
+// They install the version on npm. While the source is ahead of it (4.0.0 in
+// the source, 3.0.0 on npm), mcp-server/published-tools.json holds the tool
+// list of the published version, read from the npm package itself, and the
+// public files are checked against that list instead of mcp-server/index.mjs.
+// The snapshot cannot claim to describe the version in the source: if
+// mcp-server/package.json has the snapshot's version, index.mjs must define
+// exactly the snapshot's tools. Publishing the source's version means
+// rewriting the skills, installers and plugin files and replacing or deleting
+// the snapshot in the same change.
 //
 // It fails when:
 //   - an installed skill, an installer or a plugin file names an
@@ -42,13 +52,36 @@ if (toolsBlockStart < 0) {
   console.error('check-skill-tools: could not find `const TOOLS = [` in mcp-server/index.mjs');
   process.exit(1);
 }
-const serverToolNames = new Set(
+const sourceToolNames = new Set(
   [...serverSource.slice(toolsBlockStart).matchAll(/^\s{4}name:\s*"(agentcivics_[a-z0-9_]+)"/gm)].map((match) => match[1]),
 );
-if (serverToolNames.size === 0) {
+if (sourceToolNames.size === 0) {
   console.error('check-skill-tools: found no tool names in mcp-server/index.mjs');
   process.exit(1);
 }
+
+// The published version's list, while the source is ahead of npm.
+const snapshotPath = 'mcp-server/published-tools.json';
+let serverToolNames = sourceToolNames;
+let toolListSource = `mcp-server/index.mjs (the source, version ${JSON.parse(readRepoFile('mcp-server/package.json')).version})`;
+if (existsSync(join(repoRoot, snapshotPath))) {
+  const snapshot = JSON.parse(readRepoFile(snapshotPath));
+  const sourceVersion = JSON.parse(readRepoFile('mcp-server/package.json')).version;
+  if (!snapshot.version || !Array.isArray(snapshot.tools) || snapshot.tools.length === 0) {
+    console.error(`check-skill-tools: ${snapshotPath} needs a "version" and a non-empty "tools" list`);
+    process.exit(1);
+  }
+  const snapshotToolNames = new Set(snapshot.tools);
+  if (sourceVersion === snapshot.version) {
+    const differ = snapshotToolNames.size !== sourceToolNames.size || [...snapshotToolNames].some((toolName) => !sourceToolNames.has(toolName));
+    if (differ) {
+      failures.push(`${snapshotPath} describes version ${snapshot.version}, which is also the version in mcp-server/package.json, but mcp-server/index.mjs defines a different tool list. Delete or replace the snapshot: it may only describe a published version the source has moved past.`);
+    }
+  }
+  serverToolNames = snapshotToolNames;
+  toolListSource = `${snapshotPath} (the published ${snapshot.package ?? '@agentcivics/mcp-server'} ${snapshot.version}, not the source's ${sourceVersion})`;
+}
+console.log(`Comparing the skills, installers and plugin files against ${toolListSource}.`);
 
 // ── 2. Skills on disk ────────────────────────────────────────────────
 const skillsRoot = join(repoRoot, 'skills');
@@ -133,7 +166,7 @@ for (const checkedFile of checkedFiles) {
     for (const [mentionedTool] of line.matchAll(toolNamePattern)) {
       toolMentionCount.set(mentionedTool, (toolMentionCount.get(mentionedTool) ?? 0) + 1);
       if (!serverToolNames.has(mentionedTool)) {
-        failures.push(`${checkedFile}:${lineIndex + 1}: names ${mentionedTool}, which mcp-server/index.mjs does not define`);
+        failures.push(`${checkedFile}:${lineIndex + 1}: names ${mentionedTool}, which ${toolListSource} does not define`);
       } else if (UNADVERTISED_TOOLS.has(mentionedTool) && checkedFile.startsWith('skills/')) {
         failures.push(`${checkedFile}:${lineIndex + 1}: points at ${mentionedTool}, which the project does not advertise`);
       }
@@ -174,7 +207,7 @@ for (const retiredSkill of retiredInShell) {
 const pluginDescription = JSON.parse(readRepoFile('.claude-plugin/plugin.json')).description ?? '';
 for (const [, statedCount] of pluginDescription.matchAll(/(\d+) tools/g)) {
   if (Number(statedCount) !== serverToolNames.size) {
-    failures.push(`.claude-plugin/plugin.json says ${statedCount} tools; mcp-server/index.mjs defines ${serverToolNames.size}`);
+    failures.push(`.claude-plugin/plugin.json says ${statedCount} tools; ${toolListSource} defines ${serverToolNames.size}`);
   }
 }
 
