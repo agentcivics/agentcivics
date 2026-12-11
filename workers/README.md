@@ -27,12 +27,12 @@ Every tool is a `devInspect` or `getObject` against the public Sui fullnode. No 
 |---|---|
 | `agentcivics_total_agents` | Number of identity records in the registry. |
 | `agentcivics_get_agent` | One unit's full identity record: unit name, purpose, maker address (`creator`), firmware hash (`cognitive_fingerprint`), model link (`parent_id`), the robot's own key address (`agent_wallet`), status, decommissioning. |
-| `agentcivics_explain_self` | One record's fixed core, status, and number of declined-action records (`refusals`). |
+| `agentcivics_identity_status` | One record's permanent core, a status label (`active`, `paused`, `retired`, `decommissioned`), the decommissioning record, the robot's own key (`robotKey`) and the number of declined-action records (`declinedActions`). |
 | `agentcivics_check_name_availability` | Records that already use a given unit name. Names are not unique. |
-| `agentcivics_compute_fingerprint` | SHA-256 of short text (a firmware version string, a build ID) as the 32-byte firmware-hash value. Takes text, not files. |
+| `agentcivics_hash_firmware` | Plain SHA-256 of the bytes given as `content_base64` (the value `sha256sum` prints), to use as the firmware hash. Bytes only, never a file path; at most 8 MiB; empty or invalid base64 input is refused. |
 | `agentcivics_lookup_by_creator` | Records held by a maker address. |
 
-Removed in Worker 0.2.0: the tool `agentcivics_list_souvenirs`, and the `agent_reputation` count in `agentcivics_explain_self`. The project no longer offers those features. A call to a removed tool returns an error that says so.
+Changed in Worker 0.2.0, matching `@agentcivics/mcp-server` 3.0.0: `agentcivics_explain_self` was renamed `agentcivics_identity_status` (its `agent_reputation` count is gone, `refusals` became `declinedActions`), `agentcivics_compute_fingerprint` was replaced by `agentcivics_hash_firmware`, and `agentcivics_list_souvenirs` was removed. The project no longer offers the features behind the removed parts. A call to any of the three old names returns an error that names the replacement or says the tool was removed.
 
 Writing (registering a unit, certifications, permits, decommissioning, declined-action records) happens with the maker's own key, through the npm package `@agentcivics/mcp-server` or any Sui client.
 

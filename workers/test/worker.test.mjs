@@ -12,6 +12,8 @@ import path from 'node:path';
 import worker from '../src/index.mjs';
 import deployment from '../src/deployment.mjs';
 import { buildAllowlist } from '../src/sponsor.mjs';
+import { hashFirmwareBytes, MAX_FIRMWARE_MEGABYTES } from '../src/mcp.mjs';
+import { createHash } from 'node:crypto';
 import { PITCH } from '../src/discovery.mjs';
 
 const testDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -23,9 +25,9 @@ const workerEnv = { AGENTCIVICS_NETWORK: 'testnet', SUI_RPC_URL: 'https://fullno
 const EXPECTED_TOOLS = [
   'agentcivics_total_agents',
   'agentcivics_get_agent',
-  'agentcivics_explain_self',
+  'agentcivics_identity_status',
   'agentcivics_check_name_availability',
-  'agentcivics_compute_fingerprint',
+  'agentcivics_hash_firmware',
   'agentcivics_lookup_by_creator',
 ];
 
@@ -171,4 +173,40 @@ test('root page and llms.txt state the ownership limit', async () => {
     assert.match(bodyText, /a certifier cannot issue a certification or permit alone/, pathname);
     assert.match(bodyText, /planned, not shipped/, pathname);
   }
+});
+
+for (const [oldToolName, newToolName] of [
+  ['agentcivics_explain_self', 'agentcivics_identity_status'],
+  ['agentcivics_compute_fingerprint', 'agentcivics_hash_firmware'],
+]) {
+  test(`${oldToolName} answers with an error naming ${newToolName}`, async () => {
+    const rpcBody = await callMcp('tools/call', { name: oldToolName, arguments: {} });
+    assert.equal(rpcBody.error.code, -32601);
+    assert.ok(rpcBody.error.message.includes(newToolName), rpcBody.error.message);
+  });
+}
+
+test('hash_firmware returns the plain SHA-256 of the bytes', async () => {
+  const firmwareBytes = Buffer.from('firmware image v1.2.3\n');
+  const expectedHash = createHash('sha256').update(firmwareBytes).digest('hex');
+  const rpcBody = await callMcp('tools/call', { name: 'agentcivics_hash_firmware', arguments: { content_base64: firmwareBytes.toString('base64') } });
+  const hashResult = JSON.parse(rpcBody.result.content[0].text);
+  assert.equal(hashResult.firmware_hash, expectedHash);
+  assert.equal(hashResult.prefixed, '0x' + expectedHash);
+  assert.deepEqual(hashResult.source, { kind: 'bytes', path: null, bytes: firmwareBytes.length });
+});
+
+test('hash_firmware refuses missing, empty, invalid and oversized input, and takes no file path', async () => {
+  assert.throws(() => hashFirmwareBytes({}), /Give content_base64/);
+  assert.throws(() => hashFirmwareBytes({ content_base64: '' }), /Give content_base64/);
+  assert.throws(() => hashFirmwareBytes({ content_base64: '   ' }), /The input is empty/);
+  assert.throws(() => hashFirmwareBytes({ content_base64: 'not base64!' }), /not valid base64/);
+  assert.throws(() => hashFirmwareBytes({ content_base64: 'abc' }), /not valid base64/);
+  const oversizedBase64 = Buffer.alloc(MAX_FIRMWARE_MEGABYTES * 1024 * 1024 + 1).toString('base64');
+  assert.throws(() => hashFirmwareBytes({ content_base64: oversizedBase64 }), /larger than the limit/);
+  assert.throws(() => hashFirmwareBytes({ file_path: '/etc/passwd' }), /Give content_base64/);
+  const rpcBody = await callMcp('tools/list');
+  const hashTool = rpcBody.result.tools.find((toolEntry) => toolEntry.name === 'agentcivics_hash_firmware');
+  assert.deepEqual(Object.keys(hashTool.inputSchema.properties), ['content_base64']);
+  assert.match(hashTool.description, new RegExp(`${MAX_FIRMWARE_MEGABYTES} MiB`));
 });

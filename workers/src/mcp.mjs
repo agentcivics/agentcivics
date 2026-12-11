@@ -27,6 +27,10 @@ const ZERO_ADDRESS = '0x00000000000000000000000000000000000000000000000000000000
 // Tools this endpoint used to serve. A caller that still asks for one
 // gets an explanation instead of a bare "not found".
 const REMOVED_TOOLS = {
+  agentcivics_explain_self:
+    'agentcivics_explain_self was renamed agentcivics_identity_status (same input; the output now has a status label, the decommissioning record, robotKey and declinedActions).',
+  agentcivics_compute_fingerprint:
+    'agentcivics_compute_fingerprint was replaced by agentcivics_hash_firmware, which returns the plain SHA-256 of the bytes given as content_base64 (the value sha256sum prints).',
   agentcivics_list_souvenirs:
     'agentcivics_list_souvenirs was removed: the project no longer offers the memory features. Data written earlier stays readable on a Sui explorer.',
 };
@@ -37,6 +41,61 @@ function bytesFieldToHex(fieldValue) {
   if (fieldValue == null) return null;
   const byteArray = Array.isArray(fieldValue) ? fieldValue : Array.from(fromBase64(String(fieldValue)));
   return '0x' + byteArray.map((byteValue) => Number(byteValue).toString(16).padStart(2, '0')).join('');
+}
+
+// Option<address> over gRPC renders as the address or null; over JSON-RPC
+// it can arrive as { vec: [address] }.
+function optionalAddress(onChainValue) {
+  if (typeof onChainValue === 'string' && onChainValue.length > 0) return onChainValue;
+  if (Array.isArray(onChainValue?.vec)) return onChainValue.vec[0] ?? null;
+  return null;
+}
+
+const STATUS_LABELS = ['active', 'paused', 'retired', 'decommissioned'];
+
+// Same shape as mcp-server's agentcivics_read_identity / identity_status core.
+function readIdentityCore(fields) {
+  return {
+    chosenName: fields.chosen_name,
+    purposeStatement: fields.purpose_statement,
+    firmwareHash: bytesFieldToHex(fields.cognitive_fingerprint),
+    metadataUri: fields.metadata_uri || null,
+    birthTimestamp: fields.birth_timestamp,
+    creator: fields.creator,
+    parentId: fields.parent_id || null,
+  };
+}
+
+// The Worker hashes in memory (128 MB per isolate), so the input is capped.
+export const MAX_FIRMWARE_MEGABYTES = 8;
+const MAX_FIRMWARE_BYTES = MAX_FIRMWARE_MEGABYTES * 1024 * 1024;
+
+// Plain SHA-256 of the given bytes, the value `sha256sum` prints. Bytes
+// only: this endpoint runs on Cloudflare and never reads a path.
+export function hashFirmwareBytes({ content_base64: firmwareBase64 } = {}) {
+  if (typeof firmwareBase64 !== 'string' || firmwareBase64.length === 0) {
+    throw new Error('Give content_base64: the firmware image or build artifact to hash, base64-encoded. This hosted endpoint does not read file paths.');
+  }
+  const compactBase64 = firmwareBase64.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(compactBase64) || compactBase64.length % 4 !== 0) {
+    throw new Error('content_base64 is not valid base64. Encode the firmware bytes with standard base64 (A-Z, a-z, 0-9, +, /, = padding).');
+  }
+  const paddingLength = compactBase64.endsWith('==') ? 2 : compactBase64.endsWith('=') ? 1 : 0;
+  const decodedLength = (compactBase64.length / 4) * 3 - paddingLength;
+  if (decodedLength > MAX_FIRMWARE_BYTES) {
+    throw new Error(`The input is larger than the limit: ${decodedLength} bytes, limit ${MAX_FIRMWARE_MEGABYTES} MiB. Run \`sha256sum\` where the file is, or the local @agentcivics/mcp-server.`);
+  }
+  if (decodedLength === 0) {
+    throw new Error('The input is empty: the hash of zero bytes is the same for everyone and would identify nothing. Hash the firmware image or build artifact the unit ships with.');
+  }
+  const firmwareBytes = fromBase64(compactBase64);
+  const firmwareHashHex = createHash('sha256').update(firmwareBytes).digest('hex');
+  return {
+    firmware_hash: firmwareHashHex,
+    prefixed: '0x' + firmwareHashHex,
+    source: { kind: 'bytes', path: null, bytes: firmwareBytes.length },
+    next: 'Pass this value as cognitive_fingerprint when registering the unit. It is recorded once and cannot be changed; anyone holding the same file can check it with `sha256sum`.',
+  };
 }
 
 // ──────────────────────────────────────────────────────────────────────
@@ -118,7 +177,7 @@ export function tools(client, deployment) {
     agentcivics_get_agent: {
       description: describe({
         purpose: 'Read one unit\'s full identity record (`AgentIdentity`) by object ID: unit name, purpose, maker address, firmware hash, model link, status and decommissioning.',
-        whenToUse: 'To inspect a unit\'s record. For a shorter summary that adds the number of declined-action records, use agentcivics_explain_self.',
+        whenToUse: 'To inspect a unit\'s record. For the status label, the decommissioning record and the declined-action count, decoded, use agentcivics_identity_status.',
         prerequisites: 'agent_object_id must reference an existing identity record on chain.',
         returns: '{chosenName, purposeStatement, coreValues, firstThought, communicationStyle, birthTimestamp, creator, firmwareHash, parentId, agentWallet, isActive, isDead, deathReason, explorerUrl}.',
         errors: 'Throws "Object not found: <id>" if the record does not exist.',
@@ -169,13 +228,13 @@ export function tools(client, deployment) {
       },
     },
 
-    agentcivics_explain_self: {
+    agentcivics_identity_status: {
       description: describe({
-        purpose: 'Summarize one identity record in a single call: the fixed identity core, the current status, and the number of declined-action records (`refusals`).',
-        whenToUse: 'When you hold a unit\'s record ID and want its core, status and declined-action count together. For every field of the record, use agentcivics_get_agent.',
+        purpose: 'Check a unit\'s identity record in one call: its permanent core (maker, model link, firmware hash), its current status, whether and why it was decommissioned, the robot\'s own key if one is set, and how many declined-action records it has.',
+        whenToUse: 'Before relying on a unit, or when investigating one. agentcivics_get_agent returns every field of the record; this tool adds the status label, the decommissioning record and the declined-action count, decoded, in one answer.',
         prerequisites: 'agent_object_id must reference an existing identity record. The declined-action count needs the refusal board in the bundled deployment (present on testnet).',
-        returns: '{identity, status, refusals: {count} | null, explorerUrl}.',
-        errors: 'Throws "Object not found" if the record does not exist. If the declined-action count cannot be read, refusals is null and the rest still returns.',
+        returns: '{identity, status: {label, isDecommissioned, decommissionReason, decommissionedAt, decommissionedBy}, robotKey, declinedActions: {count} or null, explorerUrl}.',
+        errors: 'Throws "Object not found" if the record does not exist. If the declined-action board cannot be read, declinedActions is null rather than an error.',
       }),
       inputSchema: {
         type: 'object',
@@ -185,26 +244,26 @@ export function tools(client, deployment) {
       outputSchema: {
         type: 'object',
         properties: {
-          identity: { type: 'object', description: '{chosenName, purposeStatement, creator, firmwareHash, birthTimestamp, parentId} — the part of the record nobody can change.' },
-          status: { type: 'object', description: '{isActive, isDead} — current status; isDead means decommissioned.' },
-          refusals: { type: 'object', description: '{count: number} — declined-action records filed for this unit. Null when the refusal board is not configured.' },
+          identity: { type: 'object', description: '{chosenName, purposeStatement, firmwareHash, metadataUri, birthTimestamp, creator, parentId} — the permanent core.' },
+          status: { type: 'object', description: '{label: \'active\'|\'paused\'|\'retired\'|\'decommissioned\', isDecommissioned, decommissionReason, decommissionedAt, decommissionedBy}. \'retired\' can be changed back by the maker; \'decommissioned\' is permanent. The decommissioning fields are null until the unit is decommissioned.' },
+          robotKey: { type: ['string', 'null'], description: 'Address of the robot\'s own key recorded on the record (`agent_wallet`), or null if none is set.' },
+          declinedActions: { type: ['object', 'null'], description: '{count}: number of declined-action records for this unit. Null if the refusal board is not configured or could not be read.' },
           explorerUrl: { type: 'string', description: 'Suivision link to the record.' },
         },
         errors: ['Object not found: <id> (agent_object_id invalid)'],
       },
       async handler(args) {
         const fields = await getObjectFields(args.agent_object_id);
-        const identity = {
-          chosenName: fields.chosen_name,
-          purposeStatement: fields.purpose_statement,
-          creator: fields.creator,
-          firmwareHash: bytesFieldToHex(fields.cognitive_fingerprint),
-          birthTimestamp: fields.birth_timestamp,
-          parentId: fields.parent_id || null,
+        const isDecommissioned = !!fields.is_dead;
+        const status = {
+          label: isDecommissioned ? 'decommissioned' : (STATUS_LABELS[Number(fields.status)] || 'unknown'),
+          isDecommissioned,
+          decommissionReason: isDecommissioned ? (fields.death_reason || null) : null,
+          decommissionedAt: isDecommissioned ? (fields.death_timestamp || null) : null,
+          decommissionedBy: isDecommissioned ? optionalAddress(fields.death_declared_by) : null,
         };
-        const status = { isActive: Number(fields.status) === 0, isDead: !!fields.is_dead };
 
-        let refusals = null;
+        let declinedActions = null;
         if (REFUSAL_BOARD_ID) {
           try {
             const tx = new Transaction();
@@ -222,12 +281,15 @@ export function tools(client, deployment) {
               }
               count = Number(littleEndianValue);
             }
-            refusals = { count };
-          } catch { refusals = null; }
+            declinedActions = { count };
+          } catch { declinedActions = null; }
         }
 
         return {
-          identity, status, refusals,
+          identity: readIdentityCore(fields),
+          status,
+          robotKey: optionalAddress(fields.agent_wallet),
+          declinedActions,
           explorerUrl: `${EXPLORER_BASE}/object/${args.agent_object_id}`,
         };
       },
@@ -278,36 +340,38 @@ export function tools(client, deployment) {
       },
     },
 
-    agentcivics_compute_fingerprint: {
+    agentcivics_hash_firmware: {
       description: describe({
-        purpose: 'Hash short text into the 32-byte value the record\'s firmware-hash field (`cognitive_fingerprint`) takes: SHA-256 of model_id followed by additional_content.',
-        whenToUse: 'Before registering a unit, when the value to commit to is a short identifier such as a firmware version string or a build ID. To commit to a firmware image itself, compute its SHA-256 where the image lives and pass that instead; this endpoint takes text, not files.',
-        prerequisites: 'None. The hosted version cannot read files (Workers have no filesystem); pass text in additional_content.',
-        returns: '{fingerprint: "0x..." 66-char hex with prefix, hex: 64-char hex without prefix}.',
-        errors: 'None explicit.',
+        purpose: `Compute the firmware or build hash to record at registration: the SHA-256 of the bytes given as content_base64. Nothing else is mixed in, so anyone holding the same file gets the same hash with \`sha256sum\` or \`shasum -a 256\`. Input limit: ${MAX_FIRMWARE_MEGABYTES} MiB.`,
+        whenToUse: `Before registering a unit, to fill cognitive_fingerprint. The hash is fixed at registration and cannot be changed later, so hash the exact image the unit ships with. For files over ${MAX_FIRMWARE_MEGABYTES} MiB, run \`sha256sum\` where the file is, or the local @agentcivics/mcp-server, which also accepts a file path.`,
+        prerequisites: 'content_base64 holding the firmware image or build artifact. This hosted endpoint takes bytes only, never a file path.',
+        returns: '{firmware_hash, prefixed, source: {kind, path, bytes}, next}.',
+        errors: `Refuses rather than return a meaningless value: when content_base64 is missing or empty (the hash of nothing is the same for everyone), when it is not valid base64, or when it decodes to more than ${MAX_FIRMWARE_MEGABYTES} MiB.`,
       }),
       inputSchema: {
         type: 'object',
         properties: {
-          model_id: { type: 'string', description: 'Model or build identifier, for example a firmware version string. Always hashed into the result.' },
-          additional_content: { type: 'string', description: 'Optional text appended to model_id before hashing, for example a build ID or serial-number prefix.' },
+          content_base64: { type: 'string', description: `The firmware image or build artifact itself, standard base64-encoded. At most ${MAX_FIRMWARE_MEGABYTES} MiB once decoded.` },
         },
-        required: ['model_id'],
+        required: ['content_base64'],
       },
       outputSchema: {
         type: 'object',
         properties: {
-          fingerprint: { type: 'string', description: '0x-prefixed 66-char hex, ready to pass as the firmware hash at registration.' },
-          hex: { type: 'string', description: '64-char hex without the 0x prefix.' },
+          firmware_hash: { type: 'string', description: 'SHA-256 of the input as 64 hex characters, no 0x prefix. Pass it as cognitive_fingerprint.' },
+          prefixed: { type: 'string', description: 'The same value with a 0x prefix.' },
+          source: { type: 'object', description: '{kind: \'bytes\', path: null, bytes}: what was hashed.' },
+          next: { type: 'string', description: 'How to use the hash at registration.' },
         },
-        errors: [],
+        errors: [
+          'Give content_base64',
+          'The input is empty',
+          'content_base64 is not valid base64',
+          'The input is larger than the limit',
+        ],
       },
       async handler(args) {
-        const hash = createHash('sha256');
-        hash.update(String(args.model_id));
-        if (args.additional_content) hash.update(String(args.additional_content));
-        const digest = hash.digest('hex');
-        return { fingerprint: '0x' + digest, hex: digest };
+        return hashFirmwareBytes(args);
       },
     },
 
