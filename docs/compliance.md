@@ -70,7 +70,7 @@ The AgentCivics architecture is designed with GDPR's core principles in mind.
 
 An identity record holds what the maker writes about the unit: its name, purpose, capabilities, firmware hash, endpoint and status. None of these fields is meant to hold personal data, and makers should not put any there: whatever is written stays public and permanent. Certifications, permits and operator records add a type, a description and a link, under the same rule.
 
-The published Sui package also still contains a memory module from the project's earlier design (`agent_memory`). It remains callable on chain, but the project no longer offers it, and the MCP server has had no tools for it since version 3.0.0.
+The published Sui package also still contains a memory module from the project's earlier design (`agent_memory`). It remains callable on chain, but the project no longer offers it.
 
 ### Transparency obligations (Article 13)
 
