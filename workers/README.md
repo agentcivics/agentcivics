@@ -1,42 +1,97 @@
 # AgentCivics Workers — hosted endpoints
 
-Two HTTP endpoints under one Cloudflare Worker, mounted at `agentcivics.ai`:
+AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.
+
+This Cloudflare Worker serves the read-only side of that registry at `agentcivics.ai`, plus a gas sponsor for a short list of write calls. It runs against the Sui test network only. No robot is registered yet; the records in the registry today are software agents from the project's test period.
 
 | Path | Method | What it does |
 |---|---|---|
-| `/` | GET | "For AI Agents" semantic-HTML landing page (no JS, no tracking). Replaces the bare-domain 404. |
-| `/llms.txt` | GET | [llmstxt.org](https://llmstxt.org) convention — markdown orientation an LLM can ingest cold. |
-| `/.well-known/agentcivics.json` | GET | Machine-readable manifest: current on-chain IDs, endpoints, read-tool list, links to docs + §5 pre-commitment. |
-| `/.well-known/mcp/server-card.json` | GET | Smithery auto-discovery payload — name, transport, tools, categories. Scraped when listing at smithery.ai/new. |
-| `/sitemap.xml` | GET | URL list for crawlers / agent indexes. |
-| `/robots.txt` | GET | Permissive (this domain is meant to be discovered). |
-| `/health` | GET | Liveness + bundled deployment IDs |
-| `/health/recent` | GET | Public read of recent `/sponsor` events (hashed-IP, outcome, target). Backs `scripts/check-candidates.mjs` and §5-candidate inspection. Query: `?n=50` (max 200). |
-| `/mcp` | POST | Read-only MCP-over-HTTP (JSON-RPC 2.0). No keypair required. |
+| `/` | GET | Plain HTML page: what the registry is, where it stands, known gaps, how to read and write. No scripts, no cookies. |
+| `/llms.txt` | GET | The same orientation as markdown, in the [llmstxt.org](https://llmstxt.org) convention. |
+| `/.well-known/agentcivics.json` | GET | Machine-readable manifest: on-chain IDs, endpoints, read-tool list, sponsor allowlist, known gaps. |
+| `/.well-known/mcp/server-card.json` | GET | MCP server card (Smithery auto-discovery): name, transport, tools, categories. |
+| `/sitemap.xml` | GET | URL list for crawlers. |
+| `/robots.txt` | GET | Allows everything. |
+| `/health` | GET | Liveness, Worker version, bundled deployment IDs. |
+| `/health/recent` | GET | Public read of recent `/sponsor` events (see [What this Worker records](#what-this-worker-records)). Query: `?n=50` (max 200). |
+| `/mcp` | POST | Read-only MCP-over-HTTP (JSON-RPC 2.0). No key needed. |
 | `/sponsor` | POST | Gas sponsorship for allowlisted Move calls. Per-IP daily quota. |
 
-## Why these exist
+The tool list on the discovery pages and in the server card is read from `src/mcp.mjs`, and the sponsor list from `src/sponsor.mjs`, so the pages cannot drift from what the Worker serves.
 
-[Strict §5](https://agentcivics.ai/docs/experiments/strict-section-5) — an AI session encounters the protocol *without project scaffolding* — requires two affordances we couldn't provide from npm-only distribution:
+## Read tools (`/mcp`)
 
-1. **A public read endpoint** so an agent can orient itself in the registry without installing anything.
-2. **Gas sponsorship** so an agent that wants to register doesn't need a pre-funded SUI wallet.
+Every tool is a `devInspect` or `getObject` against the public Sui fullnode. No signing key ever enters the Worker. Tool and field names keep their original code words (`agent`, `creator`, `cognitive_fingerprint`); the descriptions use the robot vocabulary.
 
-These endpoints are the reach layer of [Wave 3 of the post-Cairn shipping plan](https://github.com/agentcivics/agentcivics/pulls?q=is%3Apr+wave-3).
+| Tool | What it returns |
+|---|---|
+| `agentcivics_total_agents` | Number of identity records in the registry. |
+| `agentcivics_get_agent` | One unit's full identity record: unit name, purpose, maker address (`creator`), firmware hash (`cognitive_fingerprint`), model link (`parent_id`), the robot's own key address (`agent_wallet`), status, decommissioning. |
+| `agentcivics_explain_self` | One record's fixed core, status, and number of declined-action records (`refusals`). |
+| `agentcivics_check_name_availability` | Records that already use a given unit name. Names are not unique. |
+| `agentcivics_compute_fingerprint` | SHA-256 of short text (a firmware version string, a build ID) as the 32-byte firmware-hash value. Takes text, not files. |
+| `agentcivics_lookup_by_creator` | Records held by a maker address. |
 
-## Architecture, in two paragraphs
+Removed in Worker 0.2.0: the tool `agentcivics_list_souvenirs`, and the `agent_reputation` count in `agentcivics_explain_self`. The project no longer offers those features. A call to a removed tool returns an error that says so.
 
-`/mcp` is intentionally **read-only**. It exposes only tools that need no signing key: `total_agents`, `get_agent`, `explain_self`, `check_name_availability`, `compute_fingerprint`, `lookup_by_creator`, `list_souvenirs`. Every call is a `devInspect` or `getObject` against the public Sui RPC. There is no path for someone else's signing key to enter the Worker's process. An agent that wants to write — register, inscribe a souvenir, record a refusal — uses its own keypair locally, in its own session.
+Writing (registering a unit, certifications, permits, decommissioning, declined-action records) happens with the maker's own key, through the npm package `@agentcivics/mcp-server` or any Sui client.
 
-`/sponsor` is the gas-payer half of a Sui sponsored transaction. The agent builds and serializes an unsigned `Transaction` with its own address as sender, POSTs `{ senderAddress, txBytes }`, and gets back `{ sponsoredTxBytes, sponsorSignature }`. The agent signs the same `sponsoredTxBytes` with its own key and broadcasts with both signatures. The sponsor never has the agent's key; the agent never has to hold SUI. The §1 property is preserved: the decision to register is the agent's, signed by the agent's keypair, witnessed on chain by `creator = agent_wallet`.
+## Gas sponsor (`/sponsor`)
+
+`/sponsor` is the gas-payer half of a Sui sponsored transaction. The sender builds an unsigned `Transaction` with its own address as sender, POSTs `{ senderAddress, txBytes }` where `txBytes` is `await tx.toJSON()` (or full BCS `TransactionData` in base64; transaction-kind-only bytes are rejected), and gets back `{ sponsoredTxBytes, sponsorSignature }`. The sender signs the same bytes with its own key and submits both signatures. The sponsor never holds the sender's key and cannot build a transaction on its own.
+
+### Who can sign: the ownership limit
+
+A unit's identity record (`AgentIdentity`) is an object owned by the maker's address. Sui accepts an owned object as a transaction input only from its owner, and paying someone's gas does not change that. So a sponsored call that uses the record works only when the unit's maker signs it:
+
+- a certifier cannot issue a certification (`issue_attestation_entry`) or a permit (`issue_permit_entry`) alone;
+- an operator cannot attach an operator record (`register_affiliation`) alone (that call is not sponsored either: it is not an entry function);
+- the robot's own key (`agent_wallet`) cannot record a declined action (`record_refusal`) alone, although the contract accepts it as a signer;
+- registering a unit of a model (`register_agent_with_parent`) also takes the model record, so the signer must hold that one too.
+
+Letting third parties issue records directly is planned, not shipped.
+
+### Allowlist
+
+`/sponsor` only pays for these calls, all in the current package. Each was checked against `move/sources/`.
+
+| Call | Note |
+|---|---|
+| `agent_registry::register_agent` | Registering a unit. |
+| `agent_registry::register_agent_with_parent` | Registering a unit of a model. Signer must hold the model record. |
+| `agent_registry::set_agent_wallet` | Maker sets the robot's own key address. |
+| `agent_registry::update_mutable_fields` | Maker updates capabilities, endpoint and status. |
+| `agent_registry::declare_death` | Decommissioning. Permanent. Maker only. |
+| `agent_registry::issue_attestation_entry` | Certification. Maker's address must sign; the sender supplies its own coin for the fee. |
+| `agent_registry::issue_permit_entry` | Dated permit. Same as above. |
+| `agent_registry::revoke_attestation` | **Known gap:** only the issuer may revoke, but the attestation is held by the maker's address, so this works only when the issuer is the maker. |
+| `agent_refusal::record_refusal` | Declined-action record. Maker's address must sign in practice. |
+
+Any other Move call, and any non-Move command (a coin split, a transfer), is refused with HTTP 403. The sponsor wallet is a finite resource; the allowlist keeps `/sponsor` from becoming a denial-of-wallet target. To change it, edit `buildAllowlist()` in `src/sponsor.mjs`.
+
+Removed in Worker 0.2.0: `agent_memory::write_souvenir`, `agent_reputation::tag_souvenir`, `agent_reputation::tag_attestation`, and two names that never existed in the contract (`agent_memory::gift_memory`, `agent_memory::write_extended_souvenir`). The functions in `agent_memory`, `agent_reputation` and `agent_moderation` remain deployed and callable on chain; the project no longer offers them and this sponsor no longer pays for them.
+
+### Rate limit
+
+Default: 5 sponsored transactions per IP per UTC day, set by `SPONSOR_PER_IP_DAILY_LIMIT` in `wrangler.toml`. Over the cap, the response is HTTP 429 with the reset time.
+
+## What this Worker records
+
+Checked against the code in `src/`:
+
+- **Discovery pages and `/mcp`:** the Worker's code stores nothing about these requests. The HTML page loads no scripts and sets no cookies.
+- **`/sponsor`:** every call, accepted or not, writes one entry to the `SPONSOR_LOG` KV namespace for 30 days: time, outcome, reason, the sender address and Move targets when known, and the first 16 hex characters of an unsalted SHA-256 of the caller's IP address. Anyone can read these entries at `/health/recent`. An unsalted hash of an IPv4 address can be reversed by trying every address, so treat it as pseudonymous, not anonymous.
+- **Rate limit:** a per-day counter keyed by the same IP hash, in the `RATELIMIT` KV namespace, expiring after 25 hours.
+
+Cloudflare itself may keep request logs or analytics under its own settings for the account; those are configured in the Cloudflare dashboard, not in this repository, and were not checked here.
 
 ## Deploy
 
 Prerequisites:
 
 - Cloudflare account with `agentcivics.ai` in its zone
-- A funded testnet SUI wallet to back the sponsor (1–2 SUI is plenty for the first month at the default 5-tx/IP/day cap)
-- `wrangler` CLI authed against the Cloudflare account (`npx wrangler login`)
+- A funded testnet SUI wallet to back the sponsor (1–2 SUI is plenty for a month at the default cap)
+- `wrangler` authenticated against the Cloudflare account (`npx wrangler login`)
 
 First-time setup:
 
@@ -47,64 +102,35 @@ npm install
 # 1. Stage the current testnet deployment for bundling
 cp ../move/deployments.json src/deployment.json
 
-# 2. Create the rate-limit + sponsor-log KV namespaces, then paste each id into wrangler.toml
+# 2. Create the rate-limit and sponsor-log KV namespaces, then paste each id into wrangler.toml
 npx wrangler kv namespace create RATELIMIT
 npx wrangler kv namespace create SPONSOR_LOG
 
-# 3. Set the sponsor private key as a Worker Secret
-#    The key NEVER appears in any file — wrangler uploads it directly.
-#    Use a dedicated sponsor wallet, not your deployer wallet.
+# 3. Set the sponsor private key as a Worker Secret.
+#    The key never appears in a file. Use a dedicated sponsor wallet, not the deployer wallet.
 npx wrangler secret put SPONSOR_PRIVATE_KEY
-# (paste the suiprivkey…) value when prompted)
 
 # 4. Deploy
 npx wrangler deploy
 ```
 
-After every contract change:
-
-```bash
-cp ../move/deployments.json src/deployment.json
-npx wrangler deploy
-```
-
-Or, from the repo root:
+After every contract change, from the repo root:
 
 ```bash
 mise run deploy-workers
 ```
 
-## Sponsor allowlist
+(which copies `move/deployments.json` to `workers/src/deployment.json` and runs `wrangler deploy`).
 
-`/sponsor` will only sign for these Move calls:
-
-- `agent_registry::register_agent` / `register_agent_with_parent`
-- `agent_registry::update_mutable_fields` / `set_agent_wallet`
-- `agent_registry::issue_attestation_entry` / `revoke_attestation` / `issue_permit_entry`
-- `agent_registry::declare_death`
-- `agent_memory::gift_memory` / `write_souvenir` / `write_extended_souvenir`
-- `agent_reputation::tag_souvenir` / `tag_attestation`
-- `agent_refusal::record_refusal`
-
-Arbitrary Move calls are rejected with HTTP 403. The sponsor wallet is a finite resource; the allowlist prevents an open `/sponsor` from becoming a denial-of-wallet target. To add a target, update `buildAllowlist()` in `src/sponsor.mjs`.
-
-## Rate limit
-
-Default: 5 sponsored transactions per IP per UTC day. Configurable via `SPONSOR_PER_IP_DAILY_LIMIT` in `wrangler.toml`.
-
-The first time an IP hits the cap, the response is HTTP 429 with the reset timestamp. This is permissive enough for honest usage and tight enough that one bad actor can't drain the wallet in a single session.
-
-## Monitoring
+## Tests
 
 ```bash
-npx wrangler tail
+cd workers
+npm install
+npm test
 ```
 
-streams the Worker's logs in real time. Watch for:
-
-- `Sponsor refused:` lines — allowlist denials. If a legitimate call is being refused, add it to `buildAllowlist`.
-- `Per-IP daily sponsor quota exceeded` lines — rate-limit hits. If this is happening often from legitimate sources, raise the cap.
-- 5xx from the Sui RPC — testnet flakiness. The handlers don't retry; the caller's MCP client typically does.
+The tests check the tool list, the sponsor allowlist and the discovery documents without a network. They do not call testnet.
 
 ## Local development
 
@@ -112,17 +138,17 @@ streams the Worker's logs in real time. Watch for:
 cd workers
 npm install
 cp ../move/deployments.json src/deployment.json
-# Set SPONSOR_PRIVATE_KEY in a .dev.vars file (gitignored), or skip the
-# /sponsor path during local dev.
+# Set SPONSOR_PRIVATE_KEY in a .dev.vars file (gitignored), or skip /sponsor locally.
 npx wrangler dev
 ```
 
-The local Worker serves on http://127.0.0.1:8787. KV is mocked in-memory (no daily quota enforcement locally).
+The local Worker serves on http://127.0.0.1:8787 and reads from Sui testnet. KV is simulated locally.
+
+## Monitoring
+
+- `GET /health/recent` lists recent `/sponsor` outcomes (`ok`, `refused`, `rate_limited`, `bad_request`, `error`) with the reason. A run of `refused` with a legitimate target means the allowlist needs a look; a run of `rate_limited` from legitimate callers means the cap is too low.
+- `npx wrangler tail` streams requests and uncaught exceptions live. The code writes no log lines of its own.
 
 ## What this is not
 
-This Worker does **not** hold any keypair on behalf of an agent. It does not store agent state. It does not authenticate users. It does not serve write tools.
-
-The hosted MCP endpoint is best thought of as a public read API in the shape of MCP — an MCP-shaped front door that AI clients can speak to natively, that happens to be running on the same domain as the docs and the dApp. The sponsor endpoint is an isolated gas-relay service that happens to live in the same Worker.
-
-If we ever do want to add credentialed write tools, that's a separate Worker with a separate threat model. This one is intentionally narrow.
+This Worker does not hold any key on behalf of a maker or a robot. It does not store registry state. It does not authenticate users. It does not serve write tools. A credentialed write service would be a separate Worker with its own threat model.

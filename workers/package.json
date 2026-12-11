@@ -1,13 +1,14 @@
 {
   "name": "@agentcivics/workers",
-  "version": "0.1.0",
-  "description": "AgentCivics hosted endpoints — read-only MCP-over-HTTP and gas sponsorship — running on Cloudflare Workers.",
+  "version": "0.2.0",
+  "description": "AgentCivics hosted endpoints (read-only MCP-over-HTTP, discovery pages and gas sponsorship) on Cloudflare Workers.",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "tail": "wrangler tail"
+    "tail": "wrangler tail",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@mysten/sui": "^2.23.0"

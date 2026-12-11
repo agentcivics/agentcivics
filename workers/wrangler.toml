@@ -1,6 +1,7 @@
 # AgentCivics hosted endpoints — Cloudflare Worker
 #
-# Two endpoints under one Worker:
+# Endpoints under one Worker:
+#   - GET  /, /llms.txt, /.well-known/* → discovery pages
 #   - GET  /health          → liveness check
 #   - POST /mcp             → read-only MCP-over-HTTP (no keypair needed)
 #   - POST /sponsor         → gas sponsorship for allowlisted Move calls

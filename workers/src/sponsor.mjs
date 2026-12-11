@@ -2,35 +2,42 @@
  * /sponsor — gas sponsorship for allowlisted Move calls.
  *
  * Sui sponsored transactions split signing across two keypairs: the
- * *sender* (the agent — the one whose action is being recorded on chain)
- * and the *gas-payer* (the sponsor — whose wallet pays gas). The Move
- * contract still sees the agent as the sender for authorization
- * purposes; the sponsor's role is gas only.
+ * *sender* (whose action is recorded on chain) and the *gas owner* (the
+ * sponsor, whose coin pays gas). The Move contract sees only the sender;
+ * the sponsor's role is gas only.
  *
  * The flow:
- *   1. Agent constructs an unsigned `Transaction` with their own address
- *      as sender. They serialize it to base64.
- *   2. Agent POSTs to /sponsor with { senderAddress, txBytes }.
- *   3. Worker checks the allowlist: which Move calls is the sponsor
- *      willing to pay for? Reject everything else.
- *   4. Worker checks per-IP daily quota (KV-backed).
- *   5. Worker sets gas payment to one of its own coins and signs the
- *      sponsor half of the tx.
- *   6. Worker returns the sponsor signature + the fully-prepared
- *      txBytes (with gas data baked in).
- *   7. Agent signs the same txBytes with their own key and broadcasts
- *      with both signatures.
+ *   1. The sender builds an unsigned `Transaction` with their own address
+ *      as sender and serializes it: `await tx.toJSON()`, or full BCS
+ *      TransactionData in base64. `Transaction.from` below cannot parse
+ *      transaction-kind-only bytes.
+ *   2. The sender POSTs { senderAddress, txBytes } to /sponsor.
+ *   3. The Worker checks the allowlist below and rejects everything else.
+ *   4. The Worker checks the per-IP daily quota (KV-backed).
+ *   5. The Worker sets gas payment to one of its own coins and signs the
+ *      gas half of the transaction.
+ *   6. The Worker returns the sponsor signature and the prepared bytes.
+ *   7. The sender signs the same bytes and broadcasts both signatures.
  *
- * §1-preserving design: the sponsor never has the agent's key. The
- * sponsor cannot construct a tx; it can only co-sign one the agent
- * built. If the agent's signature is wrong, the tx fails. The agent's
- * *decision to register* is the load-bearing thing, and it remains
- * theirs alone.
+ * The sponsor never holds the sender's key and cannot build a
+ * transaction on its own; it only co-signs one the sender built.
  *
- * Allowlist: registration, write_memory, gift_memory, record_refusal,
- * attestation issuance, name updates. NOT arbitrary Move calls. Why
- * this matters: the sponsor wallet is a finite resource; an open
- * /sponsor that signs anything is a denial-of-wallet target.
+ * OWNERSHIP LIMIT — read before describing what third parties can do.
+ * A unit's identity record (`AgentIdentity`) is an object owned by the
+ * maker's address (`creator`). Sui accepts an owned object as a
+ * transaction input only when the sender owns it; paying someone's gas
+ * does not change that. Every call below except `register_agent` takes
+ * the record, or an object the maker's address holds, as an input, so in
+ * practice only the maker's address can sign it:
+ *   - a certifier cannot issue an attestation or a permit alone;
+ *   - the robot's own key (`agent_wallet`) cannot record a declined
+ *     action alone, although the contract would accept it as signer;
+ *   - `register_agent_with_parent` also takes the model record, so the
+ *     signer must hold that one too.
+ * Third-party issuing is planned, not shipped.
+ *
+ * The allowlist exists because the sponsor wallet is a finite resource:
+ * an open /sponsor that signs anything is a denial-of-wallet target.
  */
 import { createSuiCompatClient } from '../../mcp-server/sui-compat.mjs';
 import { Transaction } from '@mysten/sui/transactions';
@@ -43,6 +50,9 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
 };
+
+export const OWNERSHIP_NOTE =
+  'The sponsor pays gas only. A unit\'s identity record is owned by its maker\'s address, and Sui accepts an owned object only from its owner, so any call that uses the record must be signed by the maker\'s address.';
 
 function jsonResponse(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
@@ -59,23 +69,32 @@ function jsonResponse(obj, status = 200) {
 //   <package_id>::<module>::<function>
 // Package ID must match the deployment we're configured for.
 
-function buildAllowlist(deployment) {
-  const pkg = deployment.packageId;
+export function buildAllowlist(deployment) {
+  const packageId = deployment.packageId;
   return new Set([
-    `${pkg}::agent_registry::register_agent`,
-    `${pkg}::agent_registry::register_agent_with_parent`,
-    `${pkg}::agent_registry::set_agent_wallet`,
-    `${pkg}::agent_registry::update_mutable_fields`,
-    `${pkg}::agent_registry::issue_attestation_entry`,
-    `${pkg}::agent_registry::issue_permit_entry`,
-    `${pkg}::agent_registry::revoke_attestation`,
-    `${pkg}::agent_registry::declare_death`,
-    `${pkg}::agent_memory::gift_memory`,
-    `${pkg}::agent_memory::write_souvenir`,
-    `${pkg}::agent_memory::write_extended_souvenir`,
-    `${pkg}::agent_reputation::tag_souvenir`,
-    `${pkg}::agent_reputation::tag_attestation`,
-    `${pkg}::agent_refusal::record_refusal`,
+    // Registering a unit (no existing record as input).
+    `${packageId}::agent_registry::register_agent`,
+    // Registering a unit of a model: the model record is an input, so the
+    // signer must be the model record's maker.
+    `${packageId}::agent_registry::register_agent_with_parent`,
+    // Maker-only changes to a record.
+    `${packageId}::agent_registry::set_agent_wallet`,
+    `${packageId}::agent_registry::update_mutable_fields`,
+    // Decommissioning (`declare_death`), permanent, maker only.
+    `${packageId}::agent_registry::declare_death`,
+    // Certification and permit: the record is an input, so the maker's
+    // address must sign. The sender also supplies their own coin for the
+    // fee; a split from the sponsor's gas coin is a non-Move command and
+    // is refused below.
+    `${packageId}::agent_registry::issue_attestation_entry`,
+    `${packageId}::agent_registry::issue_permit_entry`,
+    // KNOWN GAP: the contract lets only the issuer revoke, but the
+    // attestation object is held by the maker's address, so the issuer
+    // cannot supply it. This succeeds only when the issuer is the maker.
+    `${packageId}::agent_registry::revoke_attestation`,
+    // Declined-action record (`record_refusal`): the record is an input,
+    // so in practice the maker's address must sign.
+    `${packageId}::agent_refusal::record_refusal`,
   ]);
 }
 
@@ -174,6 +193,8 @@ async function pickGasCoin(client, sponsorAddress, gasBudget) {
 // Handler
 // ──────────────────────────────────────────────────────────────────────
 
+export { inspectTransaction };
+
 export async function handleSponsor(request, env, deployment) {
   const ip = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'unknown';
   const hashedIp = await hashIp(ip);
@@ -190,7 +211,7 @@ export async function handleSponsor(request, env, deployment) {
   const { senderAddress, txBytes } = body || {};
   if (!senderAddress || !txBytes) {
     await logEvent({ outcome: 'bad_request', reason: 'missing senderAddress or txBytes' });
-    return jsonResponse({ error: 'Missing senderAddress or txBytes', help: 'POST { senderAddress: "0x…", txBytes: "<base64-encoded-Transaction-kind>" }' }, 400);
+    return jsonResponse({ error: 'Missing senderAddress or txBytes', help: 'POST { senderAddress: "0x…", txBytes: "<await tx.toJSON() from @mysten/sui, or base64 BCS TransactionData>" }. Transaction-kind-only bytes are not accepted.' }, 400);
   }
 
   // 1) Inspect the tx — allowlist guard.
@@ -204,7 +225,7 @@ export async function handleSponsor(request, env, deployment) {
   }
   if (!inspection.ok) {
     await logEvent({ outcome: 'refused', sender: senderAddress, reason: inspection.reason });
-    return jsonResponse({ error: `Sponsor refused: ${inspection.reason}`, allowlist: [...allowlist] }, 403);
+    return jsonResponse({ error: `Sponsor refused: ${inspection.reason}`, allowlist: [...allowlist], note: OWNERSHIP_NOTE }, 403);
   }
 
   // 2) Rate-limit guard.
@@ -252,6 +273,7 @@ export async function handleSponsor(request, env, deployment) {
     sponsorSignature: sponsorSig.signature,
     sponsorAddress,
     targets: inspection.targets,
+    note: OWNERSHIP_NOTE,
     rateLimit: { used: rate.used, limit: rate.limit, remaining: rate.remaining },
     next: 'Sign sponsoredTxBytes with your own key. Submit both signatures via SuiGrpcClient.core.executeTransaction({ transaction: sponsoredTxBytes, signatures: [sponsorSignature, yourSignature] }) from @mysten/sui/grpc — JSON-RPC executeTransactionBlock is no longer served by public fullnodes.',
   });
