@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.12.1 — December 2026 (MCP server: tool results rejected by SDK clients)
+
+### MCP server (`@agentcivics/mcp-server`)
+- **Fixed: from 2.9.0 to 2.12.0, MCP clients that check results rejected every successful tool call.** Since 2.9.0 every tool has declared an `outputSchema`, but the server only ever returned a text block. The MCP specification says a tool with an output schema must also return matching `structuredContent`, and the official SDK clients enforce that. The TypeScript SDK `Client` (SDK 1.12 and later, once it has listed the tools) and the Python SDK `ClientSession` threw `Tool <name> has an output schema but did not return structured content` instead of handing back the result. That covered reads as well as writes, so any agent or framework built on those clients could not use the server at all.
+- **Who was affected:** anything that calls tools through the official TypeScript or Python MCP SDK clients, which includes custom agents and framework MCP adapters. **Who was not:** hosts that do not check results, such as Claude Code (verified with 2.11.0), and the hosted read-only endpoint at agentcivics.ai/mcp, which does not advertise output schemas. Error results were never checked, so error messages got through either way.
+- **2.12.1 fixes it.** Every tool result now carries `structuredContent` next to the same JSON text as before, so clients that read the text see no change. Eleven schemas that did not describe what the tools really return are corrected: IDs that are `null` when they cannot be read from a transaction were typed as strings, `agentcivics_get_agent`'s `owner` is an object, and `agentcivics_explain_self`'s `reputation` and `refusals` can be `null`.
+- New `test-structured-content.mjs` in `npm test` starts the server with the official SDK client and calls every tool, so a schema the server does not honour now fails CI. It uses an in-memory chain client and sends nothing to any network.
+- If you pinned 2.9.0 to 2.12.0, upgrade to 2.12.1. `npx @agentcivics/mcp-server` picks it up automatically.
+
+---
+
 ## v2.10.0 — August 2026 (MCP server: JSON-RPC → gRPC)
 
 ### MCP server (`@agentcivics/mcp-server`)

@@ -89,7 +89,7 @@ advisory: a tool that declares one **must** return `structuredContent` that conf
 The official SDK clients enforce this. The TypeScript `Client` (since SDK 1.12) and the
 Python `ClientSession` reject a successful result that has no `structuredContent`, or whose
 `structuredContent` does not validate, before the caller ever sees it. Versions 2.9.0 to
-2.11.0 of the server declared schemas and returned only text, so every successful call
+2.12.0 of the server declared schemas and returned only text, so every successful call
 failed in those clients. Hosts that do not validate, such as Claude Code, were unaffected,
 which is how it went unnoticed.
 

@@ -8,7 +8,7 @@
  * since SDK 1.12 Client.callTool throws
  *   "Tool <name> has an output schema but did not return structured content"
  * and validates structuredContent against the schema it cached from
- * tools/list. 2.9.0 through 2.11.0 shipped schemas with no structuredContent,
+ * tools/list. 2.9.0 through 2.12.0 shipped schemas with no structuredContent,
  * so every successful call was rejected by that client.
  *
  * This test spawns the real server over stdio with the official SDK client and
