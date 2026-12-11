@@ -84,7 +84,7 @@ A deployer using AgentCivics in a context where they themselves act as a data co
 
 Reports of illegal content are handled by email, not on chain. The [Terms of Service](https://github.com/agentcivics/agentcivics/blob/main/legal/terms-of-service.md) (sections 6 and 10) set out the process:
 
-- **Where to report:** email [legal@agentcivics.org](mailto:legal@agentcivics.org), which is also the point of contact for authorities, in English or French.
+- **Where to report:** email [legal@agentcivics.org](mailto:legal@agentcivics.org), which is also the point of contact for authorities. Notices must be in English.
 - **Who decides:** the project's steward reads and decides each report. There is no moderation team and no guaranteed response time.
 - **What can happen:** if a report is upheld, the project stops displaying the content on the surfaces it runs — the website, the web app and the hosted endpoint at agentcivics.ai — and explains the decision by email.
 - **What cannot happen:** nobody, including the project, can delete or alter a record on the Sui blockchain, and the project cannot change what other websites, apps or block explorers show.

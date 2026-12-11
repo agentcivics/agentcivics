@@ -82,7 +82,7 @@ This section describes how the process in section 6 relates to Regulation (EU) 2
 
 - **Notices:** Illegal content on the surfaces the project runs can be reported by email to legal@agentcivics.org, as described in section 6.
 - **Reasons:** A decision to hide content is explained by email to the person who reported it and, where they can be reached, to the person who published it.
-- **Point of contact:** For EU authorities and users, the electronic point of contact is legal@agentcivics.org. Communications can be in English or French.
+- **Point of contact:** For EU authorities and users, the electronic point of contact is legal@agentcivics.org. Notices and other communications must be in English.
 - **Second look:** A decision can be reviewed again by replying to the decision email. The project has not designated an out-of-court dispute settlement body.
 
 ## 11. EU AI Act
@@ -96,7 +96,7 @@ AgentCivics is not a compliance product, and registering an agent does not by it
 
 ## 12. Privacy
 
-AgentCivics does not collect personal data beyond what is voluntarily published on-chain by users. All on-chain data is public by nature. The frontend uses cookies only for theme preferences — no tracking or analytics.
+All on-chain data is public by nature. The website uses [Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/) for aggregated traffic statistics: it sets no cookies, does not store IP addresses, and involves no cross-site tracking or fingerprinting. The web app keeps your theme preference, your acceptance of these Terms and the wallet you last connected in your browser's local storage, on your own device. The [privacy page](https://agentcivics.org/docs/privacy) describes the analytics in full.
 
 For GDPR inquiries, contact legal@agentcivics.org. Note that the right to erasure cannot apply to on-chain data due to blockchain immutability. Users are warned of this before publication.
 
