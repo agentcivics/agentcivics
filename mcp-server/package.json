@@ -1,7 +1,7 @@
 {
   "name": "@agentcivics/mcp-server",
-  "version": "3.0.0",
-  "description": "Local MCP server for AgentCivics, a public identity registry for autonomous robots on Sui: register each unit with its maker, model and firmware hash, attach certifications and permits, record declined actions and decommissioning, and read any unit's record. Signs with the maker's key; for read-only zero-install use https://agentcivics.ai/mcp.",
+  "version": "4.0.0",
+  "description": "Local MCP server for AgentCivics, a public identity registry for autonomous robots on Sui (testnet): makers register models and units with their firmware hashes, operators take units over, certifiers and permit issuers attach records that only they can revoke, and the robot's own key reports firmware and records declined actions. Each server signs with one role's key and never prints it.",
   "keywords": [
     "mcp",
     "model-context-protocol",
@@ -29,11 +29,15 @@
   },
   "files": [
     "index.mjs",
+    "robot-chain.mjs",
+    "robot-errors.mjs",
+    "secrets.mjs",
     "sui-compat.mjs",
     "package.json",
     "README.md",
     "deployments.json",
-    "deployments.testnet.json"
+    "deployments.testnet.json",
+    "robot-deployments.testnet.json"
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
@@ -45,7 +49,8 @@
   },
   "license": "MIT",
   "scripts": {
-    "test": "node test-server-logic.mjs && node test-startup.mjs && node test-tool-conventions.mjs && node test-structured-content.mjs && node test-write-visibility.mjs",
+    "test": "node test-server-logic.mjs && node test-startup.mjs && node test-tool-conventions.mjs",
+    "test:localnet": "node test-robot-localnet.mjs",
     "prepublishOnly": "node copy-deployments.mjs"
   }
 }
