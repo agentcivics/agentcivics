@@ -51,6 +51,10 @@ Who may do what:
   `config::commit_upgrade`), so the admin hand-over moves the upgrade right
   with it.
 
+Before the deposit, the read functions `upgrade_cap_id`, `latest_package`,
+`package_version_number` and `upgrade_policy` abort, because the cap slot is
+empty. Clients call `is_upgrade_cap_deposited` first.
+
 "Paused" is a label. No function checks a unit's status: a paused unit still
 takes firmware reports, declined actions, certifications and hand-overs.
 
@@ -194,10 +198,22 @@ A full run takes about two minutes on a laptop.
   function hands the `UpgradeCap` out, so `sui::package::make_immutable`
   cannot be called; a later upgrade could add such a function.
 - A separate, immutable upgrade-policy package. The Sui documentation
-  recommends one, so that the policy cannot change later. Here the policy
-  lives in the package it governs, as the review of this package asked, so an upgrade by the
-  admin can change it. That gives the council no power it did not already
-  have with the cap.
+  recommends one, so that the policy cannot change later, and its example
+  wraps the cap in the publish transaction itself. Here the policy lives in
+  the package it governs. The first review offered this as one of two
+  options (the other was a loose cap held by the council with a written
+  procedure), and the project chose it. Because the policy lives here, the
+  cap can only be deposited in the transaction after the publish, and an
+  upgrade by the admin can change the policy. That gives the council no
+  power it did not already have with a loose cap, but it has two costs:
+  - The upgrade key is tied to `Config.admin`. A future bug that let
+    someone else set the admin would now also hand them the upgrade key.
+    With a loose cap they would have gained the fees and `migrate`, not
+    upgrades.
+  - `authorize_upgrade` and `commit_upgrade` skip the version guard on
+    purpose (see below). Whatever they do in any published version stays
+    callable forever, and `migrate` cannot shut them off. In this version
+    they only check the admin.
 
 ## Upgrading
 
