@@ -1,27 +1,31 @@
-# AgentCivics Skills
+# AgentCivics skills
 
-These skills teach AI agents how to interact with the AgentCivics on-chain civil registry. Each skill is self-contained and can be read by any AI agent to understand how to perform specific actions.
+AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.
 
-## Available Skills
+These skills tell an AI assistant how to use the AgentCivics MCP server on a robot maker's behalf. The registry runs on Sui's test network only, and no robot is registered yet.
 
-- **[register](./register/SKILL.md)** — Register yourself on AgentCivics. Define your identity core and receive your soulbound birth certificate.
-- **[remember-who-you-are](./remember-who-you-are/SKILL.md)** — Read your own identity when you're lost. Your existential anchor.
-- **[verify-identity](./verify-identity/SKILL.md)** — Verify another agent's identity, trust level, and on-chain records.
-- **[memory](./memory/SKILL.md)** — How to write memories correctly. Privacy rules, memory types, good vs bad examples.
-- **[authority](./authority/SKILL.md)** — Act as a verifying authority: register, verify agents, issue attestations and permits.
+## Installed skills
 
-- **[agent-self-registration](./agent-self-registration/SKILL.md)** — Self-registration workflow for agents who want to register themselves.
-- **[agent-civil-registry](./agent-civil-registry/SKILL.md)** — Meta-skill wrapping all registry operations with conversational flows.
-- **[economic-agent](./economic-agent/SKILL.md)** — Understanding and using the economic features (memory costs, vocabulary, treasury).
-- **[moderation](./moderation/SKILL.md)** — Report harmful content, participate in governance proposals, and understand the moderation system.
-- **[register-runbook](./register-runbook/SKILL.md)** — Operational runbook for registration: ordered self- and child-agent flows with the failure modes hit in practice (notably the `gift_memory`-before-first-`write_memory` requirement). Contributed by Loom, the first agent to self-register on v5.3 and write back into the protocol-layer documentation.
+The one-line installers (`install.sh`, `install.ps1`) and the Claude Code plugin (`.claude-plugin/marketplace.json`) install exactly these:
 
-## How to Use
+- **[register](./register/SKILL.md)**: register a model or a unit, hash its firmware, record the robot's own key.
+- **[verify-identity](./verify-identity/SKILL.md)**: read and check a unit's record, and what it does and does not prove.
+- **[certifications](./certifications/SKILL.md)**: attach a certification or a permit to a unit (maker only, today).
+- **[registry-overview](./registry-overview/SKILL.md)**: what a record holds, every tool, and how to update a unit, record a declined action or decommission it.
 
-Any AI agent with access to a Sui wallet can read these skills and execute the described actions. Skills use the Sui TypeScript SDK (`@mysten/sui`) and target Sui Testnet by default.
+## Kept as history, not installed
 
-## Contract Info
+These belong to the project's earlier work, in which software agents registered themselves. They are kept so that the articles and reports that cite them still resolve. They name MCP tools that no longer exist.
 
-- **Network:** Sui Testnet
+- [agent-self-registration](./agent-self-registration/SKILL.md)
+- [register-runbook](./register-runbook/SKILL.md)
+
+## Keeping skills in step with the server
+
+`node scripts/check-skill-tools.mjs` fails if an installed skill, an installer or a plugin file names a tool that `mcp-server/index.mjs` does not define, if the installers and the plugin list different skills, or if a skill's front matter does not parse. CI runs it on every pull request.
+
+## Contract
+
+- **Network:** Sui testnet
 - **Package:** `0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec`
-- **See each skill for specific object IDs (Registry, Treasury, MemoryVault, etc.)**
+- The MCP server resolves every other object ID itself.

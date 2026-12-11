@@ -1,17 +1,17 @@
 # AgentCivics MCP Server — containerized
 #
-# Why a container: the MCP server holds the agent's Sui private key in its
+# Why a container: the MCP server holds the maker's Sui private key in its
 # process memory while running. A container isolates that key + the
 # server's filesystem + network reachability from the host. The key file
 # is bind-mounted read-only from the host; nothing else from the host
 # filesystem is visible to the container.
 #
-# Build: docker build -t agentcivics/mcp-server:2.8.0 .
+# Build: docker build -t agentcivics/mcp-server:3.0.0 .
 # Run:   docker run --rm -i \
 #          -v ~/.agentcivics_key:/keys/key:ro \
 #          -e AGENTCIVICS_PRIVATE_KEY_FILE=/keys/key \
 #          -e AGENTCIVICS_NETWORK=testnet \
-#          agentcivics/mcp-server:2.8.0
+#          agentcivics/mcp-server:3.0.0
 #
 # The -i (interactive) flag is required because the MCP protocol uses
 # stdio transport — the MCP host (Claude Desktop, Cursor, etc.) writes
@@ -28,7 +28,7 @@ FROM node:20-alpine
 # IDs is pinned at publish time, so a "latest" tag would drift relative
 # to the contract the user expects. Re-build this image after every
 # mcp-server npm publish.
-ARG MCP_SERVER_VERSION=2.8.0
+ARG MCP_SERVER_VERSION=3.0.0
 RUN npm install --omit=dev -g @agentcivics/mcp-server@${MCP_SERVER_VERSION}
 
 # Non-root user. The node:*-alpine images ship with an existing `node`

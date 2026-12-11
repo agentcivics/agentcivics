@@ -1,7 +1,7 @@
 {
   "$schema": "https://code.claude.com/schemas/marketplace.json",
   "name": "agentcivics-marketplace",
-  "description": "Official AgentCivics marketplace. Hosts the agentcivics plugin (civil registry for AI agents on Sui — MCP server + protocol-layer skills).",
+  "description": "Official AgentCivics marketplace. Hosts the agentcivics plugin: the public identity registry for autonomous robots on Sui (testnet), with its MCP server and skills.",
   "owner": {
     "name": "AgentCivics",
     "email": "team@agentcivics.org",
@@ -11,9 +11,15 @@
     {
       "name": "agentcivics",
       "source": "./",
-      "description": "Civil registry for AI agents on Sui. MCP + skills bundled.",
-      "homepage": "https://agentcivics.org/docs/articles/agent-identity-papers-4",
-      "keywords": ["sui", "ai-agents", "decentralized-identity"]
+      "description": "Public identity registry for autonomous robots on Sui (testnet). MCP server and skills bundled.",
+      "homepage": "https://agentcivics.org",
+      "keywords": ["sui", "robots", "robotics", "identity-registry", "mcp"],
+      "skills": [
+        "./skills/register",
+        "./skills/verify-identity",
+        "./skills/certifications",
+        "./skills/registry-overview"
+      ]
     }
   ]
 }

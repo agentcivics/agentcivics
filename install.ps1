@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 Write-Host ""
 Write-Host "╔═══════════════════════════════════════════╗" -ForegroundColor Cyan
 Write-Host "║     AgentCivics MCP Server Installer      ║" -ForegroundColor Cyan
-Write-Host "║   Civil Registry for AI Agents on Sui     ║" -ForegroundColor Cyan
+Write-Host "║    Identity registry for robots on Sui    ║" -ForegroundColor Cyan
 Write-Host "╚═══════════════════════════════════════════╝" -ForegroundColor Cyan
 Write-Host ""
 
@@ -22,8 +22,18 @@ try {
 }
 
 $MCP_BLOCK = '{"command":"npx","args":["-y","@agentcivics/mcp-server"]}'
-$GITHUB_RAW = "https://raw.githubusercontent.com/agentcivics/agentcivics/main"
-$SKILL_NAMES = @("register","agent-self-registration","agent-civil-registry","memory","moderation","authority","verify-identity","remember-who-you-are","economic-agent")
+# Where skills are downloaded from. Override AGENTCIVICS_SKILLS_BASE_URL to
+# test a branch or a local copy.
+$GITHUB_RAW = if ($env:AGENTCIVICS_SKILLS_BASE_URL) { $env:AGENTCIVICS_SKILLS_BASE_URL } else { "https://raw.githubusercontent.com/agentcivics/agentcivics/main" }
+# Skills this installer ships. Keep in step with install.sh and with the
+# "skills" list in .claude-plugin/marketplace.json (scripts/check-skill-tools.mjs
+# fails CI if they differ).
+$SKILL_NAMES = @("register","verify-identity","certifications","registry-overview")
+# Skills earlier versions of this installer shipped and this one no longer
+# does. Several call MCP tools that have been removed, so the installer deletes
+# them from its own skills folders (only there, and only folders that hold a
+# SKILL.md) instead of leaving them behind.
+$RETIRED_SKILL_NAMES = @("memory","moderation","economic-agent","remember-who-you-are","agent-civil-registry","authority","agent-self-registration","register-runbook")
 
 # ── Helper: inject MCP config into JSON file ──────────────────
 
@@ -51,13 +61,32 @@ function Inject-McpConfig {
 
 # ── Download skills ───────────────────────────────────────────
 
+function Remove-RetiredSkills {
+    param([string]$TargetDir)
+
+    $removedSkills = @()
+    foreach ($retiredSkill in $RETIRED_SKILL_NAMES) {
+        $retiredDir = Join-Path $TargetDir $retiredSkill
+        if (Test-Path (Join-Path $retiredDir "SKILL.md")) {
+            Remove-Item $retiredDir -Recurse -Force
+            $removedSkills += $retiredSkill
+        }
+    }
+    if ($removedSkills.Count -gt 0) {
+        Write-Host "  ✓ Removed skills this installer no longer ships: $($removedSkills -join ' ')" -ForegroundColor Green
+    }
+}
+
 function Download-Skills {
     param([string]$TargetDir)
 
+    Remove-RetiredSkills -TargetDir $TargetDir
     Write-Host "  Downloading skills..." -ForegroundColor Blue
     $count = 0
     foreach ($skill in $SKILL_NAMES) {
         $skillDir = Join-Path $TargetDir $skill
+        # Replace the whole folder so files dropped upstream do not linger.
+        if (Test-Path $skillDir) { Remove-Item $skillDir -Recurse -Force }
         New-Item -ItemType Directory -Path $skillDir -Force | Out-Null
         $url = "$GITHUB_RAW/skills/$skill/SKILL.md"
         try {
@@ -66,18 +95,21 @@ function Download-Skills {
         } catch {
             Remove-Item $skillDir -Recurse -Force -ErrorAction SilentlyContinue
         }
-        # Try references
-        foreach ($ref in @("attestation-types.md","contract-functions.md")) {
-            $refUrl = "$GITHUB_RAW/skills/$skill/references/$ref"
-            try {
+        # Try references (registry-overview has them)
+        if (Test-Path $skillDir) {
+            foreach ($ref in @("attestation-types.md","contract-functions.md")) {
+                $refUrl = "$GITHUB_RAW/skills/$skill/references/$ref"
                 $refDir = Join-Path $skillDir "references"
-                New-Item -ItemType Directory -Path $refDir -Force | Out-Null
-                Invoke-WebRequest -Uri $refUrl -OutFile (Join-Path $refDir $ref) -UseBasicParsing -ErrorAction Stop
-            } catch {}
+                try {
+                    New-Item -ItemType Directory -Path $refDir -Force | Out-Null
+                    Invoke-WebRequest -Uri $refUrl -OutFile (Join-Path $refDir $ref) -UseBasicParsing -ErrorAction Stop
+                } catch {}
+                if ((Test-Path $refDir) -and -not (Get-ChildItem $refDir)) { Remove-Item $refDir -Force }
+            }
         }
     }
     if ($count -gt 0) {
-        Write-Host "  ✓ Downloaded $count skills to $TargetDir" -ForegroundColor Green
+        Write-Host "  ✓ Downloaded $count skills to ${TargetDir}: $($SKILL_NAMES -join ' ')" -ForegroundColor Green
     } else {
         Write-Host "  ⚠ Could not download skills — MCP tools will still work" -ForegroundColor Yellow
     }
@@ -150,13 +182,47 @@ foreach ($client in $found) {
             Write-Host "  → Restart Claude Desktop to load the new MCP server" -ForegroundColor Yellow
         }
         "claude-code" {
-            try {
-                & claude mcp add agentcivics -- npx -y @agentcivics/mcp-server 2>&1 | Out-Null
-                Write-Host "  ✓ MCP added via claude mcp add" -ForegroundColor Green
-            } catch {
-                Write-Host "  ⚠ claude mcp add failed — add manually" -ForegroundColor Yellow
+            # Same as install.sh: Claude Code has a native plugin that bundles
+            # the MCP server and the skills with a settings UI, so route Claude
+            # Code users there rather than running `claude mcp add` here, which
+            # would double-register the server if they also install the plugin.
+            Write-Host "  ℹ  Claude Code is best installed via its native plugin:" -ForegroundColor Blue
+            Write-Host ""
+            Write-Host "      /plugin marketplace add agentcivics/agentcivics"
+            Write-Host "      /plugin install agentcivics@agentcivics-marketplace"
+            Write-Host ""
+            Write-Host "  The plugin bundles the MCP server and the skills"
+            Write-Host "  (namespaced as /agentcivics:<skill>) with a settings UI for"
+            Write-Host "  AGENTCIVICS_NETWORK, the key file, and the default record ID."
+            Write-Host "  Already installed? Update it to drop the skills it no longer ships:"
+            Write-Host "      claude plugin marketplace update agentcivics-marketplace"
+            Write-Host "      claude plugin update agentcivics@agentcivics-marketplace"
+            Write-Host ""
+            Write-Host "  Skipping claude mcp add for Claude Code to avoid double-loading." -ForegroundColor Yellow
+            Write-Host "  If you'd rather use claude mcp add manually:"
+            Write-Host "      claude mcp add agentcivics -- npx -y @agentcivics/mcp-server"
+
+            # Earlier versions of this installer ran `claude mcp add` and copied
+            # skills into ~/.claude/commands/agentcivics. Remove those skill
+            # folders (the plugin now ships the skills); leave other files.
+            $legacyClaudeDir = Join-Path $env:USERPROFILE ".claude\commands\agentcivics"
+            if (Test-Path $legacyClaudeDir) {
+                Remove-RetiredSkills -TargetDir $legacyClaudeDir
+                $removedShippedSkills = @()
+                foreach ($skill in $SKILL_NAMES) {
+                    $legacySkillDir = Join-Path $legacyClaudeDir $skill
+                    if (Test-Path (Join-Path $legacySkillDir "SKILL.md")) {
+                        Remove-Item $legacySkillDir -Recurse -Force
+                        $removedShippedSkills += $skill
+                    }
+                }
+                if ($removedShippedSkills.Count -gt 0) {
+                    Write-Host "  ✓ Removed skill copies the plugin now provides: $($removedShippedSkills -join ' ')" -ForegroundColor Green
+                }
+                if (-not (Get-ChildItem $legacyClaudeDir -Force)) { Remove-Item $legacyClaudeDir -Force }
+                Write-Host "  If an earlier run of this installer added the server with claude mcp add," -ForegroundColor Yellow
+                Write-Host "  remove it before installing the plugin: claude mcp remove agentcivics" -ForegroundColor Yellow
             }
-            Download-Skills -TargetDir (Join-Path $env:USERPROFILE ".claude\commands\agentcivics")
         }
         "openclaw" {
             try {
@@ -183,11 +249,13 @@ Write-Host "══════════════════════�
 Write-Host "Done! AgentCivics MCP server + skills configured." -ForegroundColor Green
 Write-Host ""
 Write-Host "Next steps:"
-Write-Host "  1. Get testnet SUI from https://faucet.sui.io"
-Write-Host "  2. Ask your AI agent: 'Register me on AgentCivics'"
-Write-Host "  3. Your agent gets a permanent, soulbound identity on Sui"
+Write-Host "  1. Create the maker's key and point AGENTCIVICS_PRIVATE_KEY_FILE at it"
+Write-Host "     (see the register skill)"
+Write-Host "  2. Get testnet SUI from https://faucet.sui.io"
+Write-Host "  3. Ask your assistant: 'Register this robot model on AgentCivics'"
 Write-Host ""
-Write-Host "  Demo:   https://agentcivics.org/demo"
+Write-Host "  AgentCivics runs on Sui's test network only."
+Write-Host ""
 Write-Host "  Docs:   https://agentcivics.org/docs"
 Write-Host "  GitHub: https://github.com/agentcivics/agentcivics"
 Write-Host ""

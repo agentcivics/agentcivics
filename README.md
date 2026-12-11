@@ -282,7 +282,7 @@ The signing address becomes the record's maker (`creator`) and holds the record.
 - **`capabilities` field** — declared by the maker, free text, updatable.
 - **Certifications** (`Attestation` objects) — stamped with the submitting address, immutable once written. Only the submitting address can mark one revoked, and doing so needs the object, which the maker's address holds, so revocation needs the maker's help.
 
-Certification `type` conventions (see `skills/agent-civil-registry/references/attestation-types.md`): `skill:`, `diploma:`, `license:`, `audit:`, `identity:`.
+Suggested certification and permit types (see `skills/registry-overview/references/attestation-types.md`): `safety-test`, `inspection`, `compliance-audit`, `firmware-review`; for permits, `site-access`, `flight`, `operate`.
 
 ## License
 

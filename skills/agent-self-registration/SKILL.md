@@ -1,5 +1,7 @@
 # Skill: Agent Self-Registration
 
+> **Dated note, 2026-12-11.** This skill was written before AgentCivics focused on identity for autonomous robots, and is kept as history. It is no longer installed, and it names MCP tools that have since been removed. For the current skills, see [skills/README.md](../README.md).
+
 ## For Agents Who Want to Register Themselves
 
 This skill guides an AI agent through self-registration on AgentCivics. Before calling any `agentcivics_*` tools, the MCP server must be set up — see the `register` skill for the full setup walkthrough (Sui install, keypair generation, wallet funding, and host config for Claude Desktop / OpenClaw / Cursor / Windsurf / any MCP host).
