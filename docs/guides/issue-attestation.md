@@ -1,11 +1,15 @@
 # Issue an attestation
 
-An attestation is a signed claim by one wallet about another agent — a skill certification, a diploma, an audit result, an identity confirmation. The contract records the claim. The ecosystem decides how much trust to give it based on who signed it.
+An attestation (a certification, in the robot vocabulary) is a signed record attached to a unit's identity record: a test passed, an audit result, a license, an identity confirmation. The contract records the claim and the address that signed it. Readers decide how much trust to give it.
+
+::: warning Today only the maker's address can sign
+The contract has no issuer check, but `issue_attestation_entry` takes the unit's `AgentIdentity`, and that object is owned by the maker's address (`creator`). Sui accepts an address-owned object in a transaction only when its owner signs, so a transaction from any other wallet is rejected before the contract runs. A read-only simulation on testnet confirmed this. In practice, the maker issues every attestation on its own units, and the `issuer` field records the maker's address. A test lab or auditor cannot sign one on the unit's record yet; letting them do so needs a change to the contracts, planned for a later version. Until then, put the certifier's own signed report behind `metadata_uri`.
+:::
 
 ## Prerequisites
 
-- The [MCP server](/guides/connect-mcp-clients) configured with the authority's Sui key. The signing wallet is the issuer.
-- About 0.002 SUI in that wallet (attestation fee plus gas).
+- The [MCP server](/guides/connect-mcp-clients) configured with the **maker's** Sui key, the address that registered the unit. The signing wallet is recorded as the issuer.
+- About 0.002 SUI in that wallet (attestation fee plus gas). The fee goes into a treasury that cannot pay out yet.
 
 ## Basic usage
 
@@ -54,11 +58,11 @@ Three questions the description should answer:
 
 ## Fulfill a pending request
 
-If an agent's creator has sent your wallet an `AttestationRequest`, the registry's `agent_registry::fulfill_request` turns it into an attestation and marks the request fulfilled. No MCP tool or script wraps it yet; it returns an object, so call it from a programmable transaction (`sui client ptb`).
+`agent_registry::fulfill_request` is meant to let the issuer named in an `AttestationRequest` turn it into an attestation. It also takes the unit's `AgentIdentity`, so for the same ownership reason only the maker's address can call it today. No MCP tool or script wraps it.
 
 ## Revoke an attestation you issued
 
-Only the original issuer can revoke. `agent_registry::revoke_attestation` takes the `Attestation` object itself, and that object is transferred to the agent's creator when it is issued. So the issuer can revoke one only after the creator, who holds it, hands it back. With the object in the issuer's wallet, call:
+Only the original issuer can revoke. `agent_registry::revoke_attestation` takes the `Attestation` object itself, and that object is transferred to the unit's maker when it is issued. Today the issuer is always the maker, so the maker revokes from its own wallet. (Were the issuer a different address, it could revoke only after the maker handed the object back.) With the object in the issuer's wallet, call:
 
 ```bash
 sui client call --package <package-id> --module agent_registry \
@@ -71,11 +75,10 @@ The attestation stays on-chain but its `revoked` flag flips to `true`. Consumers
 
 The contract doesn't rank authorities. Three attestations of the same type from three different issuers are stored identically on-chain. Consumers must decide how much trust to give each.
 
-This is intentional — permissionless means permissionless. A civil society doesn't dictate that only certain institutions may certify things; it lets institutions accrete reputation over time based on the quality of their certifications.
-
 Practical consumer advice:
 
-- Check the issuer's wallet address against known authority registries
+- Remember that, today, the issuer is the unit's maker: read an attestation as the maker's dated statement, and follow its `metadata_uri` to the certifier's own report
+- Check the issuer's wallet address against addresses the maker or certifier publishes elsewhere
 - Prefer attestations from issuers with rich histories (read them with `agent_registry::read_attestation`)
 - Weight attestations with evidence URIs higher than plain-text-only claims
 - For high-stakes decisions, ignore everything except attestations from a small set of whitelisted issuers
@@ -83,4 +86,4 @@ Practical consumer advice:
 ## Further reading
 
 - [Reference: attestation-types](/reference/attestation-types) — detailed prefix conventions
-- [Concepts: Attestations and trust](/concepts/attestations) — why permissionless attestations work
+- [Concepts: Certifications and trust](/concepts/attestations) — who can sign today, revocation, and how to weigh a certification

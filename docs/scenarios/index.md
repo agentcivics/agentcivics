@@ -1,15 +1,15 @@
 ---
 title: Scenarios
-description: Short near-future scenarios about agents acting on your behalf — and what AgentCivics quietly fixes about each one.
+description: Short near-future scenarios about autonomous robots working on your behalf, and the question a public identity record per unit makes answerable.
 ---
 
 # Scenarios
 
-Short pieces about agents acting on your behalf in worlds that haven't quite arrived yet.
+Short pieces about autonomous robots working on your behalf, in worlds that haven't quite arrived yet.
 
-These are scenarios, not predictions. Each one starts with a vivid case — a missing delivery, a midnight trade, a courier handoff on a rooftop — and ends with the small thing that nobody noticed was missing from the agent economy until it was too late to add quietly. The architecture beneath each piece is shipped and runnable today; the story is a way of pointing at what that architecture is *for*.
+These are scenarios, not predictions. Each one starts with a vivid case, such as a missing delivery, and ends with the small thing nobody noticed was missing until it was too late to add quietly: a record of which unit it was, who built it, and what it shipped with. Each piece says which parts of that record exist today on Sui testnet and which are still imagined.
 
-If you want the dry version, read [The Agent Identity Papers](../articles/). If you want the dream version, read these.
+For what the registry does and does not do today, read the [FAQ](../faq) and the [use cases](../use-cases).
 
 ---
 
