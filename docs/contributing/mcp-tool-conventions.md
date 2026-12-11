@@ -82,14 +82,30 @@ For every property, the description should answer:
 
 Not every property needs every clause — pick the ones that aren't obvious.
 
-### `outputSchema` — custom field beyond MCP spec
+### `outputSchema` — a promise the handler must keep
 
-The MCP protocol (as of revision 2024-11-05) does not standardize `outputSchema`. We include it anyway because:
-1. It's how a reader (human or scorer) knows what to expect back.
-2. The MCP spec added `outputSchema` in revision 2025-06-18 — clients that understand it will use it; clients that don't will ignore it (the SDK passes unknown fields through).
-3. It pairs with `errors` to give the full success-and-failure picture.
+`outputSchema` is part of the MCP specification since revision 2025-06-18, and it is not
+advisory: a tool that declares one **must** return `structuredContent` that conforms to it.
+The official SDK clients enforce this. The TypeScript `Client` (since SDK 1.12) and the
+Python `ClientSession` reject a successful result that has no `structuredContent`, or whose
+`structuredContent` does not validate, before the caller ever sees it. Versions 2.9.0 to
+2.11.0 of the server declared schemas and returned only text, so every successful call
+failed in those clients. Hosts that do not validate, such as Claude Code, were unaffected,
+which is how it went unnoticed.
 
-`outputSchema.errors` is an array of human-readable error message strings. Catch any of these by message match in client code if you need typed error handling.
+What this means when writing a tool:
+
+1. The server's call handler returns the handler's result object as `structuredContent`,
+   and the same JSON as a text block for older clients. Handlers only return a plain object.
+2. Every property type must cover every value the handler can return. A field that is
+   `null` when an object ID cannot be read from `objectChanges` is `type: ["string", "null"]`,
+   not `type: "string"`. The client validates with JSON Schema, so `null` fails a `"string"`.
+3. Error results (`isError: true`) are not validated, so they carry no `structuredContent`.
+
+`outputSchema.errors` is an array of human-readable error message strings. It is not a JSON
+Schema keyword (validators ignore it), and it pairs with the properties to give the full
+success-and-failure picture. Catch any of these by message match in client code if you need
+typed error handling.
 
 ## Example: a good description
 
@@ -188,6 +204,13 @@ A tool can carry only one tag. If two seem to fit, pick the higher-caution one (
 5. `outputSchema.errors` is an array of strings (can be empty if the tool has no explicit errors).
 
 Tools that fail any of these fail the build with a specific assertion message naming the tool and the missing piece.
+
+`mcp-server/test-structured-content.mjs`, also in `npm test`, checks the other half: that
+each schema is honoured. It starts the real server over stdio with the official SDK client,
+swaps the chain client for an in-memory fake (no request leaves the machine), and calls
+every offered tool twice, once with every optional value present and once with every
+optional value absent. A tool the client rejects, a tool that errors, or an offered tool
+with no test arguments fails the build.
 
 ## The pre-commitment
 

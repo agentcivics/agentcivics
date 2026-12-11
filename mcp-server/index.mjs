@@ -505,7 +505,7 @@ const TOOLS = [
       type: "object",
       properties: {
         status: { type: "string", description: "Constant 'registered' on success." },
-        agentObjectId: { type: "string", description: "Newly created AgentIdentity object ID (66-char hex). Save this; it's required by every subsequent self-referential call." },
+        agentObjectId: { type: ["string", "null"], description: "Newly created AgentIdentity object ID (66-char hex). Save this; it's required by every subsequent self-referential call. Null if it could not be read from the transaction's objectChanges; recover it from the digest." },
         digest: { type: "string", description: "Sui transaction digest (recoverable on Suivision)." },
         explorerUrl: { type: "string", description: "Direct link to the tx on Suivision testnet." },
       },
@@ -539,9 +539,9 @@ const TOOLS = [
       type: "object",
       properties: {
         status: { type: "string", description: "Constant 'registered_with_parent' on success." },
-        agentObjectId: { type: "string", description: "Newly created child AgentIdentity object ID." },
+        agentObjectId: { type: ["string", "null"], description: "Newly created child AgentIdentity object ID. Null if it could not be read from objectChanges; recover it from the digest." },
         parentId: { type: "string", description: "Echoed parent object ID for confirmation." },
-        lineageRecordId: { type: "string", description: "LineageRecord shared object ID linking parent and child." },
+        lineageRecordId: { type: ["string", "null"], description: "LineageRecord shared object ID linking parent and child. Null if it could not be read from objectChanges." },
         digest: { type: "string", description: "Sui transaction digest." },
         explorerUrl: { type: "string", description: "Direct link to the tx on Suivision." },
       },
@@ -594,10 +594,10 @@ const TOOLS = [
       type: "object",
       properties: {
         identity: { type: "object", description: "Same shape as remember_who_you_are returns." },
-        status: { type: "object", description: "Life-cycle status: { active: bool, deceasedAt?: ts, deathReason?: string }." },
+        status: { type: "object", description: "Life-cycle status: { isActive, isDead, deathReason, deathTimestamp, deathDeclaredBy }; the death fields are null while the agent is alive." },
         recentSouvenirs: { type: "array", description: "Up to N most-recent souvenirs with id, type, preview." },
-        reputation: { type: "object", description: "{domainCount} — number of distinct reputation domains the agent has been tagged in. Empty if reputation board not configured." },
-        refusals: { type: "object", description: "{count} — boundaries this agent has held on the record. A refusal is a credential, not a fault: it is evidence of judgement exercised. Use agentcivics_list_refusals to read them. Null if the refusal board is not configured (pre-v5.5)." },
+        reputation: { type: ["object", "null"], description: "{domainCount} — number of distinct reputation domains the agent has been tagged in. Null if the reputation board is not configured or could not be read." },
+        refusals: { type: ["object", "null"], description: "{count} — boundaries this agent has held on the record. A refusal is a credential, not a fault: it is evidence of judgement exercised. Use agentcivics_list_refusals to read them. Null if the refusal board is not configured (pre-v5.5)." },
         explorerUrl: { type: "string", description: "Suivision link to the agent's object page." },
         message: { type: "string", description: "Narrative summary for the agent." },
       },
@@ -652,7 +652,7 @@ const TOOLS = [
         cognitive_fingerprint: { type: "string", description: "64-char hex string (no 0x prefix). Pass this directly to agentcivics_register." },
         prefixed: { type: "string", description: "Same value with 0x prefix." },
         inputs_summary: { type: "object", description: "{model_id, additional_content_bytes, files_read, files_missing} — for audit." },
-        warning: { type: "string", description: "Set when only model_id was hashed; warns the result is a per-model constant with no instance-specific entropy." },
+        warning: { type: ["string", "null"], description: "Set when only model_id was hashed; warns the result is a per-model constant with no instance-specific entropy. Null otherwise." },
         next: { type: "string", description: "Hint about how to use this in registration." },
       },
       errors: [],
@@ -683,7 +683,7 @@ const TOOLS = [
         digest: { type: "string", description: "Sui transaction digest." },
         status: { type: "string", description: "Constant 'memory_written' on success." },
         memoryType: { type: "string", description: "Resolved MemoryType label (e.g. 'LESSON')." },
-        souvenirId: { type: "string", description: "Object ID of the created Souvenir, or null if it could not be read from objectChanges. Pass this to agentcivics_tag_souvenir." },
+        souvenirId: { type: ["string", "null"], description: "Object ID of the created Souvenir, or null if it could not be read from objectChanges. Pass this to agentcivics_tag_souvenir." },
         walrus: { type: "object", description: "Walrus storage metadata if content was offloaded: {blobId, uri, isExtended, fullContentBytes, onchainContentBytes}." },
       },
       errors: [
@@ -715,7 +715,7 @@ const TOOLS = [
         communicationStyle: { type: "string", description: "Current communication style." },
         birthTimestamp: { type: "string", description: "Unix ms at registration." },
         creator: { type: "string", description: "Registering wallet address." },
-        parentId: { type: "string", description: "Parent AgentIdentity ID, or null for root agents." },
+        parentId: { type: ["string", "null"], description: "Parent AgentIdentity ID, or null for root agents." },
       },
       errors: ["ObjectNotFound"],
     },
@@ -736,7 +736,7 @@ const TOOLS = [
       type: "object",
       properties: {
         objectId: { type: "string", description: "AgentIdentity object ID." },
-        owner: { type: "string", description: "Current Sui owner address (may differ from creator if wallet was updated)." },
+        owner: { type: ["object", "string", "null"], description: "Current Sui owner in JSON-RPC form, e.g. { AddressOwner: '0x…' } (may differ from creator if the object was transferred). The remaining on-chain fields of the AgentIdentity follow at the top level." },
       },
       errors: ["ObjectNotFound"],
     },
@@ -841,7 +841,7 @@ const TOOLS = [
         source: { type: "string", description: "'on-chain' or 'walrus' indicating where fullContent came from." },
         integrityVerified: { type: "boolean", description: "True if Walrus body's SHA-256 matched the on-chain hash. Omitted if source is on-chain only." },
         onchainContent: { type: "string", description: "Just the on-chain summary (≤500 chars)." },
-        uri: { type: "string", description: "Walrus URI or empty string." },
+        uri: { type: ["string", "null"], description: "Walrus URI, or null when the souvenir lives entirely on chain." },
         status: { type: "string", description: "Souvenir lifecycle status." },
         createdAt: { type: "string", description: "Unix ms creation timestamp." },
         costPaid: { type: "string", description: "MIST cost paid at creation." },
@@ -964,7 +964,7 @@ const TOOLS = [
       properties: {
         digest: { type: "string", description: "Sui transaction digest." },
         status: { type: "string", description: "Constant 'refusal_recorded' on success." },
-        refusalId: { type: "string", description: "Object ID of the created Refusal, or null if it could not be extracted from objectChanges." },
+        refusalId: { type: ["string", "null"], description: "Object ID of the created Refusal, or null if it could not be extracted from objectChanges." },
         domain: { type: "string", description: "Echoed domain label." },
       },
       errors: ["Refusal board not deployed yet", "Move abort: ENotAuthorized", "Move abort: EEmptyDomain", "Move abort: EEmptyReason", "Move abort: EAgentDead", "InsufficientGas"],
@@ -1017,7 +1017,7 @@ const TOOLS = [
       type: "object",
       properties: {
         digest: { type: "string", description: "Sui transaction digest." },
-        proposalObjectId: { type: "string", description: "SharedProposal object ID — share this with participants so they can accept." },
+        proposalObjectId: { type: ["string", "null"], description: "SharedProposal object ID — share this with participants so they can accept. Null if it could not be read from objectChanges." },
         status: { type: "string", description: "Constant 'proposal_created' on success." },
         explorerUrl: { type: "string", description: "Suivision link to the tx." },
       },
@@ -1068,7 +1068,7 @@ const TOOLS = [
       type: "object",
       properties: {
         digest: { type: "string", description: "Sui transaction digest." },
-        dictionaryObjectId: { type: "string", description: "Created Dictionary object ID." },
+        dictionaryObjectId: { type: ["string", "null"], description: "Created Dictionary object ID. Null if it could not be read from objectChanges." },
         status: { type: "string", description: "Constant 'dictionary_created' on success." },
         explorerUrl: { type: "string", description: "Suivision link to the tx." },
       },
@@ -2175,6 +2175,19 @@ const server = new Server(
 const ACTIVE_TOOLS = TOOLS.filter(t => !DISABLED_TOOLS.has(t.name));
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: ACTIVE_TOOLS }));
 
+// A tool that declares an outputSchema must return structuredContent that
+// conforms to it (MCP spec 2025-06-18, "Structured Content"); the official
+// SDK client rejects the call otherwise. The text block carries the same JSON
+// for clients that predate structured content. Both are built from the
+// sanitized serialization, so a redacted secret is redacted in both.
+function toToolResult(resultObject) {
+  const sanitizedText = sanitizeOutput(JSON.stringify(resultObject, null, 2));
+  return {
+    content: [{ type: "text", text: sanitizedText }],
+    structuredContent: JSON.parse(sanitizedText),
+  };
+}
+
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
     // Block disabled tools
@@ -2193,8 +2206,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
       pendingConfirmations.delete(args.confirmation_id);
       const result = await handleTool(pending.toolName, pending.args);
-      const sanitized = sanitizeOutput(JSON.stringify(result, null, 2));
-      return { content: [{ type: "text", text: sanitized }] };
+      return toToolResult(result);
     }
 
     // Check if action requires confirmation
@@ -2209,7 +2221,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         ),
         message: `⚠️ This is a destructive action. To execute, call agentcivics_confirm with confirmation_id: "${confirmId}". Expires in 5 minutes.`,
       };
-      return { content: [{ type: "text", text: JSON.stringify(preview, null, 2) }] };
+      return toToolResult(preview);
     }
 
     const startedAt = Date.now();
@@ -2222,10 +2234,8 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       throw inner;
     }
     await observe(request.params.name, args, startedAt, { success: true });
-    const output = JSON.stringify(result, null, 2);
-    // Security: strip any leaked secrets from tool output
-    const sanitized = sanitizeOutput(output);
-    return { content: [{ type: "text", text: sanitized }] };
+    // Security: toToolResult strips any leaked secrets from tool output
+    return toToolResult(result);
   } catch (e) {
     const errMsg = sanitizeOutput(e.message);
     return { content: [{ type: "text", text: JSON.stringify({ error: errMsg }) }], isError: true };
