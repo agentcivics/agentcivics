@@ -63,8 +63,8 @@ description = "Scan the canonical testnet registry for candidate-§5 registratio
 run = "node scripts/check-candidates.mjs"
 
 [tasks.mcp-docker-build]
-description = "Build the AgentCivics MCP server Docker image (mcp-server/Dockerfile). Pulls @agentcivics/mcp-server from npm at the pinned version; nothing from local source is baked in. After build: docker run --rm -i -v ~/.agentcivics_key:/keys/key:ro -e AGENTCIVICS_PRIVATE_KEY_FILE=/keys/key agentcivics/mcp-server:2.8.0 . Full guide: docs/guides/run-mcp-in-container.md."
-run = "cd mcp-server && docker build -t agentcivics/mcp-server:2.8.0 -t agentcivics/mcp-server:latest ."
+description = "Build the AgentCivics MCP server Docker image (mcp-server/Dockerfile). Pulls @agentcivics/mcp-server from npm at the pinned version; nothing from local source is baked in. After build: docker run --rm -i -v ~/.agentcivics_key:/keys/key:ro -e AGENTCIVICS_PRIVATE_KEY_FILE=/keys/key agentcivics/mcp-server:3.0.0 . Full guide: docs/guides/run-mcp-in-container.md."
+run = "cd mcp-server && docker build -t agentcivics/mcp-server:3.0.0 -t agentcivics/mcp-server:latest ."
 
 [tasks.mcp-docker-run]
 description = "Run the AgentCivics MCP server container interactively for a smoke test (lists tools then exits). Uses ~/.agentcivics_key as the keystore by default; override with AGENTCIVICS_KEY_FILE env var."
@@ -78,7 +78,7 @@ echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | docker run --rm -i \\
   -v "$KEY_FILE":/keys/key:ro \\
   -e AGENTCIVICS_PRIVATE_KEY_FILE=/keys/key \\
   -e AGENTCIVICS_NETWORK=testnet \\
-  agentcivics/mcp-server:2.8.0 | head -c 2000
+  agentcivics/mcp-server:3.0.0 | head -c 2000
 """
 
 # ── Sui environment switching ─────────────────────────────────────────

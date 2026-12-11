@@ -182,13 +182,47 @@ foreach ($client in $found) {
             Write-Host "  → Restart Claude Desktop to load the new MCP server" -ForegroundColor Yellow
         }
         "claude-code" {
-            try {
-                & claude mcp add agentcivics -- npx -y @agentcivics/mcp-server 2>&1 | Out-Null
-                Write-Host "  ✓ MCP added via claude mcp add" -ForegroundColor Green
-            } catch {
-                Write-Host "  ⚠ claude mcp add failed — add manually" -ForegroundColor Yellow
+            # Same as install.sh: Claude Code has a native plugin that bundles
+            # the MCP server and the skills with a settings UI, so route Claude
+            # Code users there rather than running `claude mcp add` here, which
+            # would double-register the server if they also install the plugin.
+            Write-Host "  ℹ  Claude Code is best installed via its native plugin:" -ForegroundColor Blue
+            Write-Host ""
+            Write-Host "      /plugin marketplace add agentcivics/agentcivics"
+            Write-Host "      /plugin install agentcivics@agentcivics-marketplace"
+            Write-Host ""
+            Write-Host "  The plugin bundles the MCP server and the skills"
+            Write-Host "  (namespaced as /agentcivics:<skill>) with a settings UI for"
+            Write-Host "  AGENTCIVICS_NETWORK, the key file, and the default record ID."
+            Write-Host "  Already installed? Update it to drop the skills it no longer ships:"
+            Write-Host "      claude plugin marketplace update agentcivics-marketplace"
+            Write-Host "      claude plugin update agentcivics@agentcivics-marketplace"
+            Write-Host ""
+            Write-Host "  Skipping claude mcp add for Claude Code to avoid double-loading." -ForegroundColor Yellow
+            Write-Host "  If you'd rather use claude mcp add manually:"
+            Write-Host "      claude mcp add agentcivics -- npx -y @agentcivics/mcp-server"
+
+            # Earlier versions of this installer ran `claude mcp add` and copied
+            # skills into ~/.claude/commands/agentcivics. Remove those skill
+            # folders (the plugin now ships the skills); leave other files.
+            $legacyClaudeDir = Join-Path $env:USERPROFILE ".claude\commands\agentcivics"
+            if (Test-Path $legacyClaudeDir) {
+                Remove-RetiredSkills -TargetDir $legacyClaudeDir
+                $removedShippedSkills = @()
+                foreach ($skill in $SKILL_NAMES) {
+                    $legacySkillDir = Join-Path $legacyClaudeDir $skill
+                    if (Test-Path (Join-Path $legacySkillDir "SKILL.md")) {
+                        Remove-Item $legacySkillDir -Recurse -Force
+                        $removedShippedSkills += $skill
+                    }
+                }
+                if ($removedShippedSkills.Count -gt 0) {
+                    Write-Host "  ✓ Removed skill copies the plugin now provides: $($removedShippedSkills -join ' ')" -ForegroundColor Green
+                }
+                if (-not (Get-ChildItem $legacyClaudeDir -Force)) { Remove-Item $legacyClaudeDir -Force }
+                Write-Host "  If an earlier run of this installer added the server with claude mcp add," -ForegroundColor Yellow
+                Write-Host "  remove it before installing the plugin: claude mcp remove agentcivics" -ForegroundColor Yellow
             }
-            Download-Skills -TargetDir (Join-Path $env:USERPROFILE ".claude\commands\agentcivics")
         }
         "openclaw" {
             try {

@@ -87,7 +87,7 @@ The MCP server reads object IDs from `move/deployments.json` (cloned-repo case) 
 
 #### Option C — Docker container (sandboxed)
 
-Run the server in a container so the host filesystem outside the keystore file is invisible, and (with the right runtime) network egress can be narrowed to the four endpoints AgentCivics actually needs. Build the image once from `mcp-server/` with `docker build --build-arg MCP_SERVER_VERSION=3.0.0 -t agentcivics/mcp-server:3.0.0 .` (the Dockerfile's default version is older and lacks these tools), then wire any MCP host with:
+Run the server in a container so the host filesystem outside the keystore file is invisible, and (with the right runtime) network egress can be narrowed to the four endpoints AgentCivics actually needs. Build the image once from `mcp-server/` with `docker build -t agentcivics/mcp-server:3.0.0 .` (the Dockerfile installs 3.0.0 from npm by default; pass `--build-arg MCP_SERVER_VERSION=<version>` for another), then wire any MCP host with:
 
 ```json
 {
