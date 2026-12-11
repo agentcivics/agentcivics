@@ -109,6 +109,9 @@ export function createSuiCompatClient() {
         : [];
       return { digest: FAKE_DIGEST, effects: { status: { status: "success" } }, objectChanges };
     },
+    async waitForTransaction({ digest }) {
+      return { digest };
+    },
     async getBalance() {
       return { totalBalance: "1000000000" };
     },

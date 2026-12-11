@@ -396,12 +396,52 @@ function checkPrivacy(content) {
   return warnings;
 }
 
+// How long a write waits for the fullnode to serve the transaction it just
+// executed. Execution returns once validators have certified the effects; the
+// fullnode the reads go to can serve them a moment later. Without the wait, a
+// read straight after a write missed it (record_refusal then list_refusals
+// returned zero) and a second write could pick up a stale object version.
+const WRITE_READABLE_TIMEOUT_MS = Number(process.env.AGENTCIVICS_WRITE_READABLE_TIMEOUT_MS) || 30_000;
+
+// Thrown when a transaction executed successfully but the fullnode did not
+// serve it within WRITE_READABLE_TIMEOUT_MS. The write is on chain: the
+// message says so, carries the digest and any created object IDs, and tells
+// the caller not to send it again (a retried register is a second agent).
+class TransactionNotYetReadableError extends Error {
+  constructor(executionResult, waitError) {
+    const digest = executionResult.digest;
+    const createdObjectIds = (executionResult.objectChanges || [])
+      .filter((change) => change.type === "created")
+      .map((change) => `${change.objectId} (${String(change.objectType || "").split("::").slice(-2).join("::")})`);
+    super(
+      `The transaction succeeded on chain (digest ${digest}) but the fullnode did not serve it within ` +
+      `${WRITE_READABLE_TIMEOUT_MS / 1000}s (${waitError?.message || waitError}). Do NOT send it again: it is not lost, ` +
+      `and repeating it would apply it twice. ` +
+      (createdObjectIds.length > 0 ? `Created objects: ${createdObjectIds.join(", ")}. ` : "") +
+      `Reads may not reflect it yet; check ${EXPLORER_BASE}/txblock/${digest} and retry the read in a moment.`,
+    );
+    this.name = "TransactionNotYetReadableError";
+    this.digest = digest;
+  }
+}
+
+// Every write goes through here: sign, execute, then wait until the fullnode
+// can serve the transaction, so whatever the caller reads next reflects it.
+// A transaction that fails on chain throws before the wait (sui-compat checks
+// the execution status); one that succeeds but is not yet readable throws
+// TransactionNotYetReadableError, which still names the digest.
 async function execTx(tx) {
   if (!keypair) throw new Error("No private key configured. Set AGENTCIVICS_PRIVATE_KEY env var.");
-  return client.signAndExecuteTransaction({
+  const executionResult = await client.signAndExecuteTransaction({
     signer: keypair, transaction: tx,
     options: { showEffects: true, showObjectChanges: true }
   });
+  try {
+    await client.waitForTransaction({ digest: executionResult.digest, timeout: WRITE_READABLE_TIMEOUT_MS });
+  } catch (waitError) {
+    throw new TransactionNotYetReadableError(executionResult, waitError);
+  }
+  return executionResult;
 }
 
 async function getObjectFields(id) {
@@ -2107,7 +2147,7 @@ async function handleTool(name, args) {
       });
       tx.setSender(keypair.toSuiAddress());
       tx.setGasBudget(50_000_000);
-      const result = await client.signAndExecuteTransaction({ signer: keypair, transaction: tx, options: { showEffects: true, showObjectChanges: true } });
+      const result = await execTx(tx);
       const reportObj = result.objectChanges?.find(c => c.type === "created" && c.objectType?.includes("ContentReport"));
       return { status: "reported", digest: result.digest, reportId: reportObj?.objectId, staked: REPORT_STAKE_SUI };
     }
@@ -2145,7 +2185,7 @@ async function handleTool(name, args) {
       });
       tx.setSender(keypair.toSuiAddress());
       tx.setGasBudget(50_000_000);
-      const result = await client.signAndExecuteTransaction({ signer: keypair, transaction: tx, options: { showEffects: true, showObjectChanges: true } });
+      const result = await execTx(tx);
       const proposalObj = result.objectChanges?.find(c => c.type === "created" && c.objectType?.includes("ModerationProposal"));
       return { status: "proposal_created", digest: result.digest, proposalId: proposalObj?.objectId, action: actionLabels[args.action], votingPeriod: "48 hours" };
     }

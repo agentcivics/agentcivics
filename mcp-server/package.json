@@ -48,7 +48,7 @@
   },
   "license": "MIT",
   "scripts": {
-    "test": "node test-server-logic.mjs && node test-startup.mjs && node test-tool-conventions.mjs && node test-structured-content.mjs",
+    "test": "node test-server-logic.mjs && node test-startup.mjs && node test-tool-conventions.mjs && node test-structured-content.mjs && node test-write-visibility.mjs",
     "prepublishOnly": "node copy-deployments.mjs"
   }
 }

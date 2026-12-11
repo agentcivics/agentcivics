@@ -45,15 +45,20 @@ If 0.01 was the intended parameter, the correct fix is the opposite direction �
 contract upgrade — and §6.3 of the design note (discharge economics) changes with it.
 This was a judgement call, not a settled fact.
 
-### 1.3 — Should `execTx` wait for finality?
+### 1.3 — Should `execTx` wait for finality? — **decided 2026-12-11: yes**
 
-Write tools return as soon as the transaction executes. `devInspect` against a shared
-object does not see the write immediately, so a write-then-read in the same breath misses
-it — recording a refusal and then listing refusals returns zero. Real, reproducible, and
-not specific to refusals.
+Write tools returned as soon as the transaction executed. The fullnode serves it a moment
+later, so a write-then-read in the same breath missed it — recording a refusal and then
+listing refusals returned zero. Real, reproducible, and not specific to refusals.
 
-Adding a wait to one tool would be inconsistent; adding it everywhere slows every write.
-Left as-is and documented rather than papered over. Worth a deliberate call.
+**Decision (Michaël, 2026-12-11):** every write waits until it can be read back, shipped in
+`@agentcivics/mcp-server` 2.12.1 (#103). `execTx` calls `waitForTransaction` on the digest
+before returning, and the two moderation writes that bypassed `execTx` now go through it.
+The wait is bounded by `AGENTCIVICS_WRITE_READABLE_TIMEOUT_MS` (default 30 s). If it runs
+out, the tool fails with an error that says the transaction succeeded, names the digest and
+the created objects, and says not to send it again — a timed-out wait never hides a write
+that landed. The cost is the fullnode's catch-up time on every write, typically well under a
+second. `mcp-server/test-write-visibility.mjs` holds it in place.
 
 ---
 
