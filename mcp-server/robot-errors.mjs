@@ -42,7 +42,7 @@ export const ROBOT_ABORT_CODES = {
   42: { name: "ENominatingCustodian", modules: ["unit"], sentence: "The custodian cannot nominate itself as the next operator." },
   43: { name: "EModelRequired", modules: ["unit"], sentence: "This unit belongs to a model, so the call must name the model (or the unit has none and the call named one)." },
   44: { name: "ENoRobotKey", modules: ["unit"], sentence: "This unit has no robot key to revoke." },
-  45: { name: "EFeeAboveMaximum", modules: ["unit_records"], sentence: "The fee rose above the most you agreed to pay while the transaction was on its way, so the contract refused it. No fee was taken; the gas was paid." },
+  45: { name: "EFeeAboveMaximum", modules: ["unit_records"], sentence: "The fee rose above the most you agreed to pay while the transaction was on its way, so the contract refused it. No fee was taken. If this came back from the simulation before signing, nothing was paid; if it came back after sending, the gas was paid." },
   46: { name: "ENotThisPackage", modules: ["config"], sentence: "That upgrade key is not this package's, or it was already used for an upgrade." },
   47: { name: "EUpgradeCapNotDeposited", modules: ["config"], sentence: "The registry is not open yet: the council has not finished setting it up (its upgrade key is not deposited). No write can succeed until it is." },
   48: { name: "EUpgradeCapAlreadyDeposited", modules: ["config"], sentence: "The upgrade key is already deposited." },

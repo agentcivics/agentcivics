@@ -70,18 +70,26 @@ export function keypairFromText(keyText, sourceName, { allowLegacyBase64 }) {
   if (/\s/.test(trimmedKey)) {
     throw new Error(`${sourceName} holds several words. Recovery phrases are not accepted; give one 'suiprivkey1…' key.`);
   }
-  if (trimmedKey.startsWith("suiprivkey")) {
+  if (/^suiprivkey/i.test(trimmedKey)) {
+    // Bech32 is case-insensitive when written in one case: an all-capitals
+    // key is the same key, so it is read in lower case rather than refused.
+    const lowerCaseKey = trimmedKey.toLowerCase();
+    registerSecret(lowerCaseKey);
     let decodedKey;
     try {
-      decodedKey = decodeSuiPrivateKey(trimmedKey);
+      decodedKey = decodeSuiPrivateKey(lowerCaseKey);
     } catch {
       throw new Error(`${sourceName} is not a valid 'suiprivkey1…' key.`);
     }
     registerEveryFormOf(decodedKey.secretKey, decodedKey.scheme);
-    if (decodedKey.scheme === "ED25519") return Ed25519Keypair.fromSecretKey(decodedKey.secretKey);
-    if (decodedKey.scheme === "Secp256k1") return Secp256k1Keypair.fromSecretKey(decodedKey.secretKey);
-    if (decodedKey.scheme === "Secp256r1") return Secp256r1Keypair.fromSecretKey(decodedKey.secretKey);
-    throw new Error(`${sourceName} uses the ${decodedKey.scheme} scheme, which this server cannot sign with.`);
+    const keypairClasses = { ED25519: Ed25519Keypair, Secp256k1: Secp256k1Keypair, Secp256r1: Secp256r1Keypair };
+    const keypairClass = keypairClasses[decodedKey.scheme];
+    if (!keypairClass) throw new Error(`${sourceName} uses the ${decodedKey.scheme} scheme, which this server cannot sign with.`);
+    try {
+      return keypairClass.fromSecretKey(decodedKey.secretKey);
+    } catch {
+      throw new Error(`${sourceName} is not a valid ${decodedKey.scheme.toLowerCase()} secret: the number it holds is outside the range that scheme allows.`);
+    }
   }
   if (!allowLegacyBase64) {
     throw new Error(`${sourceName} must be a 'suiprivkey1…' key (for example from \`sui keytool generate secp256r1\`).`);

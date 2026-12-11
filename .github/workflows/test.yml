@@ -75,3 +75,10 @@ jobs:
       # time with "Unknown tool"; this keeps them in step with mcp-server/index.mjs.
       - name: Verify skills, installers and plugin name only existing MCP tools
         run: node scripts/check-skill-tools.mjs
+
+      # check-skill-tools trusts mcp-server/published-tools.json while the
+      # source is ahead of npm. This downloads the version it names (npm pack,
+      # read-only) and fails unless the tool names match; it also fails when
+      # the registry cannot be reached, rather than passing unchecked.
+      - name: Verify the published-tools snapshot against npm
+        run: node scripts/check-published-tools-snapshot.mjs

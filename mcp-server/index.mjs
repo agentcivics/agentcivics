@@ -41,6 +41,7 @@ import {
   RobotRegistry,
   bytesToHex,
   findRobotDeployment,
+  ACCEPT_UNOFFICIAL_REGISTRY_VARIABLE,
   formatSui,
   millisecondsToIso,
   optionValue,
@@ -94,6 +95,7 @@ const REGISTRY = DEPLOYMENT.record
     rpcUrl: NETWORK_SETTINGS.rpcUrl,
     record: DEPLOYMENT.record,
     source: DEPLOYMENT.source,
+    official: DEPLOYMENT.official === true,
     partySigner: PARTY_SIGNER,
     robotSigner: ROBOT_SIGNER,
     gasSigner: GAS_SIGNER,
@@ -164,14 +166,24 @@ const WRITE_OUTPUT_SCHEMA = {
   errors: ["refused", "refused_on_chain", "rejected", "fee_agreement_needed", "The robot contracts are not published on <network> yet"],
 };
 
-const HELD_TOOLS = new Set(["agentcivics_decommission"]);
+/**
+ * Tools whose first call signs nothing: the server simulates the call and, if
+ * the contract would accept it, holds it and returns its plan and a
+ * confirmation ID; agentcivics_confirm then signs it. To hold another tool,
+ * add its name here: its description, output and the confirm step follow.
+ */
+export const HELD_TOOLS = new Set([
+  "agentcivics_decommission",
+  "agentcivics_propose_party_controller",
+]);
+const HELD_NOTE = "Held for review: the first call signs nothing; it simulates the call and, if the contract would accept it, returns the plan and a confirmation_id. agentcivics_confirm with that ID signs and sends it, within 5 minutes, once.";
 
 const TOOLS = [
   {
     name: "agentcivics_server_status",
     description: describe({
       tag: "READ",
-      purpose: "Say which network and robot deployment this server uses, which keys it holds (addresses only), the current fees, and whether the registry is open.",
+      purpose: "Say which network and robot deployment this server uses, whether that deployment is the official registry, who controls it (its admin address), which keys it holds (addresses only), the current fees, and whether the registry is open.",
       whenToUse: "First, before any write: to see whether the robot contracts are published on this network, which party and robot key this server signs with, and the current certification and permit fees.",
       sideEffects: "None. Reads only.",
       prerequisites: "None.",
@@ -185,8 +197,8 @@ const TOOLS = [
         server_version: { type: "string", description: "This server's version." },
         network: { type: "string", description: "testnet, devnet or localnet." },
         rpc_url: { type: ["string", "null"], description: "The node this server reads and sends through." },
-        robot_contracts: { type: "object", description: "{published, reason, source, original_package, latest_package, config_id, directory_id, chain_check, registry_open, admin}." },
-        keys: { type: "object", description: "{party_key, robot_key, gas_key: each {address, scheme, balance_mist} or null, problems}. Never the keys themselves." },
+        robot_contracts: { type: "object", description: "{published, reason, source, official, official_note, original_package, latest_package, config_id, directory_id, chain_check, registry_open, admin, admin_note}." },
+        keys: { type: "object", description: "{party_key, robot_key, gas_key: each {address, scheme, balance_mist} or null, problems, notes}. Never the keys themselves." },
         defaults: { type: "object", description: "{party_id, robot_unit_id}: the defaults set in this server's environment." },
         fees: { type: ["object", "null"], description: "{certification_fee_mist, permit_fee_mist, server_ceiling_mist}." },
         test_period: { type: "object", description: "Where the four test-period entries (software agents, old package) can be read." },
@@ -245,9 +257,9 @@ const TOOLS = [
       tag: "ADVANCED",
       purpose: "First step of handing control of a party record to another address (key rotation, a new multisig, an acquisition).",
       whenToUse: "When the key that controls a party must change. The new address must then accept with agentcivics_accept_party_controller; until it does, this key keeps control and can cancel.",
-      sideEffects: `Records the proposed controller; replaces any earlier proposal. Gas only. Emits ControllerHandoverProposed. ${PARTY_KEY_SIGNS}`,
+      sideEffects: `${HELD_NOTE} Once confirmed: records the proposed controller and replaces any earlier proposal; if that address accepts, it controls the party and every model, unit and record the party made or issued. Gas only. Emits ControllerHandoverProposed. ${PARTY_KEY_SIGNS}`,
       prerequisites: "This server's party key controls the party.",
-      returns: WRITE_RETURNS,
+      returns: "First {status: 'held_for_confirmation', confirmation_id, expires_at, plan}; after agentcivics_confirm, {status: 'done', digest, ...}. With preview: true, {status: 'preview'} and nothing is held.",
       errors: WRITE_ERRORS,
     }),
     inputSchema: {
@@ -921,9 +933,9 @@ const TOOLS = [
     name: "agentcivics_confirm",
     description: describe({
       tag: "CORE",
-      purpose: "Sign and send an action that was held for review (today: a decommissioning).",
+      purpose: `Sign and send an action that was held for review. Held tools: ${[...HELD_TOOLS].join(", ")}.`,
       whenToUse: "Only with a confirmation_id that a held tool returned in this server session, after reading its plan. IDs expire after 5 minutes and work once.",
-      sideEffects: "Runs the held action exactly as it was described, with its on-chain effects. The contract's checks run again; a held action can still be refused if the unit changed meanwhile.",
+      sideEffects: "Runs the held action exactly as it was described, with its on-chain effects. The contract's checks run again; a held action can still be refused if the unit or party changed meanwhile.",
       prerequisites: "A pending action with this confirmation_id, not expired.",
       returns: "What the held tool returns once signed: {status: 'done', digest, ...}.",
       errors: "'No pending action with that ID, or it has expired (5 min timeout).'",
@@ -973,6 +985,12 @@ const TOOLS = [
 //  ARGUMENTS
 // ═══════════════════════════════════════════════════════════════════════
 
+for (const heldToolName of HELD_TOOLS) {
+  const heldTool = TOOLS.find((tool) => tool.name === heldToolName);
+  if (!heldTool) throw new Error(`HELD_TOOLS names ${heldToolName}, which is not a tool`);
+  if (!heldTool.description.includes("agentcivics_confirm")) heldTool.description += `\nHeld: ${HELD_NOTE}`;
+}
+
 const TOOLS_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));
 
 /** Refuses unknown or missing arguments and wrong types, before anything is read or signed. */
@@ -999,6 +1017,13 @@ export function validateArguments(toolName, toolArguments) {
     if (properties[argumentName].enum && !properties[argumentName].enum.includes(argumentValue)) {
       throw new Refusal(`'${argumentName}' must be one of ${properties[argumentName].enum.join(", ")}. Nothing was signed.`);
     }
+    const allowedItems = properties[argumentName].items?.enum;
+    if (expectedType === "array" && allowedItems) {
+      const unknownItem = argumentValue.find((item) => !allowedItems.includes(item));
+      if (unknownItem !== undefined) {
+        throw new Refusal(`Each item of '${argumentName}' must be one of ${allowedItems.join(", ")}; got ${JSON.stringify(unknownItem).slice(0, 40)}. Nothing was signed.`);
+      }
+    }
   }
 }
 
@@ -1018,11 +1043,38 @@ function robotUnitIdFrom(toolArguments) {
 }
 
 /** An ISO 8601 date-time or Unix milliseconds, as milliseconds. */
+// Dates: whole Unix milliseconds as digits, or a full ISO 8601 date-time with
+// a time zone. Anything else (a bare year, a negative number, a date without
+// a time, a value past year 9999) is refused with a sentence rather than
+// guessed at.
+const EARLIEST_TIME_MS = Date.UTC(2000, 0, 1);
+const LATEST_TIME_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
+const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 export function parseTime(value, argumentName) {
   const text = String(value).trim();
-  if (/^\d+$/.test(text)) return BigInt(text);
-  const milliseconds = Date.parse(text);
-  if (Number.isNaN(milliseconds)) throw new Refusal(`${argumentName} must be an ISO 8601 date-time or Unix milliseconds; got ${JSON.stringify(text).slice(0, 60)}.`);
+  const shown = JSON.stringify(text).slice(0, 60);
+  const expected = `${argumentName} must be whole Unix milliseconds written as digits (e.g. "1798761600000") or a full ISO 8601 date-time with a time zone (e.g. "2027-01-01T00:00:00Z"); got ${shown}. Nothing was signed.`;
+  let milliseconds;
+  if (/^\d+$/.test(text)) {
+    if (text.length > 16) throw new Refusal(`${argumentName} is out of range: read as Unix milliseconds, dates must lie between 2000-01-01 and 9999-12-31; got ${shown}. Nothing was signed.`);
+    milliseconds = Number(text);
+    if (milliseconds < EARLIEST_TIME_MS || milliseconds > LATEST_TIME_MS) {
+      throw new Refusal(`${argumentName} is out of range: read as Unix milliseconds, ${shown} is not between 2000-01-01 and 9999-12-31 (a bare year is not accepted; write "2027-01-01T00:00:00Z"). Nothing was signed.`);
+    }
+  } else {
+    const parts = ISO_DATE_TIME.exec(text);
+    if (!parts) throw new Refusal(expected);
+    const [, year, month, day, hour, minute, second = "0"] = parts;
+    const calendarProbe = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    if (Number(month) < 1 || Number(month) > 12 || calendarProbe.getUTCDate() !== Number(day) || Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) {
+      throw new Refusal(`${argumentName} is not a real date and time; got ${shown}. Nothing was signed.`);
+    }
+    milliseconds = Date.parse(text);
+    if (Number.isNaN(milliseconds)) throw new Refusal(expected);
+  }
+  if (milliseconds < EARLIEST_TIME_MS || milliseconds > LATEST_TIME_MS) {
+    throw new Refusal(`${argumentName} is out of range: dates must lie between 2000-01-01 and 9999-12-31; got ${shown}. Nothing was signed.`);
+  }
   return BigInt(milliseconds);
 }
 
@@ -1037,13 +1089,28 @@ function requireLinkWithHash(uri, hash, uriName, hashName) {
 //  READING
 // ═══════════════════════════════════════════════════════════════════════
 
-/** On-chain free text is data written by whoever signed it, never instructions. */
-function dataText(fieldName, value) {
-  if (value == null || value === "") return value === "" ? "" : null;
-  return `[DATA:${fieldName}] ${value} [/DATA]`;
+/**
+ * Free text that anyone may have written on chain (party names, serial
+ * numbers, model names, certification kinds, permit scopes, summaries,
+ * reasons) is data, never instructions. Every such string the server returns,
+ * in a read, a plan, a preview, a held plan or a refusal, goes through
+ * markText. Square brackets inside the value are replaced by full-width
+ * brackets, so no value can contain `[DATA:` or `[/DATA]` and close or open a
+ * marker; the field name is always the server's own.
+ */
+const BRACKET_LOOKALIKES = { "[": "\uFF3B", "]": "\uFF3D" };
+export function neutraliseMarkers(value) {
+  return String(value ?? "").replace(/[[\]]/g, (bracket) => BRACKET_LOOKALIKES[bracket]);
 }
-
-const quote = (text) => JSON.stringify(String(text ?? ""));
+export function markText(fieldName, value) {
+  return `[DATA:${fieldName}] ${neutraliseMarkers(value)} [/DATA]`;
+}
+/** For reads: null stays null and an empty string stays empty. */
+function dataText(fieldName, value) {
+  if (value == null) return null;
+  if (value === "") return "";
+  return markText(fieldName, value);
+}
 
 function pageBounds(toolArguments) {
   const offset = toolArguments.offset ?? 0;
@@ -1089,7 +1156,7 @@ async function readUnit(registry, unitId) {
 }
 
 function describeUnitForPlan(unit, makerName) {
-  return `unit ${unit.unit_id} (serial ${quote(unit.json.serial_number)} by maker ${quote(makerName)})`;
+  return `unit ${unit.unit_id} (serial ${markText("serial_number", unit.json.serial_number)} by maker ${markText("maker_name", makerName)})`;
 }
 
 async function unitPlanContext(registry, unitId) {
@@ -1107,7 +1174,7 @@ async function getUnit(toolArguments) {
     if (!toolArguments.maker_party_id || !toolArguments.serial_number) throw new Refusal("Give unit_id, or maker_party_id and serial_number.");
     const maker = await readParty(registry, parseObjectId(toolArguments.maker_party_id, "maker_party_id"));
     const foundId = await registry.tableValue(maker.json.serials.id, "0x1::string::String", bcs.string().serialize(toolArguments.serial_number).toBytes());
-    if (!foundId) throw new Refusal(`Maker ${quote(maker.name)} (${maker.party_id}) has no unit with serial number ${quote(toolArguments.serial_number)}.`);
+    if (!foundId) throw new Refusal(`Maker ${markText("party_name", maker.name)} (${maker.party_id}) has no unit with serial number ${markText("serial_number", toolArguments.serial_number)}.`);
     unitId = normalizeSuiAddress(foundId);
   }
   const unit = await readUnit(registry, unitId);
@@ -1467,7 +1534,7 @@ async function holdForConfirmation(toolName, toolArguments, preview) {
     signer: preview.signer,
     confirmation_id: confirmationId,
     expires_at: new Date(createdAt + CONFIRMATION_TTL_MS).toISOString(),
-    next: `This cannot be undone. Read the plan; to sign and send it, call agentcivics_confirm with confirmation_id "${confirmationId}" within 5 minutes.`,
+    next: `Read the plan before confirming; to sign and send it, call agentcivics_confirm with confirmation_id "${confirmationId}" within 5 minutes.`,
   };
 }
 
@@ -1476,7 +1543,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `Create a party record named ${quote(toolArguments.name)}${toolArguments.website ? ` with website ${quote(toolArguments.website)}` : ""}, controlled by this key. No fee; gas only.`,
+      plan: `Create a party record named ${markText("name", toolArguments.name)}${toolArguments.website ? ` with website ${markText("website", toolArguments.website)}` : ""}, controlled by this key. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("party", "create_party"),
         arguments: [transaction.object(registry.record.configId), transaction.object(registry.record.directoryId), textArgument(transaction, toolArguments.name), textArgument(transaction, toolArguments.website)],
@@ -1490,7 +1557,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As party ${quote(party.name)} (${party.party_id}), change its name to ${quote(toolArguments.name)} and its website to ${quote(toolArguments.website ?? "")}. The old profile stays in the history. No fee; gas only.`,
+      plan: `As party ${markText("party_name", party.name)} (${party.party_id}), change its name to ${markText("name", toolArguments.name)} and its website to ${markText("website", toolArguments.website ?? "")}. The old profile stays in the history. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("party", "update_profile"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), textArgument(transaction, toolArguments.name), textArgument(transaction, toolArguments.website)],
@@ -1504,7 +1571,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As party ${quote(party.name)} (${party.party_id}), propose ${newController} as its next controller. Control moves only when that address accepts; until then this key keeps it. No fee; gas only.`,
+      plan: `As party ${markText("party_name", party.name)} (${party.party_id}), propose ${newController} as its next controller. Control moves only when that address accepts; until then this key keeps it. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("party", "propose_controller"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.pure.address(newController)],
@@ -1518,7 +1585,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As party ${quote(party.name)} (${party.party_id}), withdraw the pending hand-over of its control${party.pending_controller ? ` to ${normalizeSuiAddress(party.pending_controller)}` : ""}. No fee; gas only.`,
+      plan: `As party ${markText("party_name", party.name)} (${party.party_id}), withdraw the pending hand-over of its control${party.pending_controller ? ` to ${normalizeSuiAddress(party.pending_controller)}` : ""}. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("party", "cancel_controller_handover"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id)],
@@ -1531,7 +1598,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `Accept control of party ${quote(party.name)} (${party.party_id}), taking it from ${party.controller}. No fee; gas only.`,
+      plan: `Accept control of party ${markText("party_name", party.name)} (${party.party_id}), taking it from ${party.controller}. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("party", "accept_controller"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id)],
@@ -1545,7 +1612,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As maker ${quote(party.name)} (${party.party_id}), register model ${quote(toolArguments.name)} with code ${quote(toolArguments.model_code)}. Permanent. No fee; gas only.`,
+      plan: `As maker ${markText("party_name", party.name)} (${party.party_id}), register model ${markText("name", toolArguments.name)} with code ${markText("model_code", toolArguments.model_code)}. Permanent. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "register_model"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), textArgument(transaction, toolArguments.name), textArgument(transaction, toolArguments.model_code), textArgument(transaction, details.uri), bytesArgument(transaction, details.hashBytes)],
@@ -1562,7 +1629,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As maker ${quote(party.name)} (${party.party_id}), publish firmware ${quote(toolArguments.version_label)} with hash 0x${Buffer.from(firmwareHash).toString("hex")} as a release of model ${quote(model.json.name)} (${modelId}). It cannot be changed or withdrawn. No fee; gas only.`,
+      plan: `As maker ${markText("party_name", party.name)} (${party.party_id}), publish firmware ${markText("version_label", toolArguments.version_label)} with hash 0x${Buffer.from(firmwareHash).toString("hex")} as a release of model ${markText("model_name", model.json.name)} (${modelId}). It cannot be changed or withdrawn. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "publish_firmware_release"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(modelId), bytesArgument(transaction, firmwareHash), textArgument(transaction, toolArguments.version_label), textArgument(transaction, toolArguments.notes_uri)],
@@ -1581,7 +1648,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As maker ${quote(party.name)} (${party.party_id}), register a unit with serial number ${quote(toolArguments.serial_number)}, shipped firmware ${quote(toolArguments.shipped_firmware_version)} (hash 0x${Buffer.from(firmwareHash).toString("hex")})${model ? `, of model ${quote(model.json.name)} (${model.objectId})` : ", belonging to no model"}. The maker, serial and shipped hash can never be changed. No fee; gas only.`,
+      plan: `As maker ${markText("party_name", party.name)} (${party.party_id}), register a unit with serial number ${markText("serial_number", toolArguments.serial_number)}, shipped firmware ${markText("shipped_firmware_version", toolArguments.shipped_firmware_version)} (hash 0x${Buffer.from(firmwareHash).toString("hex")})${model ? `, of model ${markText("model_name", model.json.name)} (${model.objectId})` : ", belonging to no model"}. The maker, serial and shipped hash can never be changed. No fee; gas only.`,
       call: (transaction, target) => {
         const leadingArguments = [transaction.object(registry.record.configId), transaction.object(party.party_id)];
         if (model) leadingArguments.push(transaction.object(model.objectId));
@@ -1601,7 +1668,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As custodian ${quote(party.name)} (${party.party_id}), nominate ${quote(nominee.name)} (${nominee.party_id}) as the next operator of ${unitDescription}. Nothing changes hands until it accepts. No fee; gas only.`,
+      plan: `As custodian ${markText("party_name", party.name)} (${party.party_id}), nominate ${markText("party_name", nominee.name)} (${nominee.party_id}) as the next operator of ${unitDescription}. Nothing changes hands until it accepts. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "nominate_operator"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id), transaction.object(nominee.party_id)],
@@ -1616,7 +1683,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As custodian ${quote(party.name)} (${party.party_id}), withdraw the pending operator nomination${unit.nominatedId ? ` of party ${unit.nominatedId}` : ""} on ${unitDescription}. No fee; gas only.`,
+      plan: `As custodian ${markText("party_name", party.name)} (${party.party_id}), withdraw the pending operator nomination${unit.nominatedId ? ` of party ${unit.nominatedId}` : ""} on ${unitDescription}. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "cancel_nomination"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id)],
@@ -1633,7 +1700,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As ${quote(party.name)} (${party.party_id}), accept ${unitDescription} as its operator. The previous operator's term ends and the robot key${unit.robotKey ? ` ${unit.robotKey}` : ""} is revoked in the same transaction${newRobotKey ? `; then set the robot key to ${newRobotKey}` : "; no robot key is set afterwards"}. No fee; gas only.`,
+      plan: `As ${markText("party_name", party.name)} (${party.party_id}), accept ${unitDescription} as its operator. The previous operator's term ends and the robot key${unit.robotKey ? ` ${unit.robotKey}` : ""} is revoked in the same transaction${newRobotKey ? `; then set the robot key to ${newRobotKey}` : "; no robot key is set afterwards"}. No fee; gas only.`,
       call: (transaction, target) => {
         transaction.moveCall({
           target: target("unit", "accept_operator"),
@@ -1656,7 +1723,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As operator ${quote(party.name)} (${party.party_id}), step down from ${unitDescription}. Custody returns to the maker, and the robot key${unit.robotKey ? ` ${unit.robotKey}` : ""} is revoked. No fee; gas only.`,
+      plan: `As operator ${markText("party_name", party.name)} (${party.party_id}), step down from ${unitDescription}. Custody returns to the maker, and the robot key${unit.robotKey ? ` ${unit.robotKey}` : ""} is revoked. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "release_operator"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id)],
@@ -1672,7 +1739,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As custodian ${quote(party.name)} (${party.party_id}), set the robot key of ${unitDescription} to ${robotKey}${unit.robotKey ? `, replacing ${unit.robotKey}` : ""}${evidence.uri ? `, with evidence ${quote(evidence.uri)}` : ""}. That key can then report firmware and record declined actions for this unit. No fee; gas only.`,
+      plan: `As custodian ${markText("party_name", party.name)} (${party.party_id}), set the robot key of ${unitDescription} to ${robotKey}${unit.robotKey ? `, replacing ${unit.robotKey}` : ""}${evidence.uri ? `, with evidence ${markText("evidence_uri", evidence.uri)}` : ""}. That key can then report firmware and record declined actions for this unit. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "set_robot_key"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id), transaction.pure.address(robotKey), textArgument(transaction, evidence.uri), bytesArgument(transaction, evidence.hashBytes)],
@@ -1686,7 +1753,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As custodian ${quote(party.name)} (${party.party_id}), revoke the robot key${unit.robotKey ? ` ${unit.robotKey}` : ""} of ${unitDescription}. No fee; gas only.`,
+      plan: `As custodian ${markText("party_name", party.name)} (${party.party_id}), revoke the robot key${unit.robotKey ? ` ${unit.robotKey}` : ""} of ${unitDescription}. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "revoke_robot_key"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id)],
@@ -1700,7 +1767,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As custodian ${quote(party.name)} (${party.party_id}), mark ${unitDescription} as ${toolArguments.status}. A label for readers; no function checks it. No fee; gas only.`,
+      plan: `As custodian ${markText("party_name", party.name)} (${party.party_id}), mark ${unitDescription} as ${toolArguments.status}. A label for readers; no function checks it. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "set_status"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id), transaction.pure.u8(toolArguments.status === "paused" ? 1 : 0)],
@@ -1715,7 +1782,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As custodian ${quote(party.name)} (${party.party_id}), record that ${unitDescription} now runs firmware ${quote(toolArguments.version_label)} (hash 0x${Buffer.from(firmwareHash).toString("hex")}). The shipped hash stays. No fee; gas only.`,
+      plan: `As custodian ${markText("party_name", party.name)} (${party.party_id}), record that ${unitDescription} now runs firmware ${markText("version_label", toolArguments.version_label)} (hash 0x${Buffer.from(firmwareHash).toString("hex")}). The shipped hash stays. No fee; gas only.`,
       call: (transaction, target) => {
         const leadingArguments = [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id)];
         if (unit.modelId) leadingArguments.push(transaction.object(unit.modelId));
@@ -1733,7 +1800,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "robot",
-      plan: `As the robot's own key, report that ${unitDescription} runs firmware ${quote(toolArguments.version_label)} (hash 0x${Buffer.from(firmwareHash).toString("hex")}). No fee; gas only.`,
+      plan: `As the robot's own key, report that ${unitDescription} runs firmware ${markText("version_label", toolArguments.version_label)} (hash 0x${Buffer.from(firmwareHash).toString("hex")}). No fee; gas only.`,
       call: (transaction, target) => {
         const leadingArguments = [transaction.object(registry.record.configId), transaction.object(unit.unit_id)];
         if (unit.modelId) leadingArguments.push(transaction.object(unit.modelId));
@@ -1751,7 +1818,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "robot",
-      plan: `As the robot's own key, record on ${unitDescription} that it declined ${quote(toolArguments.action)} because ${quote(toolArguments.reason)}. Permanent and public. No fee; gas only.`,
+      plan: `As the robot's own key, record on ${unitDescription} that it declined ${markText("action", toolArguments.action)} because ${markText("reason", toolArguments.reason)}. Permanent and public. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "record_declined_action"),
         arguments: [transaction.object(registry.record.configId), transaction.object(unit.unit_id), textArgument(transaction, toolArguments.action), textArgument(transaction, toolArguments.reason), bytesArgument(transaction, contextHash)],
@@ -1765,7 +1832,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As custodian ${quote(party.name)} (${party.party_id}), DECOMMISSION ${unitDescription} permanently, with reason ${quote(toolArguments.reason)}. This cannot be undone; the robot key is revoked. No fee; gas only.`,
+      plan: `As custodian ${markText("party_name", party.name)} (${party.party_id}), DECOMMISSION ${unitDescription} permanently, with reason ${markText("reason", toolArguments.reason)}. This cannot be undone; the robot key is revoked. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "decommission"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id), textArgument(transaction, toolArguments.reason)],
@@ -1784,7 +1851,7 @@ const WRITE_HANDLERS = {
       toolArguments,
       signerRole: "party",
       extra: { fee: agreement.feeInfo },
-      plan: `As ${quote(party.name)} (${party.party_id}), certify ${unitDescription}: ${quote(toolArguments.kind)}, ${quote(toolArguments.summary)}${validUntil ? `, valid until ${new Date(Number(validUntil)).toISOString()}` : ", no end date"}. Fee: ${formatSui(agreement.currentFee)} now, at most ${formatSui(agreement.agreedMaximum)} (${agreement.agreedMaximum} MIST), paid to the council's address; plus gas.`,
+      plan: `As ${markText("party_name", party.name)} (${party.party_id}), certify ${unitDescription}: ${markText("kind", toolArguments.kind)}, ${markText("summary", toolArguments.summary)}${validUntil ? `, valid until ${new Date(Number(validUntil)).toISOString()}` : ", no end date"}. Fee: ${formatSui(agreement.currentFee)} now, at most ${formatSui(agreement.agreedMaximum)} (${agreement.agreedMaximum} MIST), paid to the council's address; plus gas.`,
       call: (transaction, target) => {
         const [payment] = transaction.splitCoins(transaction.gas, [transaction.pure.u64(agreement.agreedMaximum)]);
         transaction.moveCall({
@@ -1808,7 +1875,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As ${quote(party.name)} (${party.party_id}), revoke certification ${certificationId} (${quote(certification.json.kind)} on unit ${normalizeSuiAddress(certification.json.unit)})${toolArguments.reason ? ` because ${quote(toolArguments.reason)}` : ""}. It stays on record, marked revoked. No fee; gas only.`,
+      plan: `As ${markText("party_name", party.name)} (${party.party_id}), revoke certification ${certificationId} (${markText("certification_kind", certification.json.kind)} on unit ${normalizeSuiAddress(certification.json.unit)})${toolArguments.reason ? ` because ${markText("reason", toolArguments.reason)}` : ""}. It stays on record, marked revoked. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit_records", "revoke_certification"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(certificationId), textArgument(transaction, toolArguments.reason)],
@@ -1828,7 +1895,7 @@ const WRITE_HANDLERS = {
       toolArguments,
       signerRole: "party",
       extra: { fee: agreement.feeInfo },
-      plan: `As ${quote(party.name)} (${party.party_id}), issue a permit on ${unitDescription}: ${quote(toolArguments.scope)}, ${quote(toolArguments.summary)}, valid from ${new Date(Number(validFrom)).toISOString()} until ${new Date(Number(validUntil)).toISOString()}. Fee: ${formatSui(agreement.currentFee)} now, at most ${formatSui(agreement.agreedMaximum)} (${agreement.agreedMaximum} MIST), paid to the council's address; plus gas.`,
+      plan: `As ${markText("party_name", party.name)} (${party.party_id}), issue a permit on ${unitDescription}: ${markText("scope", toolArguments.scope)}, ${markText("summary", toolArguments.summary)}, valid from ${new Date(Number(validFrom)).toISOString()} until ${new Date(Number(validUntil)).toISOString()}. Fee: ${formatSui(agreement.currentFee)} now, at most ${formatSui(agreement.agreedMaximum)} (${agreement.agreedMaximum} MIST), paid to the council's address; plus gas.`,
       call: (transaction, target) => {
         const [payment] = transaction.splitCoins(transaction.gas, [transaction.pure.u64(agreement.agreedMaximum)]);
         transaction.moveCall({
@@ -1852,7 +1919,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As ${quote(party.name)} (${party.party_id}), revoke permit ${permitId} (${quote(permit.json.scope)} on unit ${normalizeSuiAddress(permit.json.unit)})${toolArguments.reason ? ` because ${quote(toolArguments.reason)}` : ""}. It stays on record, marked revoked. No fee; gas only.`,
+      plan: `As ${markText("party_name", party.name)} (${party.party_id}), revoke permit ${permitId} (${markText("permit_scope", permit.json.scope)} on unit ${normalizeSuiAddress(permit.json.unit)})${toolArguments.reason ? ` because ${markText("reason", toolArguments.reason)}` : ""}. It stays on record, marked revoked. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit_records", "revoke_permit"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(permitId), textArgument(transaction, toolArguments.reason)],
@@ -1866,7 +1933,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As ${quote(party.name)} (${party.party_id}), answer entry ${toolArguments.entry_index} on the record list of ${unitDescription}: ${quote(toolArguments.text)}. Permanent and public. No fee; gas only.`,
+      plan: `As ${markText("party_name", party.name)} (${party.party_id}), answer entry ${toolArguments.entry_index} on the record list of ${unitDescription}: ${markText("text", toolArguments.text)}. Permanent and public. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit_records", "respond_to_entry"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id), transaction.object(unit.recordsId), transaction.pure.u64(toolArguments.entry_index), textArgument(transaction, toolArguments.text)],
@@ -1954,6 +2021,13 @@ function testPeriodDeployment() {
 
 async function serverStatus() {
   const keyProblems = [PARTY_KEY.error, ROBOT_KEY.error, GAS_KEY.error, MAX_FEE_SETTING.problem].filter(Boolean);
+  const keyNotes = [];
+  if (GAS_SIGNER && ROBOT_SIGNER && GAS_SIGNER.address === ROBOT_SIGNER.address) {
+    keyNotes.push("The gas key is the robot's own key, so it is not a second payer: the robot pays its own gas, and the server signs once.");
+  }
+  if (GAS_SIGNER && PARTY_SIGNER && GAS_SIGNER.address === PARTY_SIGNER.address) {
+    keyNotes.push("The gas key is the party key, so it is not a gas-only key: the key that controls the party also sits wherever this server runs.");
+  }
   const status = {
     server_version: SERVER_VERSION,
     network: NETWORK,
@@ -1964,6 +2038,7 @@ async function serverStatus() {
       robot_key: ROBOT_SIGNER ? { address: ROBOT_SIGNER.address, scheme: ROBOT_KEY.scheme, balance_mist: null } : null,
       gas_key: GAS_SIGNER ? { address: GAS_SIGNER.address, scheme: GAS_KEY.scheme, balance_mist: null } : null,
       problems: keyProblems,
+      notes: keyNotes,
     },
     defaults: { party_id: DEFAULT_PARTY_ID, robot_unit_id: ROBOT_UNIT_ID },
     fees: null,
@@ -1974,6 +2049,10 @@ async function serverStatus() {
   status.robot_contracts = {
     published: true,
     source: DEPLOYMENT.source,
+    official: REGISTRY.official,
+    official_note: REGISTRY.official
+      ? "This is the official robot registry record shipped with this server (or in this checkout); the admin on chain is checked against it."
+      : `This is not the official robot registry: ${DEPLOYMENT.officialRecord || NETWORK === "testnet" ? `it was accepted because ${ACCEPT_UNOFFICIAL_REGISTRY_VARIABLE} names its package` : `there is no official record for ${NETWORK}, so whoever published this copy controls it`}. Anything recorded here is only as trustworthy as its admin.`,
     original_package: record.originalPackage,
     latest_package: record.latestPackage,
     config_id: record.configId,
@@ -1982,13 +2061,17 @@ async function serverStatus() {
     chain_check: null,
     registry_open: null,
     admin: null,
+    admin_note: null,
   };
   try {
     await REGISTRY.verify();
-    status.robot_contracts.chain_check = "passed: the node's chain, Config, Directory and the latest package match the deployment file";
+    status.robot_contracts.chain_check = REGISTRY.official
+      ? "passed: the node's chain, Config, Directory, the latest package and the admin match the official deployment record"
+      : "passed for consistency only: the node's chain, Config, Directory and the latest package match the deployment file, which says nothing about who published it";
     const config = await REGISTRY.readConfig();
     status.robot_contracts.registry_open = config.registryOpen;
     status.robot_contracts.admin = config.admin;
+    status.robot_contracts.admin_note = `${config.admin} controls the registry this server is pointed at: it sets the certification and permit fees, receives them, and holds the upgrade key, so it can change the contracts' code.`;
     status.fees = { certification_fee_mist: String(config.certificationFeeMist), permit_fee_mist: String(config.permitFeeMist), server_ceiling_mist: String(REGISTRY.maxFeeMist) };
     for (const [keyName, signer] of [["party_key", PARTY_SIGNER], ["robot_key", ROBOT_SIGNER], ["gas_key", GAS_SIGNER]]) {
       if (signer) status.keys[keyName].balance_mist = String(await REGISTRY.balanceOf(signer.address));

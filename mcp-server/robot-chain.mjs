@@ -1,26 +1,37 @@
 /**
- * robot-chain.mjs — where the robot package is, checking that it is the real
- * one, reading its objects, and signing calls to it.
+ * robot-chain.mjs — where the robot package is, checking the deployment
+ * record against the chain and against the official record, reading its
+ * objects, and signing calls to it.
  *
  * Which deployment. The robot package is not published on any network yet, so
  * no IDs ship with this server. They come from one deployment record:
  *   1. the file named by AGENTCIVICS_ROBOT_DEPLOYMENT_FILE, if set (and only
- *      that file: a set but unreadable path is an error, never a fallback);
+ *      that file: a set but unreadable path is an error, never a fallback),
+ *      subject to the official-record rule below;
  *   2. else robot-deployments.<network>.json next to this file (copied in at
- *      npm publish time, once the council has published);
- *   3. else ../move-robot/deployments.<network>.json (a repository checkout).
+ *      npm publish time, once the council has published): the official record;
+ *   3. else ../move-robot/deployments.<network>.json (a repository checkout):
+ *      the official record there.
  * The record is the one the council's `scripts/deploy-robot.mjs verify
  * --public-record` writes (its private deployment file has the same fields and
  * is accepted too). With none, every robot tool answers that the robot
  * contracts are not published on that network yet. There is no environment
  * variable for single IDs, no fallback to the old package, and no default ID.
  *
- * Before the first call the record is checked against the chain: the node's
- * chain identifier must be the record's (and testnet's own, on testnet;
- * mainnet's is refused everywhere); Config and Directory must be objects of
- * the record's original package; the upgrade key inside Config must name the
- * record's latest package. A look-alike package, a record for another chain,
- * or a record left behind by an upgrade is refused with a sentence.
+ * Before the first call the record is checked for consistency with the chain:
+ * the node's chain identifier must be the record's (and testnet's own, on
+ * testnet; mainnet's is refused everywhere); Config and Directory must be
+ * objects of the record's own original package; the upgrade key inside Config
+ * must name the record's latest package. That proves the record agrees with
+ * itself and with the chain, not that it is the council's: a full copy of the
+ * package published by someone else passes these checks with its own record.
+ * What tells the two apart is the official record (see findRobotDeployment):
+ * a record from AGENTCIVICS_ROBOT_DEPLOYMENT_FILE whose original package or
+ * admin differs from the official one is refused unless the caller opts in by
+ * name, and for an official record the admin in Config on chain must be the
+ * record's admin. No official record exists on testnet yet; until the council
+ * publishes and move-robot/deployments.testnet.json lands, every testnet
+ * record is unofficial and needs the opt-in.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -99,36 +110,91 @@ export function deploymentRecordProblem(record, network) {
   return null;
 }
 
+/** Reads and checks one deployment record file; returns { record } or { reason }. */
+function readDeploymentRecord(candidate, network) {
+  let record;
+  try {
+    record = JSON.parse(readFileSync(candidate, "utf8"));
+  } catch (readError) {
+    return { reason: `The robot deployment file ${candidate} cannot be read (${readError.code || "not valid JSON"}). Nothing is signed until it is fixed.` };
+  }
+  const problem = deploymentRecordProblem(record, network);
+  if (problem) return { reason: `The robot deployment file ${candidate} is refused: ${problem}. Nothing is signed until it is fixed.` };
+  const normalized = { ...record };
+  for (const fieldName of RECORD_ID_FIELDS) normalized[fieldName] = normalizeSuiAddress(record[fieldName]);
+  if (typeof record.admin === "string" && isValidSuiAddress(normalizeSuiAddress(record.admin))) normalized.admin = normalizeSuiAddress(record.admin);
+  else normalized.admin = null;
+  return { record: normalized };
+}
+
+/** The environment variable that lets a caller use a registry other than the official one. */
+export const ACCEPT_UNOFFICIAL_REGISTRY_VARIABLE = "AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY";
+
 /**
- * Finds the robot deployment for `network`. Returns { record, source } or
- * { record: null, reason } where reason is the sentence every robot tool gives.
+ * Finds the robot deployment for `network`. Returns { record, source, official }
+ * or { record: null, reason } where reason is the sentence every robot tool gives.
+ *
+ * The official record is the one shipped with the server
+ * (robot-deployments.<network>.json, copied from move-robot/ at npm publish)
+ * or, in a repository checkout, ../move-robot/deployments.<network>.json.
+ * A record named by AGENTCIVICS_ROBOT_DEPLOYMENT_FILE is accepted only when
+ * its original package and admin are the official ones, or when the caller
+ * names that record's original package in AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY.
+ * On testnet with no official record yet, an explicit record also needs that
+ * opt-in. A copy of the package published by someone else therefore cannot
+ * stand in for the official one by a file alone.
  */
 export function findRobotDeployment({ network, environment, serverDirectory }) {
+  const officialCandidates = [join(serverDirectory, `robot-deployments.${network}.json`), join(serverDirectory, "..", "move-robot", `deployments.${network}.json`)];
+  const officialPath = officialCandidates.find((candidate) => existsSync(candidate)) ?? null;
+  const officialRead = officialPath ? readDeploymentRecord(officialPath, network) : null;
   const explicitPath = environment.AGENTCIVICS_ROBOT_DEPLOYMENT_FILE;
-  const candidates = explicitPath
-    ? [explicitPath]
-    : [join(serverDirectory, `robot-deployments.${network}.json`), join(serverDirectory, "..", "move-robot", `deployments.${network}.json`)];
-  for (const candidate of candidates) {
-    if (!explicitPath && !existsSync(candidate)) continue;
-    let record;
-    try {
-      record = JSON.parse(readFileSync(candidate, "utf8"));
-    } catch (readError) {
-      return { record: null, source: candidate, reason: `The robot deployment file ${candidate} cannot be read (${readError.code || "not valid JSON"}). Nothing is signed until it is fixed.` };
+
+  if (!explicitPath) {
+    if (!officialPath) {
+      return {
+        record: null,
+        source: null,
+        reason: `The robot contracts are not published on ${network} yet, so this server has nothing to call there. ` +
+          "When the council publishes them, their IDs will come from move-robot/deployments." + network + ".json in a repository checkout; a server installed from npm (npx) needs a newer server version that bundles that record. " +
+          "Nothing was signed. The test-period entries on the old package can still be read with agentcivics_get_test_period_entry.",
+      };
     }
-    const problem = deploymentRecordProblem(record, network);
-    if (problem) return { record: null, source: candidate, reason: `The robot deployment file ${candidate} is refused: ${problem}. Nothing is signed until it is fixed.` };
-    const normalized = { ...record };
-    for (const fieldName of RECORD_ID_FIELDS) normalized[fieldName] = normalizeSuiAddress(record[fieldName]);
-    return { record: normalized, source: candidate, reason: null };
+    if (officialRead.reason) return { record: null, source: officialPath, reason: officialRead.reason };
+    return { record: officialRead.record, source: officialPath, official: true, officialRecord: officialRead.record };
   }
-  return {
-    record: null,
-    source: null,
-    reason: `The robot contracts are not published on ${network} yet, so this server has nothing to call there. ` +
-      "When the council publishes them, their IDs will come from move-robot/deployments." + network + ".json (or the file named by AGENTCIVICS_ROBOT_DEPLOYMENT_FILE). " +
-      "Nothing was signed. The test-period entries on the old package can still be read with agentcivics_get_test_period_entry.",
-  };
+
+  const explicitRead = readDeploymentRecord(explicitPath, network);
+  if (explicitRead.reason) return { record: null, source: explicitPath, reason: explicitRead.reason };
+  const explicitRecord = explicitRead.record;
+  const optInValue = (environment[ACCEPT_UNOFFICIAL_REGISTRY_VARIABLE] || "").trim();
+  const optedIn = optInValue !== "" && isValidSuiAddress(normalizeSuiAddress(optInValue)) && normalizeSuiAddress(optInValue) === explicitRecord.originalPackage;
+  const optInHint = `To use it anyway, knowing it is not the official registry, set ${ACCEPT_UNOFFICIAL_REGISTRY_VARIABLE}=${explicitRecord.originalPackage} (that record's original package).`;
+
+  if (officialRead?.record) {
+    const officialRecord = officialRead.record;
+    const samePackage = explicitRecord.originalPackage === officialRecord.originalPackage;
+    const sameAdmin = !officialRecord.admin || explicitRecord.admin === officialRecord.admin;
+    if (samePackage && sameAdmin) return { record: explicitRecord, source: explicitPath, official: true, officialRecord };
+    if (optedIn) return { record: explicitRecord, source: explicitPath, official: false, officialRecord };
+    const difference = samePackage
+      ? `its admin ${explicitRecord.admin ?? "(none)"} is not the official admin ${officialRecord.admin}`
+      : `its original package ${explicitRecord.originalPackage} is not the official ${officialRecord.originalPackage}`;
+    return {
+      record: null,
+      source: explicitPath,
+      reason: `The robot deployment file ${explicitPath} is refused: ${difference} (from ${officialPath}). ${optInHint} Nothing was signed.`,
+    };
+  }
+  if (officialRead?.reason) return { record: null, source: officialPath, reason: officialRead.reason };
+  if (network === "testnet" && !optedIn) {
+    return {
+      record: null,
+      source: explicitPath,
+      reason: `The robot deployment file ${explicitPath} is refused: no official robot registry is published on testnet yet, so any record for testnet is unofficial. ${optInHint} Nothing was signed.`,
+    };
+  }
+  return { record: explicitRecord, source: explicitPath, official: false, officialRecord: null };
 }
 
 // ── decoding what gRPC returns ───────────────────────────────────────────
@@ -151,7 +217,11 @@ export function optionValue(onChainValue) {
 
 export function millisecondsToIso(onChainValue) {
   const milliseconds = Number(onChainValue);
-  return milliseconds > 0 ? new Date(milliseconds).toISOString() : null;
+  if (!(milliseconds > 0)) return null;
+  // A date written straight to the contract can be any u64; JavaScript dates
+  // end in year 275760, so such a value is shown as its number, not thrown on.
+  if (milliseconds > 8.64e15) return `${String(onChainValue)} ms (past year 275760)`;
+  return new Date(milliseconds).toISOString();
 }
 
 /** Parses a 32-byte hash given as 64 hex characters (0x optional). */
@@ -178,7 +248,8 @@ export const parseAddress = parseObjectId;
 // ── the registry on chain ────────────────────────────────────────────────
 
 export class RobotRegistry {
-  constructor({ network, rpcUrl, record, source, partySigner, robotSigner, gasSigner = null, maxFeeMist, testGateDirectory = null }) {
+  constructor({ network, rpcUrl, record, source, official = false, partySigner, robotSigner, gasSigner = null, maxFeeMist, testGateDirectory = null }) {
+    this.official = official;
     this.network = network;
     this.rpcUrl = rpcUrl;
     this.record = record;
@@ -233,7 +304,11 @@ export class RobotRegistry {
     if (!upgradeCap && this.record.latestPackage !== this.record.originalPackage) {
       throw new Refusal(`The deployment file names an upgraded package, but Config holds no upgrade key. The file and the chain disagree; nothing was signed.`);
     }
-    return { chainIdentifier };
+    const onChainAdmin = configObject.json.admin ? normalizeSuiAddress(configObject.json.admin) : null;
+    if (this.official && this.record.admin && onChainAdmin !== this.record.admin) {
+      throw new Refusal(`Config ${this.record.configId} names admin ${onChainAdmin}, but the official deployment record names ${this.record.admin}. Either the admin was handed over and this server's record is out of date, or this is not the official registry. Nothing was signed.`);
+    }
+    return { chainIdentifier, admin: onChainAdmin };
   }
 
   async readObjects(objectIds) {
@@ -320,7 +395,9 @@ export class RobotRegistry {
       const robotBalance = await this.balanceOf(signer.address);
       if (robotBalance < ROBOT_SELF_PAY_MINIMUM_MIST) {
         // A gas-only key first: it controls nothing, so it is the safer key to keep on a robot.
-        const sponsor = this.gasSigner ?? this.partySigner;
+        // A key with the robot's own address is not a second payer: skip it, so a
+        // set-up where the gas key is the robot key signs once instead of twice.
+        const sponsor = [this.gasSigner, this.partySigner].find((candidate) => candidate && candidate.address !== signer.address);
         if (!sponsor) {
           throw new Refusal(
             `The robot's key ${signer.address} holds ${formatSui(robotBalance)} and this server has no other key to pay its gas, so this call cannot be completed with this server alone. ` +
@@ -331,10 +408,13 @@ export class RobotRegistry {
         gasPayer = sponsor;
       }
     }
+    // Compared by address, not by object: two keys loaded from the same secret
+    // are one signer, and a second signature from it would be rejected.
+    const sponsored = gasPayer.address !== signer.address;
     const transaction = new Transaction();
     build(transaction);
     transaction.setSender(signer.address);
-    if (gasPayer !== signer) transaction.setGasOwner(gasPayer.address);
+    if (sponsored) transaction.setGasOwner(gasPayer.address);
     let transactionBytes;
     try {
       transactionBytes = await transaction.build({ client: this.client });
@@ -351,10 +431,10 @@ export class RobotRegistry {
       throw new Refusal(`The transaction could not be prepared: ${message}. Nothing was signed.`);
     }
     if (previewOnly) {
-      return { status: "preview", signed: false, sent: false, signer: signer.address, plan, would_be_refused: false, gas: { paid_by: gasPayer.address, sponsored: gasPayer !== signer, cost_mist: null } };
+      return { status: "preview", signed: false, sent: false, signer: signer.address, plan, would_be_refused: false, gas: { paid_by: gasPayer.address, sponsored, cost_mist: null } };
     }
     const signatures = [(await signer.keypair.signTransaction(transactionBytes)).signature];
-    if (gasPayer !== signer) signatures.push((await gasPayer.keypair.signTransaction(transactionBytes)).signature);
+    if (sponsored) signatures.push((await gasPayer.keypair.signTransaction(transactionBytes)).signature);
     await this.#waitAtTestGate();
     let response;
     try {
@@ -376,7 +456,7 @@ export class RobotRegistry {
     const gasUsed = executed.effects?.gasUsed;
     const gas = {
       paid_by: gasPayer.address,
-      sponsored: gasPayer !== signer,
+      sponsored,
       cost_mist: gasUsed ? String(BigInt(gasUsed.computationCost) + BigInt(gasUsed.storageCost) - BigInt(gasUsed.storageRebate)) : null,
     };
     const base = { signed: true, sent: true, signer: signer.address, plan, digest: executed.digest, gas };

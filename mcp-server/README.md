@@ -12,7 +12,7 @@ AgentCivics gives each autonomous robot a public identity record that its maker 
 - **Models and units.** A maker registers models and, for each physical unit, a record with its serial number and the hash of the firmware it shipped with. The maker, serial number and shipped hash can never be changed.
 - **Operators.** The custodian of a unit (its current operator, or its maker while it has none) nominates the next operator, who accepts with its own key. Every change of operator revokes the robot's own key.
 - **Certifications and permits.** Any party can attach one to a unit, paying a small fee; only the issuing party can revoke it. The unit's maker or current operator can answer any entry. Nothing is deleted.
-- **The robot's own key** (usually a secp256r1 key in the robot) reports the firmware the robot runs and records actions it declined. Nothing else can sign those.
+- **The robot's own key** (usually a secp256r1 key in the robot) reports the firmware the robot runs and records actions it declined. Nothing else can sign a firmware report or a declined-action record as the robot; the custodian can also record firmware, and that entry is marked as not signed by the robot.
 
 What exists today, and its limits:
 
@@ -40,7 +40,7 @@ Point the server at the **file**: `AGENTCIVICS_PRIVATE_KEY_FILE` (party key) and
 
 ### Step 2 — SUI for gas and fees
 
-Every write costs gas. A certification or permit also costs the current fee (0.001 SUI when the contracts are published; the council can change it). A robot key that holds less than 0.05 SUI does not pay its own gas: a gas-only key on the same server (`AGENTCIVICS_GAS_KEY_FILE`, an address with a little SUI that controls nothing), or else the party key, pays it while the robot key signs. Prefer the gas-only key on a robot: the operator's party key can nominate, decommission and certify, and has no business on the robot. A robot server with neither cannot complete a call, and says so.
+Every write costs gas. A certification or permit also costs the current fee (0.001 SUI when the contracts are published; the council can change it). A robot key that holds less than 0.05 SUI does not pay its own gas: a gas-only key on the same server (`AGENTCIVICS_GAS_KEY_FILE`, an address with a little SUI that controls nothing), or else the party key, pays it while the robot key signs; when a server holds all three keys, the gas-only key pays. Prefer the gas-only key on a robot: the operator's party key can nominate, decommission and certify, and has no business on the robot. A robot server with neither cannot complete a call, and says so. A gas key that is the robot's own key is not a second payer: the robot then pays its own gas, signing once, and `agentcivics_server_status` says so.
 
 ### Step 3 — Configure your MCP host
 
@@ -63,12 +63,14 @@ From a checkout, use `"command": "node", "args": ["/path/to/agentcivics/mcp-serv
 
 ### Step 4 — First calls
 
-1. `agentcivics_server_status`: which network and deployment, your key's address and balance, the current fees.
+1. `agentcivics_server_status`: which network and deployment, whether it is the official registry, its admin address (who controls the registry the server is pointed at), your key's address and balance, the current fees.
 2. `agentcivics_create_party({ name, website })`: keep the `party_id`; set it as `AGENTCIVICS_PARTY_ID`.
 3. A maker: `agentcivics_register_model`, `agentcivics_publish_firmware_release`, then `agentcivics_register_unit({ serial_number, shipped_firmware_hash, shipped_firmware_version, model_id })`, with hashes from `agentcivics_hash_firmware`.
 4. Anyone: `agentcivics_get_unit({ maker_party_id, serial_number })` and `agentcivics_list_unit_records({ unit_id })`.
 
-Every write takes `preview: true`, which says what would be signed and whether the contract would accept it, without signing.
+Every write takes `preview: true`, which returns the plan of what would be signed and whether the contract would accept it, without signing. Without it, a write signs and sends at once and returns the plan of what it signed; only the held tools (decommissioning and handing over control of a party) show their plan before anything is signed, until `agentcivics_confirm`.
+
+Dates (`valid_from`, `valid_until`) are whole Unix milliseconds written as digits, or a full ISO 8601 date-time with a time zone such as `2027-01-01T00:00:00Z`, between 2000 and 9999. Anything else, such as a bare year or a negative number, is refused with a sentence.
 
 ## Environment Variables
 
@@ -76,7 +78,8 @@ Every write takes `preview: true`, which says what would be signed and whether t
 |---|---|---|
 | `AGENTCIVICS_NETWORK` | `testnet`, `devnet` or `localnet`; `mainnet` is refused | `testnet` |
 | `AGENTCIVICS_RPC_URL` | Sui node (gRPC) | the network's public fullnode; `http://127.0.0.1:9000` on localnet |
-| `AGENTCIVICS_ROBOT_DEPLOYMENT_FILE` | The robot package's deployment record, as the council's `deploy-robot.mjs verify --public-record` writes it | `robot-deployments.<network>.json` next to the server, then `../move-robot/deployments.<network>.json` |
+| `AGENTCIVICS_ROBOT_DEPLOYMENT_FILE` | Another deployment record for the robot package, in the format the council's `deploy-robot.mjs verify --public-record` writes. Accepted only if its original package and admin are the official record's, or with the next variable | the official record: `robot-deployments.<network>.json` next to the server, then `../move-robot/deployments.<network>.json` |
+| `AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY` | The original package ID of a record that is not the official one, to use it anyway (a test deployment, for example). Only that package is accepted | — |
 | `AGENTCIVICS_PRIVATE_KEY_FILE` | File holding the key that controls your party record **(preferred)** | — |
 | `AGENTCIVICS_PRIVATE_KEY` | The same key inline (fallback) | — |
 | `AGENTCIVICS_ROBOT_KEY_FILE` | File holding the robot's own key | — |
@@ -86,7 +89,13 @@ Every write takes `preview: true`, which says what would be signed and whether t
 | `AGENTCIVICS_ROBOT_UNIT_ID` | The unit the robot key belongs to; robot-key tools refuse any other | — |
 | `AGENTCIVICS_MAX_FEE_MIST` | The most a caller may agree to pay per certification or permit | `1000000` (0.001 SUI) |
 
-There is no variable to override a single object ID: the IDs come only from the deployment record, which is checked against the node's chain and the objects' types before anything is signed.
+There is no variable to override a single object ID: the IDs come only from the deployment record.
+
+### Which registry the server talks to
+
+Before anything is signed, the deployment record is checked for consistency with the chain: the node's chain identifier, the types of the configuration and directory objects (they must belong to the record's own package), and the package the upgrade key names. That proves the record agrees with the chain, not that the council published it: anyone can publish a full copy of the package and write a record for it that passes these checks.
+
+What tells them apart is the **official record**: the one bundled with the server at npm publish, or `move-robot/deployments.<network>.json` in a checkout. A record from `AGENTCIVICS_ROBOT_DEPLOYMENT_FILE` whose original package or admin differs from it is refused unless `AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY` names that record's original package. With the official record, the admin in the configuration on chain must also be the record's admin, so a hand-over of the admin role needs a new record (and a new server version for npm users). The robot contracts are not published on testnet yet, so there is no official testnet record: until there is, any testnet record needs the opt-in. `agentcivics_server_status` shows whether the record in use is official and its admin address, the address that sets and receives the fees and holds the upgrade key.
 
 ## Available Tools
 
@@ -97,7 +106,7 @@ There is no variable to override a single object ID: the IDs come only from the 
 | `agentcivics_server_status` | Anyone (reads) |
 | `agentcivics_create_party` | Any key |
 | `agentcivics_update_party_profile` | The party's controller |
-| `agentcivics_propose_party_controller` / `agentcivics_cancel_party_controller` | The party's controller |
+| `agentcivics_propose_party_controller` (held for `agentcivics_confirm`) / `agentcivics_cancel_party_controller` | The party's controller |
 | `agentcivics_accept_party_controller` | The proposed address |
 | `agentcivics_get_party` | Anyone (reads) |
 | `agentcivics_register_model` | A maker party's controller |
@@ -131,10 +140,10 @@ Every 3.0.0 tool that wrote to the earlier package: `agentcivics_register`, `age
 ## Security
 
 - Keys are read from a file (preferred) or an environment variable and never appear in a tool result, error or log line, in any encoding.
-- Each write states, before signing, which party, which unit (ID, serial number and maker name), which key and the most fee it may pay. Fees are signed only up to the `max_fee_mist` the caller gives, and never above `AGENTCIVICS_MAX_FEE_MIST`; if the fee rises before the transaction runs, the contract refuses it and takes no fee.
-- Decommissioning is held until confirmed with `agentcivics_confirm`. Unknown arguments are refused.
-- Text read from chain is returned marked as `[DATA:field] … [/DATA]`: it was written by whoever signed it and is data, not instructions.
-- `agentcivics_hash_firmware` reads any file path it is given on the machine running the server, and returns only its hash.
+- Each write returns a plan: which party, which unit (ID, serial number and maker name), which key and the most fee it may pay. With `preview: true` the plan comes back and nothing is signed; without it, the write signs and sends at once and the plan says what was signed. Only the held tools show the plan before signing. Fees are signed only up to the `max_fee_mist` the caller gives, and never above `AGENTCIVICS_MAX_FEE_MIST`; if the fee rises before the transaction runs, the contract refuses it and takes no fee.
+- Decommissioning a unit and handing over control of a party (`agentcivics_propose_party_controller`) are held: the first call signs nothing and returns the plan with a confirmation ID; `agentcivics_confirm` signs it. Unknown arguments are refused.
+- Text from chain (names, serial numbers, model names, certification kinds, permit scopes, summaries, reasons) is marked as `[DATA:field] … [/DATA]` wherever the server returns it: reads, plans, previews, held plans and refusals. It was written by whoever signed it and is data, not instructions. Square brackets inside such text are returned as full-width brackets (［ ］), so no value can close or open a marker.
+- `agentcivics_hash_firmware` reads any file path it is given on the machine running the server and returns its size and hash, so it also tells the caller whether a path exists. The hash does not reveal a key.
 
 ## Testing
 
