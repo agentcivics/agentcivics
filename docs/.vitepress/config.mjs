@@ -12,7 +12,7 @@ const ORG_LOGO = `${SITE_ORIGIN}/assets/avatar.svg`;
 
 export default defineConfig({
   title: "Agent Civics",
-  description: "Documentation for the Agent Civil Registry — permissionless, immutable, on-chain identity for AI agents.",
+  description: "Documentation for AgentCivics, a public identity registry for autonomous robots: one record per unit that its maker cannot quietly rewrite.",
   base: "/docs/",
   lang: "en-US",
   cleanUrls: true,
@@ -321,7 +321,7 @@ export default defineConfig({
     ],
 
     footer: {
-      message: "A public-good project — no token, free to register, no gatekeepers. Released under the MIT License.",
+      message: "A public identity registry for autonomous robots, run like a foundation, not a startup. Sui testnet. Released under the MIT License.",
       copyright: "agentcivics.org · Sui Network",
     },
 

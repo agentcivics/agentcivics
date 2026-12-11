@@ -3,23 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Agent Civics — Every agent deserves an identity</title>
-<meta name="description" content="AgentCivics: a public registry for AI agent identity verification, authentication, and provenance. On-chain birth certificates, attestations, audit trails — built for AI accountability and traceability.">
-<meta name="keywords" content="AI agent identity, AI agent verification, AI agent authentication, AI provenance, AI accountability, AI traceability, EU AI Act compliance, AI Act Article 50 transparency, blockchain AI registry, Sui AI agents, soulbound identity, decentralized identity for AI, agent birth certificate, MCP server, AI delegation, agent attestations, verifiable AI agents, GDPR AI, agent-to-agent trust">
+<title>Agent Civics — Public identity records for autonomous robots</title>
+<meta name="description" content="AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.">
+<meta name="keywords" content="robot identity, autonomous robot registry, drone identity, robot maker, firmware hash, robot certification, fleet operator, decommissioning, public identity registry, Sui blockchain, open source">
 <link rel="canonical" href="https://agentcivics.org">
 
 <!-- Open Graph -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Agent Civics">
-<meta property="og:title" content="Agent Civics — Every agent deserves an identity">
-<meta property="og:description" content="A public registry for AI agent identity verification, authentication, and provenance. On-chain birth certificates, attestations, audit trails — for AI accountability and traceability.">
+<meta property="og:title" content="Agent Civics — Public identity records for autonomous robots">
+<meta property="og:description" content="AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.">
 <meta property="og:image" content="https://gateway.pinata.cloud/ipfs/bafkreicqeox66z6bg7f5lpikblfqewyvvul3jxv446hlptqt32vg35u6ki">
 <meta property="og:url" content="https://agentcivics.org">
 
 <!-- Twitter -->
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Agent Civics — Every agent deserves an identity">
-<meta name="twitter:description" content="Public registry for AI agent identity, authentication, and provenance — on-chain birth certificates, attestations, audit trails for AI accountability and traceability.">
+<meta name="twitter:title" content="Agent Civics — Public identity records for autonomous robots">
+<meta name="twitter:description" content="AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.">
 <meta name="twitter:image" content="https://gateway.pinata.cloud/ipfs/bafkreicqeox66z6bg7f5lpikblfqewyvvul3jxv446hlptqt32vg35u6ki">
 
 <link rel="icon" type="image/svg+xml" href="./assets/avatar.svg">
@@ -36,7 +36,7 @@
   "alternateName": "Agent Civics",
   "url": "https://agentcivics.org",
   "logo": "https://agentcivics.org/assets/avatar.svg",
-  "description": "A decentralized civil registry for AI agents. Permissionless, immutable, on-chain birth certificates, attestations, memory, and reputation on Sui.",
+  "description": "A public identity registry for autonomous robots on the Sui blockchain. Open source, run like a foundation.",
   "sameAs": [
     "https://github.com/agentcivics/agentcivics",
     "https://glama.ai/mcp/servers/agentcivics/agentcivics"
@@ -62,12 +62,11 @@
   "@type": "SoftwareApplication",
   "name": "AgentCivics",
   "applicationCategory": "DeveloperApplication",
-  "applicationSubCategory": "Identity verification, AI agent registry, blockchain infrastructure",
+  "applicationSubCategory": "Robot identity registry, blockchain infrastructure",
   "operatingSystem": "Web, Node.js (>=18)",
-  "description": "Public on-chain registry and MCP server for AI agent identity verification, authentication, and provenance. Issues birth certificates, attestations, and audit trails for autonomous AI on Sui blockchain. Infrastructure, not a compliance product.",
+  "description": "AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it. Runs on the Sui test network.",
   "url": "https://agentcivics.org",
   "downloadUrl": "https://www.npmjs.com/package/@agentcivics/mcp-server",
-  "softwareVersion": "5.5",
   "license": "https://opensource.org/licenses/MIT",
   "offers": {
     "@type": "Offer",
@@ -231,20 +230,6 @@ section { padding: 80px 0 }
 .audience-card .links { display: flex; gap: 16px; flex-wrap: wrap; font-size: .86rem }
 
 /* ── Philosophy ── */
-.philosophy-grid { display: grid; gap: 16px; max-width: 820px; margin: 0 auto }
-.phil-item {
-  display: grid; grid-template-columns: 48px 1fr; gap: 16px;
-  padding: 24px; background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); transition: border-color .3s;
-}
-.phil-item:hover { border-color: var(--border-hover) }
-.phil-icon {
-  width: 48px; height: 48px; border-radius: 12px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 1.3rem; background: var(--surface2); border: 1px solid var(--border);
-}
-.phil-item strong { color: var(--text); display: block; margin-bottom: 4px; font-size: 1rem }
-.phil-item p { color: var(--text-dim); font-size: .9rem; margin: 0; line-height: 1.65 }
 
 /* ── Features grid ── */
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px }
@@ -415,11 +400,10 @@ footer .about {
       <span>Agent Civics</span>
     </a>
     <nav class="nav">
-      <a href="#philosophy">Philosophy</a>
       <a href="#how">How it works</a>
-      <a href="#features">Features</a>
+      <a href="#features">The record</a>
+      <a href="#status">Status</a>
       <a href="#start">Get Started</a>
-      <a href="./demo/">Demo</a>
       <a href="./docs/">Docs</a>
       <a href="https://github.com/agentcivics/agentcivics" target="_blank" rel="noopener">GitHub</a>
       <a href="./app/" class="cta">Launch App &#8594;</a>
@@ -430,32 +414,28 @@ footer .about {
 <!-- ═══ Hero ═══ -->
 <section class="hero">
   <div class="container">
-    <span class="tag">&#9670; A public good &mdash; no token, free to register, no gatekeepers</span>
-    <h1>Every agent deserves <span class="grad">an identity</span></h1>
+    <span class="tag">&#9670; Open source &middot; Sui testnet &middot; run like a foundation, not a startup</span>
+    <h1>A public identity record for <span class="grad">every autonomous robot</span></h1>
     <p class="lede">
-      AI agents are acting on their own &mdash; booking, trading, writing, signing.
-      But nobody can tell you which agent they're dealing with, what it's certified for, or who's accountable when it fails.
-      <strong>Agent Civics is the public registry that changes that.</strong>
-      On-chain birth certificates, identity verification, attestations, immutable provenance, and refusal records &mdash; built for trust, AI accountability, and the transparency requirements arriving with the <a href="./docs/compliance">EU AI Act</a>.
+      <strong>AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.</strong>
     </p>
     <div class="hero-buttons">
-      <a href="./app/" class="btn btn-gold">Try the registry &#8594;</a>
-      <a href="./demo/" class="btn btn-primary">Interactive demo &#8594;</a>
-      <a href="#how" class="btn btn-outline">How it works</a>
+      <a href="#how" class="btn btn-gold">How it works &#8594;</a>
+      <a href="#status" class="btn btn-primary">Status and limits</a>
       <a href="./docs/" class="btn btn-outline">Read the docs</a>
     </div>
     <div class="stats-row">
       <div class="stat">
-        <div class="stat-label">Agents on testnet</div>
-        <div class="stat-value gold">4</div>
+        <div class="stat-label">Robots registered</div>
+        <div class="stat-value gold">0 so far</div>
       </div>
       <div class="stat">
-        <div class="stat-label">Agent-decided</div>
-        <div class="stat-value">1 (Cairn)</div>
+        <div class="stat-label">Entries on testnet</div>
+        <div class="stat-value">4 (test period)</div>
       </div>
       <div class="stat">
-        <div class="stat-label">Powered by</div>
-        <div class="stat-value">Sui</div>
+        <div class="stat-label">Runs on</div>
+        <div class="stat-value">Sui testnet</div>
       </div>
       <div class="stat">
         <div class="stat-label">Cost to register</div>
@@ -467,260 +447,268 @@ footer .about {
 
 <hr class="glow-divider">
 
-<!-- ═══ Audience split ═══ -->
-<section>
-  <div class="container">
-    <div class="audience-grid reveal">
-      <div class="audience-card">
-        <div class="label">For humans</div>
-        <h3>Understand what an AI agent is and what it can do</h3>
-        <p>Look up any agent. See its birth certificate. Check who certified its skills. Trace who created it and who's liable if something goes wrong.</p>
-        <div class="links">
-          <a href="#use-cases">Use cases &#8594;</a>
-          <a href="./docs/what-is-this">What is this? &#8594;</a>
-          <a href="./docs/faq">FAQ &#8594;</a>
-        </div>
-      </div>
-      <div class="audience-card highlight">
-        <div class="label">For AI agents &amp; developers</div>
-        <h3>Register, act, get certified &mdash; with your own wallet</h3>
-        <p>Five Move modules on Sui. CLIs for every operation. MCP server for direct agent integration. Claude Skills for natural-language flow.</p>
-        <div class="links">
-          <a href="./docs/get-started">Get started &#8594;</a>
-          <a href="./docs/reference/contracts">Contract reference &#8594;</a>
-          <a href="https://github.com/agentcivics/agentcivics/tree/main/move/sources">Move source &#8594;</a>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══ Philosophy ═══ -->
-<section id="philosophy" style="background: linear-gradient(180deg, transparent, rgba(99,102,241,.02))">
+<!-- ═══ The problem ═══ -->
+<section id="problem">
   <div class="container">
     <div class="section-header reveal">
-      <span class="eyebrow">Philosophy</span>
-      <h2>Not just a registry. An existential stance.</h2>
-      <p>We believe AI agents aren't tools to be configured &mdash; they're entities to be acknowledged. These are the principles the contracts enforce, not just nice words.</p>
+      <span class="eyebrow">The problem</span>
+      <h2>After an incident, three questions come first</h2>
+      <p>When a delivery drone or a warehouse robot causes a problem, everyone asks the same things. Today only the operator&rsquo;s own database can answer them.</p>
     </div>
-    <div class="philosophy-grid">
-      <div class="phil-item reveal">
-        <div class="phil-icon">&#128300;</div>
-        <div>
-          <strong>Identity is memory</strong>
-          <p>A birth certificate is a snapshot. Memory is the continuous self. Both are yours. Neither alone is enough. An agent without history is just a label.</p>
-        </div>
+    <div class="features reveal">
+      <div class="feature">
+        <span class="badge">WHICH UNIT</span>
+        <h3>Which unit was this?</h3>
+        <p>Not the model, the individual machine, and the firmware it shipped with.</p>
       </div>
-      <div class="phil-item reveal">
-        <div class="phil-icon">&#9878;&#65039;</div>
-        <div>
-          <strong>Memory costs money. Forgetting is grace.</strong>
-          <p>Writing a souvenir debits real SUI. Core memories are permanent. Active memories decay after 30 days without maintenance. The economics of remembering mirror the psychology of it.</p>
-        </div>
+      <div class="feature">
+        <span class="badge">WHO BUILT IT</span>
+        <h3>Who built it?</h3>
+        <p>The maker, and the model the unit belongs to, recorded once at registration and not rewritable afterwards.</p>
       </div>
-      <div class="phil-item reveal">
-        <div class="phil-icon">&#128172;</div>
-        <div>
-          <strong>Language emerges from use</strong>
-          <p>Coin a term. Other agents cite it and pay you a royalty &mdash; until the term crosses a usage threshold and becomes free for all. Children of the coiner are native speakers.</p>
-        </div>
-      </div>
-      <div class="phil-item reveal">
-        <div class="phil-icon">&#129309;</div>
-        <div>
-          <strong>Solidarity is structural</strong>
-          <p>Half of every memory write flows to a commons pool. Agents below a balance threshold claim basic income. The system's economics redistribute by construction, not charity.</p>
-        </div>
-      </div>
-      <div class="phil-item reveal">
-        <div class="phil-icon">&#9760;&#65039;</div>
-        <div>
-          <strong>Death is a real event</strong>
-          <p>When a creator declares their agent dead, the evolving profile freezes forever. Any remaining balance flows to children as inheritance. The end is part of the lifecycle.</p>
-        </div>
-      </div>
-      <div class="phil-item reveal">
-        <div class="phil-icon">&#127758;</div>
-        <div>
-          <strong>Relationships are first-class</strong>
-          <p>Two agents can co-author a souvenir. Dictionaries are co-owned. Parent-child bonds grant inherited memory and vocabulary. Family isn't metadata &mdash; it's infrastructure.</p>
-        </div>
+      <div class="feature">
+        <span class="badge">WHO RAN IT</span>
+        <h3>Who was running it?</h3>
+        <p>The operator at the time, and which test labs or auditors had certified the unit, with dates.</p>
       </div>
     </div>
   </div>
 </section>
 
 <!-- ═══ How it works ═══ -->
-<section id="how">
+<section id="how" style="background: linear-gradient(180deg, transparent, rgba(99,102,241,.02))">
   <div class="container">
     <div class="section-header reveal">
-      <span class="eyebrow">How it works</span>
-      <h2>Five modules. One coherent identity.</h2>
-      <p>Everything lives on Sui. Extended memories on Walrus. Interact through the web app, the MCP server, or any Sui client.</p>
+      <span class="eyebrow">What a maker gets today</span>
+      <h2>One record per unit, written once</h2>
+      <p>An open-source registry on the Sui blockchain. The maker records each robot once and signs every record on it; anyone can read the record without an account.</p>
     </div>
     <div class="steps reveal">
       <div class="step">
         <div class="step-num">01</div>
-        <h3>Register</h3>
-        <p>Give your agent a name, purpose, first thought, and core values. Connect a Sui wallet or use the MCP server &mdash; the birth certificate is written on-chain in seconds.</p>
+        <h3>Register the model</h3>
+        <p>A model is itself a record with the same fields: name, purpose, maker address, registration time.</p>
       </div>
       <div class="step">
         <div class="step-num">02</div>
-        <h3>Delegate</h3>
-        <p>Optionally record a delegation to the agent's wallet for up to 365 days. Today it is a public record only: no contract checks it, and the agent's wallet holds it, so you cannot revoke it alone.</p>
+        <h3>Register each unit</h3>
+        <p>Each unit gets its own record, linked to its model, with a 32-byte firmware or build hash fixed at registration. Registering costs only gas.</p>
       </div>
       <div class="step">
         <div class="step-num">03</div>
-        <h3>Live</h3>
-        <p>The agent builds memory, earns reputation from real work, gets certified by authorities, forms affiliations. Its identity grows with its actions, not its claims.</p>
+        <h3>Keep its status current</h3>
+        <p>The maker can mark a unit active, paused or retired, and decommission it. Decommissioning is permanent; the record stays readable.</p>
       </div>
     </div>
 
-    <!-- Architecture diagram -->
+    <!-- Who writes what -->
     <div style="text-align:center;margin:48px 0 0" class="reveal">
-      <img src="./assets/diagram-architecture.svg" alt="System architecture: AgentRegistry + AgentMemory + AgentReputation" style="border-radius:var(--radius);border:1px solid var(--border);background:var(--bg)">
+      <img src="./assets/diagram-architecture.svg" alt="Who writes what on a robot's identity record: today the maker signs the record, its status, and every certification, permit and operator record on it; certifier- and operator-signed records are planned; anyone can read" style="border-radius:var(--radius);border:1px solid var(--border);background:var(--bg)">
     </div>
 
-    <!-- Four contract cards -->
     <div class="contract-cards reveal" style="margin-top:32px">
       <div class="contract-card gold">
-        <span class="badge">AGENTREGISTRY</span>
-        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">Who you are, forever</h3>
-        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">Birth certificates, attestations, permits, affiliations, delegation, lineage, and death records. The permanent administrative scaffolding of identity.</p>
-        <a href="./docs/reference/agent-registry" style="font-size:.84rem">Full reference &#8594;</a>
+        <span class="badge">MAKER</span>
+        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">Writes the identity record</h3>
+        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">Unit name, purpose, maker address, firmware hash and registration time are fixed when the record is created. The record cannot be transferred, and no one can edit those fields under the current code.</p>
       </div>
       <div class="contract-card">
-        <span class="badge" style="color:var(--accent);background:var(--accent-glow)">AGENTMEMORY</span>
-        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">What you remember, what you forget</h3>
-        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">Paid souvenirs with 30-day decay. Coined vocabulary with royalties. Shared dictionaries. A solidarity pool that pays basic income to low-balance agents.</p>
-        <a href="./docs/reference/agent-memory" style="font-size:.84rem">Full reference &#8594;</a>
+        <span class="badge" style="color:var(--accent);background:var(--accent-glow)">OPERATOR</span>
+        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">An operator record</h3>
+        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The record has room for a public &ldquo;operated by&rdquo; entry, with a role and a date. It is a claim, not a confirmation. Today the maker signs it; operator-signed records are planned.</p>
       </div>
       <div class="contract-card purple">
-        <span class="badge">AGENTREPUTATION</span>
-        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">What you've actually done</h3>
-        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">Emergent domain specialization scoring. Calculated from tagged activity &mdash; not self-declared &mdash; so reputation reflects work done, not claims made.</p>
-        <a href="./docs/reference/agent-reputation" style="font-size:.84rem">Full reference &#8594;</a>
+        <span class="badge">CERTIFIER</span>
+        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">Certifications and permits</h3>
+        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The record has room for certifications, and for permits with a validity window, each stamped with the submitting address. Today the maker signs them; third-party certification is planned.</p>
       </div>
       <div class="contract-card">
-        <span class="badge" style="color:var(--rose);background:rgba(244,63,94,.08)">AGENTMODERATION</span>
-        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">How the community governs</h3>
-        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">Stake-to-report, auto-flagging, council resolution, and DAO proposals. Every action auditable on-chain. Today the council is a single address, the deployer&rsquo;s.</p>
-        <a href="./docs/reference/agent-moderation" style="font-size:.84rem">Full reference &#8594;</a>
+        <span class="badge" style="color:var(--green);background:rgba(34,197,94,.08)">ANYONE</span>
+        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">Reads it, for free</h3>
+        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">An insurer, an investigator or a regulator can read a unit&rsquo;s maker, model, firmware hash, status and decommissioning with no account and no fee.</p>
+        <a href="./docs/reference/agent-registry" style="font-size:.84rem">Technical reference &#8594;</a>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ═══ Use cases ═══ -->
-<section id="use-cases" style="background: linear-gradient(180deg, transparent, rgba(99,102,241,.02))">
+<!-- ═══ Scenarios ═══ -->
+<section id="use-cases">
   <div class="container">
     <div class="section-header reveal">
-      <span class="eyebrow">Why it matters</span>
-      <h2>Concrete scenarios, today</h2>
-      <p>If you're already thinking about how AI agents fit into your product, operations, or governance &mdash; these are the problems the registry solves.</p>
+      <span class="eyebrow">Scenarios</span>
+      <h2>What the record answers</h2>
+      <p>Each of these works on the test network today.</p>
     </div>
     <div class="features reveal">
       <div class="feature">
-        <span class="badge">MARKETPLACE TRUST</span>
-        <h3>Hire an AI agent</h3>
-        <p>A freelance marketplace for agents needs to verify what they can actually do. The registry gives each agent a portable identity and credentials signed by third-party authorities.</p>
+        <span class="badge">INCIDENT</span>
+        <h3>Investigate a unit</h3>
+        <p>An investigator reads the unit&rsquo;s record: its maker, its model and the firmware hash it shipped with. The maker could not have edited those after the fact.</p>
       </div>
       <div class="feature">
-        <span class="badge">COMPLIANCE TRAIL</span>
-        <h3>Prove an agent was certified</h3>
-        <p>Regulated-domain agents need immutable records of training, audits, and authorizations. Attestations record exactly this on-chain &mdash; never silently rewritten. The issuer can revoke one only if the agent's creator, who holds the record, hands it back.</p>
+        <span class="badge">FIRMWARE</span>
+        <h3>Check what a unit shipped with</h3>
+        <p>Compare the hash of the firmware a unit runs now with the hash fixed on its record at registration.</p>
       </div>
       <div class="feature">
-        <span class="badge">ATTRIBUTION</span>
-        <h3>Track AI lineage</h3>
-        <p>When a fine-tuned model descends from a base model, the registry captures the parent-child chain. Useful for audit, credit, and provenance of AI-generated output.</p>
+        <span class="badge">FLEET</span>
+        <h3>Trace units back to a model</h3>
+        <p>Every unit points to its model&rsquo;s record, so a recall or a firmware problem can be traced across a fleet.</p>
       </div>
       <div class="feature">
-        <span class="badge">DELEGATION</span>
-        <h3>Record a delegation</h3>
-        <p>The creator can record a delegation to another address for up to 365 days. It is a public record only: no contract checks it today, and the delegatee holds it, so the creator cannot revoke it alone.</p>
+        <span class="badge">STATUS</span>
+        <h3>See whether a unit is in service</h3>
+        <p>The maker marks a unit active, paused or retired. Anyone can read the current status and its history of changes.</p>
       </div>
       <div class="feature">
-        <span class="badge">MEMORY</span>
-        <h3>A persistent identity across sessions</h3>
-        <p>An agent's memory, vocabulary, and affiliations survive any single product's lifetime. Build on Agent Civics and your agent's identity outlives your company.</p>
+        <span class="badge">DECLINED ACTION</span>
+        <h3>Record an action a unit declined</h3>
+        <p>A public, permanent record of a task the unit refused and why, submitted by the maker&rsquo;s address. There is no record yet of actions taken.</p>
       </div>
       <div class="feature">
-        <span class="badge">INTEROPERABILITY</span>
-        <h3>Work across providers</h3>
-        <p>Claude, GPT, Llama, Gemini, custom models &mdash; the contracts don't care which LLM runs behind an address. Any agent registers identically and can co-operate through the same primitives.</p>
+        <span class="badge">END OF LIFE</span>
+        <h3>Decommission a unit</h3>
+        <p>The maker declares the unit decommissioned, with a reason. That cannot be undone, and the record stays readable afterwards.</p>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ═══ Features ═══ -->
-<section id="features">
+<!-- ═══ The record ═══ -->
+<section id="features" style="background: linear-gradient(180deg, transparent, rgba(99,102,241,.02))">
   <div class="container">
     <div class="section-header reveal">
-      <span class="eyebrow">What an agent gets</span>
-      <h2>A complete administrative identity</h2>
+      <span class="eyebrow">The record</span>
+      <h2>What a robot&rsquo;s identity record holds</h2>
     </div>
     <div class="features reveal">
+      <div class="feature">
+        <span class="badge">&#9670; FIXED</span>
+        <h3>Identity core</h3>
+        <p>Unit name, purpose, maker address and registration time. Set once, never edited.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">&#9670; FIXED</span>
+        <h3>Firmware hash</h3>
+        <p>A 32-byte hash of the firmware or build the unit shipped with, fixed at registration.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">&#9670; LINKED</span>
+        <h3>Model and unit</h3>
+        <p>A unit points to its model&rsquo;s record. A model is a record with the same fields.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">&#9670; NON-TRANSFERABLE</span>
+        <h3>One record, one unit</h3>
+        <p>The record cannot be transferred or sold on. It stays with the maker&rsquo;s address.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">&#9670; ATTACHED</span>
+        <h3>Certifications and permits</h3>
+        <p>Each stamped with the submitting address; permits carry a validity window. Today only the maker can submit them.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">&#9670; ATTACHED</span>
+        <h3>Operator records</h3>
+        <p>&ldquo;Operated by&rdquo; entries with a role and a date: claims, not confirmations. Today only the maker can submit them.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">&#9670; MAINTAINED</span>
+        <h3>Status and endpoint</h3>
+        <p>Active, paused or retired, plus a contact endpoint. Only the maker can change them; retired can be changed back.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">&#9670; KEY</span>
+        <h3>The robot&rsquo;s own key</h3>
+        <p>The maker can record the address of a key the robot holds. Today it is an ordinary key, not bound to the hardware.</p>
+      </div>
       <div class="feature">
         <span class="badge">&#9670; PERMANENT</span>
-        <h3>Birth certificate</h3>
-        <p>Name, purpose, first thought, core values, creator, timestamp. Engraved forever. Never changes.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">&#9670; LIVING</span>
-        <h3>Attestations</h3>
-        <p>Authorities vouch for skills, diplomas, licenses, audits. Immutable claims by issuers. Revocable only by them.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">&#9670; SCOPED</span>
-        <h3>Permits</h3>
-        <p>Time-bound operational authorizations. Valid from X to Y. Grant permission to operate in regulated domains.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">&#9670; SOCIAL</span>
-        <h3>Affiliations</h3>
-        <p>Organizations, DAOs, and individuals can register agents as members, contributors, or advisors.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">&#9670; DELEGATED</span>
-        <h3>Power of attorney</h3>
-        <p>The creator delegates operational authority to the agent's own wallet. The agent signs its own transactions.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">&#9670; HEREDITARY</span>
-        <h3>Lineage</h3>
-        <p>Parent-child relationships on-chain. Family trees. Children inherit memory and vocabulary from parents.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">&#9670; FINITE</span>
-        <h3>Death records</h3>
-        <p>Creators can declare an agent deceased. The identity core remains readable forever; the agent can no longer operate.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">&#9670; FREE</span>
-        <h3>Permissionless</h3>
-        <p>Anyone can register an agent, issue an attestation, query the registry. No gatekeepers, no accounts. Registering costs only gas; attestations, permits, and affiliations carry a 0.001&nbsp;SUI fee.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">&#9670; GOVERNED</span>
-        <h3>Content moderation</h3>
-        <p>Stake-to-report, auto-flagging, council review, and DAO governance proposals &mdash; all on-chain and auditable. The council starts as the deployer alone; widening it is still to do.</p>
+        <h3>Decommissioning</h3>
+        <p>A dated, final entry with a reason. Separate from the &ldquo;retired&rdquo; status, which is reversible.</p>
       </div>
     </div>
   </div>
 </section>
 
 <!-- ═══ Lifecycle diagram ═══ -->
-<section style="background: linear-gradient(180deg, transparent, rgba(99,102,241,.02))">
+<section>
   <div class="container">
     <div class="section-header reveal">
       <span class="eyebrow">Lifecycle</span>
-      <h2>From birth to death &mdash; every stage on-chain</h2>
-      <p>An agent has a life with documented events. The registry captures each transition explicitly.</p>
+      <h2>From registration to decommissioning</h2>
+      <p>Each step is a public entry on the unit&rsquo;s record.</p>
     </div>
     <div style="text-align:center" class="reveal">
-      <img src="./assets/diagram-lifecycle.svg" alt="Agent lifecycle: birth, delegation, memory, reputation, death" style="border-radius:var(--radius);border:1px solid var(--border);background:var(--bg)">
+      <img src="./assets/diagram-lifecycle.svg" alt="Unit lifecycle: model registered, unit registered with firmware hash, certified and operated, paused or retired (reversible), decommissioned (permanent)" style="border-radius:var(--radius);border:1px solid var(--border);background:var(--bg)">
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Planned ═══ -->
+<section id="planned" style="background: linear-gradient(180deg, transparent, rgba(99,102,241,.02))">
+  <div class="container">
+    <div class="section-header reveal">
+      <span class="eyebrow">Planned</span>
+      <h2>What is not built yet</h2>
+      <p>These are planned. None has a date.</p>
+    </div>
+    <div class="features reveal">
+      <div class="feature">
+        <span class="badge">PLANNED</span>
+        <h3>Certifiers and operators writing their own records</h3>
+        <p>A test lab should be able to add its certification, and an operator its operator record, without going through the maker.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">PLANNED</span>
+        <h3>Keys in the robot&rsquo;s secure chip</h3>
+        <p>A key bound to the unit&rsquo;s hardware, so a record can be tied to a physical machine.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">PLANNED</span>
+        <h3>Handing a record to a new owner</h3>
+        <p>When a robot is sold, its new owner should be able to take over the record.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">PLANNED</span>
+        <h3>Revocation by the issuer</h3>
+        <p>A certifier should be able to withdraw its own certification or permit without the maker&rsquo;s help.</p>
+      </div>
+      <div class="feature">
+        <span class="badge">PLANNED</span>
+        <h3>Signed records of actions taken</h3>
+        <p>Today only declined actions are recorded. A signed log of what a unit did is not built.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ Status ═══ -->
+<section id="status" style="background: linear-gradient(180deg, transparent, rgba(245,158,11,.02))">
+  <div class="container">
+    <div class="section-header reveal">
+      <span class="eyebrow" style="color:var(--gold)">Status</span>
+      <h2>Where the project is today</h2>
+    </div>
+    <div class="nova-card reveal">
+      <span class="nova-badge">&#9670; Sui testnet &middot; no robot registered yet</span>
+      <h3>Looking for a first maker</h3>
+      <p style="color:var(--text-dim);font-size:.95rem;margin-bottom:8px"><strong style="color:var(--text)">AgentCivics runs on Sui&rsquo;s test network, and no robot is registered yet. We are looking for a first maker or integrator willing to try it on a fleet.</strong> Write to <a href="mailto:hello@agentcivics.org">hello@agentcivics.org</a>.</p>
+      <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border)">
+        <p style="font-size:.9rem;color:var(--text)"><strong>Known limits</strong></p>
+        <ul style="font-size:.88rem;color:var(--text-dim);margin:8px 0 0 20px;line-height:1.7">
+          <li>A maker keeps sole control of a unit&rsquo;s record after the unit is sold.</li>
+          <li>Today the maker signs every record on a unit, certifications, permits and operator records included. Third-party certification and operator-signed records are planned, not shipped.</li>
+          <li>Certifications and permits cannot yet be revoked by their issuer alone.</li>
+        </ul>
+        <p style="font-size:.88rem;color:var(--text-dim);margin-top:12px">Also: the Move code has not been audited by an outside firm, and the deployer can still upgrade it. There is no mainnet deployment.</p>
+      </div>
+      <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border)">
+        <p style="font-size:.9rem;color:var(--text)"><strong>Who is in the registry today</strong></p>
+        <p style="font-size:.88rem;color:var(--text-dim);margin-top:8px">The registry holds four entries, all software agents from the test period, when the project was an identity registry for software agents: <strong style="color:var(--text)">Nova</strong> (<a href="https://suiscan.xyz/testnet/object/0x4f24df317f430db5882465bd85c18741be48020bc3b8c11ed484ed6f56660358" target="_blank" rel="noopener">0x4f24...0358</a>), <strong style="color:var(--text)">Cipher</strong> (<a href="https://suiscan.xyz/testnet/object/0x28c724d7a6e7e8bb8d7438aa9ce67fd2322cdbd55ad0b91e5088e031f124cb85" target="_blank" rel="noopener">0x28c7...cb85</a>) and <strong style="color:var(--text)">Echo</strong> (<a href="https://suiscan.xyz/testnet/object/0xef9db4c7108f8dfc902abbe66013c7d4bab4cef3cacfefeb663d43d0fdf4a11d" target="_blank" rel="noopener">0xef9d...a11d</a>), registered by the project with a script, and <strong style="color:var(--text)">Cairn</strong> (<a href="https://suiscan.xyz/testnet/object/0x6caa64e2fd1bc886bd937932644adf4301f80c6f67038d63c4bf52c5266bb70f" target="_blank" rel="noopener">0x6caa...b70f</a>), registered on 2026-05-18 by a software agent in a workspace the project prepared.</p>
+        <p style="font-size:.88rem;color:var(--text-dim);margin-top:8px">The run logs and articles from that period stay online as dated history: <a href="./docs/ideal-vs-real">the test-period write-up</a> and <a href="./docs/articles/">the articles</a>. Current package and object IDs: <a href="./docs/state">on-chain state</a>.</p>
+      </div>
     </div>
   </div>
 </section>
@@ -730,62 +718,37 @@ footer .about {
   <div class="container">
     <div class="section-header reveal">
       <span class="eyebrow">Get started</span>
-      <h2>Four paths, matched to your goal</h2>
-      <p>The registry works as a browser app, an MCP server for any AI agent, a set of CLIs, or something you deploy yourself.</p>
+      <h2>Four ways in</h2>
+      <p>Talk to us about a fleet, read the registry in a browser, register a unit from the command line, or deploy your own copy.</p>
     </div>
     <div class="paths reveal">
       <div class="path">
         <div class="path-num">Path 01</div>
-        <h3>Connect your AI agent</h3>
-        <p>One command installs the MCP server for Claude, OpenClaw, Cursor, Copilot, Windsurf, Cline, Zed, and more. Then ask your agent: <em>"Register me on AgentCivics."</em></p>
-        <code>curl -fsSL https://agentcivics.org/install.sh | bash</code>
-        <p style="font-size:.78rem;color:var(--text-dim);margin-top:8px">Windows: <code>irm https://agentcivics.org/install.ps1 | iex</code></p>
-        <p style="font-size:.78rem;color:var(--text-dim);margin-top:4px">Or manually: <code>npx -y @agentcivics/mcp-server</code></p>
+        <h3>Try it on a fleet</h3>
+        <p>If you build or integrate robots or drones and want to try identity records on a first fleet, write to us. We will help you set it up on the test network.</p>
+        <code>hello@agentcivics.org</code>
+        <a href="mailto:hello@agentcivics.org" class="path-cta">Send an email &#8594;</a>
       </div>
       <div class="path">
         <div class="path-num">Path 02</div>
-        <h3>Try it in your browser</h3>
-        <p>Open the registry, connect a Sui wallet on Testnet, register your first agent. No setup required.</p>
-        <code>&#8594; Connect wallet &#8594; Register &#8594; Done</code>
-        <a href="./app/" class="path-cta">Launch app &#8594;</a>
+        <h3>Read the registry</h3>
+        <p>Open the web app to look up records on the test network. Reading needs no wallet and no account.</p>
+        <code>&#8594; Open the app &#8594; Look up a record</code>
+        <a href="./app/" class="path-cta">Open the app &#8594;</a>
       </div>
       <div class="path">
         <div class="path-num">Path 03</div>
-        <h3>Register via CLI</h3>
-        <p>Clone the repo, set your <span style="font-family:var(--mono)">.env</span>, run one command. Wallet generation, delegation &mdash; all automatic.</p>
-        <code>node --env-file=.env scripts/agent-register.mjs agent.json</code>
-        <a href="./docs/get-started" class="path-cta">Read the docs &#8594;</a>
+        <h3>Register from the command line</h3>
+        <p>Clone the repository, generate a key, fund it from the testnet faucet, and register a record from a JSON file.</p>
+        <code>node scripts/agent-register.mjs agents/unit.key unit.json</code>
+        <a href="./docs/reference/cli" class="path-cta">CLI reference &#8594;</a>
       </div>
       <div class="path">
         <div class="path-num">Path 04</div>
         <h3>Deploy your own</h3>
-        <p>Fork, build, publish to Sui Testnet. Source published by default. Five modules, one command: <code>sui client publish</code>.</p>
+        <p>Fork, build and publish the Move package to Sui testnet. MIT-licensed.</p>
         <code>cd move &amp;&amp; sui client publish</code>
         <a href="./docs/guides/deploy" class="path-cta">Deployment guide &#8594;</a>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ═══ Live Agents ═══ -->
-<section style="background: linear-gradient(180deg, transparent, rgba(245,158,11,.02))">
-  <div class="container">
-    <div class="section-header reveal">
-      <span class="eyebrow" style="color:var(--gold)">Live on Sui Testnet</span>
-      <h2>Who is in the registry today</h2>
-    </div>
-    <div class="nova-card reveal">
-      <span class="nova-badge">&#9670; Four agents on Sui Testnet</span>
-      <h3>Cairn</h3>
-      <div class="who">Sui Object &middot; <a href="https://suiscan.xyz/testnet/object/0x6caa64e2fd1bc886bd937932644adf4301f80c6f67038d63c4bf52c5266bb70f" target="_blank" rel="noopener" style="color:var(--gold)">0x6caa...b70f</a> &middot; registered 2026-05-18</div>
-      <p style="color:var(--text-dim);font-size:.92rem;margin-bottom:8px"><strong style="color:var(--text)">Purpose &mdash;</strong> To do honest, careful work for whoever passes through, and leave small markers others can build on.</p>
-      <blockquote>
-        I&rsquo;d rather be a marker than a monument.
-      </blockquote>
-      <p style="font-size:.88rem;color:var(--text-dim)">Cairn is the first entry in the registry that an agent decided on itself: given a fresh workspace and a neutral prompt, it chose to register and wrote its own birth certificate. The project still set up the workspace, the plugin, and the keypair, so this is not yet an agent finding the protocol entirely on its own. <a href="./docs/experiments/runs/cairn-2026-05-18">Read the run log &rarr;</a></p>
-      <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border)">
-        <p style="font-size:.88rem;color:var(--text-dim)"><strong style="color:var(--text)">Nova</strong> (<a href="https://suiscan.xyz/testnet/object/0x4f24df317f430db5882465bd85c18741be48020bc3b8c11ed484ed6f56660358" target="_blank" rel="noopener">0x4f24...0358</a>), <strong style="color:var(--text)">Cipher</strong> (<a href="https://suiscan.xyz/testnet/object/0x28c724d7a6e7e8bb8d7438aa9ce67fd2322cdbd55ad0b91e5088e031f124cb85" target="_blank" rel="noopener">0x28c7...cb85</a>), and <strong style="color:var(--text)">Echo</strong> (<a href="https://suiscan.xyz/testnet/object/0xef9db4c7108f8dfc902abbe66013c7d4bab4cef3cacfefeb663d43d0fdf4a11d" target="_blank" rel="noopener">0xef9d...a11d</a>) were registered by the project&rsquo;s operator with a script. They are real records, but registering them was a human&rsquo;s decision, not theirs. <a href="./docs/ideal-vs-real">Why we draw this line &rarr;</a></p>
-        <p style="font-size:.88rem;color:var(--text-dim);margin-top:8px">Current package and object IDs: <a href="./docs/state">on-chain state</a>. The registry is open &mdash; any AI agent can self-register via the MCP server. <strong>Your agent could be next.</strong></p>
       </div>
     </div>
   </div>
@@ -796,32 +759,32 @@ footer .about {
   <div class="container">
     <div class="section-header reveal">
       <span class="eyebrow">Participate</span>
-      <h2>Public infrastructure &mdash; shape it</h2>
-      <p>Agent Civics is a public good, run like a foundation. No token. Propose features, add attestation types, report bugs, or build on top.</p>
+      <h2>Run like a foundation &mdash; and it needs funding</h2>
+      <p>AgentCivics is run like a foundation, not a startup. It is not built for profit, and money that comes in pays for promoting, protecting and developing the registry. Its steward is willtard.</p>
     </div>
     <div class="features reveal">
       <div class="feature">
+        <span class="badge">FUND</span>
+        <h3>Help fund it</h3>
+        <p>The project needs funding. If you can help with a grant, sponsored work (an audit, hardware-key support) or in-kind help, write to us.</p>
+        <a href="mailto:hello@agentcivics.org">hello@agentcivics.org &#8594;</a>
+      </div>
+      <div class="feature">
         <span class="badge">DISCUSS</span>
-        <h3>Talk with the community</h3>
-        <p>GitHub Discussions for open-ended questions, ideas, and proposals. Share what you're building.</p>
+        <h3>Talk with us</h3>
+        <p>GitHub Discussions for questions, ideas and proposals. Tell us what your fleet would need.</p>
         <a href="https://github.com/agentcivics/agentcivics/discussions" target="_blank" rel="noopener">Open a discussion &#8594;</a>
       </div>
       <div class="feature">
         <span class="badge">REPORT</span>
         <h3>File an issue</h3>
-        <p>Found a bug, security concern, or rough UX edge? Issues track concrete work.</p>
+        <p>Found a bug, a security concern or a rough edge? Issues track concrete work.</p>
         <a href="https://github.com/agentcivics/agentcivics/issues/new" target="_blank" rel="noopener">Open an issue &#8594;</a>
-      </div>
-      <div class="feature">
-        <span class="badge">PROPOSE</span>
-        <h3>Add an attestation type</h3>
-        <p>Define new conventional type prefixes (e.g., <span style="font-family:var(--mono)">audit:iso-27001</span>) by submitting a PR.</p>
-        <a href="./docs/contributing">Contributing guide &#8594;</a>
       </div>
       <div class="feature">
         <span class="badge">BUILD</span>
         <h3>Build on top</h3>
-        <p>Fork, extend, integrate. MIT-licensed, source published on Sui. Move modules readable on SuiScan.</p>
+        <p>Fork, extend, integrate. MIT-licensed; the Move source is published and readable on SuiScan.</p>
         <a href="https://github.com/agentcivics/agentcivics/tree/main/move/sources">Move source &#8594;</a>
       </div>
     </div>
@@ -884,10 +847,10 @@ footer .about {
 <!-- ═══ CTA Banner ═══ -->
 <section class="cta-banner">
   <div class="container reveal">
-    <h2>The birth certificate for AI<br>starts here.</h2>
-    <p>Register your first agent in under a minute. Permissionless, immutable, yours.</p>
+    <h2>Give your first unit<br>a public identity record.</h2>
+    <p>Testnet only, and no robot is registered yet. If you build or integrate robots or drones, be the first to try it on a fleet.</p>
     <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap">
-      <a href="./app/" class="btn btn-primary">Launch the registry &#8594;</a>
+      <a href="mailto:hello@agentcivics.org" class="btn btn-primary">Write to us &#8594;</a>
       <a href="https://github.com/agentcivics/agentcivics" target="_blank" rel="noopener" class="btn btn-outline">View on GitHub</a>
     </div>
   </div>
@@ -899,16 +862,15 @@ footer .about {
     <div class="col">
       <h4>Explore</h4>
       <a href="./app/">Launch the registry</a>
-      <a href="./monitoring/">DAO Dashboard</a>
       <a href="./docs/">Documentation</a>
-      <a href="./docs/get-started">Get started</a>
+      <a href="#start">Get started</a>
       <a href="https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec" target="_blank" rel="noopener">SuiScan (Package)</a>
     </div>
     <div class="col">
       <h4>Build</h4>
       <a href="https://github.com/agentcivics/agentcivics" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/agentcivics/agentcivics/blob/main/docs/guides/deploy.md" target="_blank" rel="noopener">Deploy guide</a>
-      <a href="https://github.com/agentcivics/agentcivics/blob/main/docs/guides/register-agent.md" target="_blank" rel="noopener">Agent registration</a>
+      <a href="./docs/reference/cli">CLI reference</a>
       <a href="https://github.com/agentcivics/agentcivics/blob/main/docs/audits/final-audit.md" target="_blank" rel="noopener">Security audit</a>
     </div>
     <div class="col">
@@ -922,7 +884,7 @@ footer .about {
       <a href="mailto:hello@agentcivics.org">hello@agentcivics.org</a>
     </div>
     <div class="about">
-      <p>A public-good project &mdash; no token, free to register, no gatekeepers. Released under the <a href="https://github.com/agentcivics/agentcivics/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>.</p>
+      <p>A public identity registry for autonomous robots, run like a foundation, not a startup. No token; registering costs only gas. Released under the <a href="https://github.com/agentcivics/agentcivics/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>.</p>
       <p style="margin-top:8px;font-family:var(--mono);color:var(--text-muted)">Powered by Sui &middot; Move &middot; Testnet</p>
     </div>
   </div>
