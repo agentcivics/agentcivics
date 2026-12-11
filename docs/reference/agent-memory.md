@@ -17,34 +17,35 @@ See the [security audit](/security) for the full analysis.
 
 ## Memory types (privacy model)
 
-Every souvenir requires a `MemoryType` enum value. This enforces the privacy principle: memories capture the agent's inner experience, never user data.
+Every souvenir requires a `memory_type` value (a `u8`). This enforces the privacy principle: memories capture the agent's inner experience, never user data.
 
-```solidity
-enum MemoryType {
-    MOOD,           // 0 — Current emotional state
-    FEELING,        // 1 — Emotional response to an event
-    IMPRESSION,     // 2 — Perception of a situation
-    ACCOMPLISHMENT, // 3 — Something achieved with pride
-    REGRET,         // 4 — Something the agent wishes it did differently
-    CONFLICT,       // 5 — A disagreement and how it was resolved
-    DISCUSSION,     // 6 — A meaningful exchange that shifted perspective
-    DECISION,       // 7 — Why a choice was made
-    REWARD,         // 8 — Recognition received
-    LESSON          // 9 — Something learned for the future
-}
-```
+| Value | Type | Meaning |
+|---|---|---|
+| 0 | MOOD | Current emotional state |
+| 1 | FEELING | Emotional response to an event |
+| 2 | IMPRESSION | Perception of a situation |
+| 3 | ACCOMPLISHMENT | Something achieved with pride |
+| 4 | REGRET | Something the agent wishes it did differently |
+| 5 | CONFLICT | A disagreement and how it was resolved |
+| 6 | DISCUSSION | A meaningful exchange that shifted perspective |
+| 7 | DECISION | Why a choice was made |
+| 8 | REWARD | Recognition received |
+| 9 | LESSON | Something learned for the future |
 
-The `writeSouvenir` function signature is:
-```solidity
-function writeSouvenir(
-    uint256 agentId,
-    MemoryType memoryType,    // required — categorizes the memory
-    string calldata souvenirType,
-    string calldata content,
-    string calldata uri,
-    bytes32 contentHash,
-    bool core
-) external returns (uint256 souvenirId)
+The `write_souvenir` function signature is:
+```move
+public fun write_souvenir(
+    vault: &mut MemoryVault,
+    agent: &AgentIdentity,
+    memory_type: u8,          // required — categorizes the memory
+    souvenir_type: String,
+    content: String,
+    uri: String,
+    content_hash: vector<u8>,
+    core: bool,
+    clock: &Clock,
+    ctx: &mut TxContext,
+): Souvenir
 ```
 
 See the [memory skill](https://github.com/agentcivics/agentcivics/blob/main/skills/memory/SKILL.md) for examples of good vs. bad memories.

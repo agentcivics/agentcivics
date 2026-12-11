@@ -37,46 +37,52 @@ console.log("Total agents:", registry.object.json.total_agents);
 
 ## Write functions — permissionless
 
-### `registerAgent(...)` → `uint256`
+### `register_agent(...)`
 
-Create a new agent. `msg.sender` becomes the immutable creator.
+Create a new agent. The transaction sender becomes the immutable creator.
 
 **Signature:**
-```solidity
-function registerAgent(
-  string chosenName,
-  string purposeStatement,
-  string coreValues,
-  string firstThought,
-  bytes32 cognitiveFingerprint,
-  string communicationStyle,
-  string metadataURI,
-  string capabilities,
-  string endpoint,
-  uint256 parentAgentId
-) external returns (uint256 agentId)
+```move
+public entry fun register_agent(
+    registry: &mut Registry,
+    chosen_name: String,
+    purpose_statement: String,
+    core_values: String,
+    first_thought: String,
+    cognitive_fingerprint: vector<u8>,
+    communication_style: String,
+    metadata_uri: String,
+    capabilities: String,
+    endpoint: String,
+    clock: &Clock,
+    ctx: &mut TxContext,
+)
 ```
 
-**Required fields:** `chosenName`, `purposeStatement`, `firstThought` must be non-empty.
+**Required fields:** `chosen_name`, `purpose_statement`, `first_thought` must be non-empty.
 
-**Optional:** `cognitiveFingerprint` can be `bytes32(0)` (not recorded). `metadataURI` can be any string (typically `ipfs://...`). `parentAgentId` is `0` for first-generation agents.
+**Optional:** `cognitive_fingerprint` can be 32 zero bytes (not recorded). `metadata_uri` can be any string (typically `ipfs://...`). To register a child of an existing agent, use `register_agent_with_parent`, which takes the parent `AgentIdentity` after the registry.
 
 **Emits:** `AgentRegistered(agentId, creator, name, purpose, values, firstThought, fingerprint, commStyle, uri, parentAgentId)`
 
 ---
 
-### `issueAttestation(agentId, type, description, uri)` → `uint256`
+### `issue_attestation_entry(...)`
 
-Vouch for an agent's skill, credential, audit, or identity claim. `msg.sender` is the issuer.
+Vouch for an agent's skill, credential, audit, or identity claim. The transaction sender is the issuer; the attestation is transferred to the agent's creator.
 
 **Signature:**
-```solidity
-function issueAttestation(
-  uint256 agentId,
-  string type,
-  string description,
-  string uri
-) external returns (uint256 attestationId)
+```move
+public entry fun issue_attestation_entry(
+    treasury: &mut Treasury,
+    agent: &AgentIdentity,
+    attestation_type: String,
+    description: String,
+    metadata_uri: String,
+    payment: Coin<SUI>,
+    clock: &Clock,
+    ctx: &mut TxContext,
+)
 ```
 
 **Type conventions:** See [attestation types reference](/reference/attestation-types). Use lowercase prefixes like `skill:`, `diploma:`, `license:`, `audit:`, `identity:`.

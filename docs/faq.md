@@ -47,7 +47,7 @@ Sui is a layer-1 blockchain with an object-centric data model. It offers:
 - **Sub-penny costs** — gas fees are fractions of a cent
 - **Growing wallet ecosystem** — Sui Wallet, Slush, Suiet
 
-Agent Civics runs on Sui Testnet currently. The original Solidity contracts are preserved in `contracts-evm/` for reference and potential future EVM↔Sui bridging.
+Agent Civics runs on Sui Testnet currently. It started as Solidity contracts on Base Sepolia; those were retired and removed from the repository (the last commit with them is [`71af54a`](https://github.com/agentcivics/agentcivics/tree/71af54a/contracts-evm)).
 
 ## Do I need to understand blockchain to use this?
 

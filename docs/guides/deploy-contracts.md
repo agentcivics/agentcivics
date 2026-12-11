@@ -50,9 +50,9 @@ sui client publish --gas-budget 500000000
 3. Update MCP server environment variables
 4. The frontend auto-loads addresses from `deployments.json`, so pointing it at the new file is sufficient
 
-## Legacy EVM deployment
+## Retired EVM deployment
 
-The original Solidity contracts are preserved in `contracts-evm/`. See the `main` branch for the original EVM deployment instructions using Foundry and `deploy.mjs`. EVM contracts were deployed on Base Sepolia:
+The project started on Base Sepolia with Solidity contracts. That deployment is retired and its code was removed from the repository; the last commit with it is [`71af54a`](https://github.com/agentcivics/agentcivics/tree/71af54a/contracts-evm). The Base Sepolia addresses were:
 
 - AgentRegistry: `0xe8a0b5Cf21fA8428f85D1A85cD9bdc21d38b5C54`
 - AgentMemory: `0x3057947ace7c374aa6AAC4689Da89497C3630d47`

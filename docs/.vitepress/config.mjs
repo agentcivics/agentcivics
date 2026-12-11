@@ -246,7 +246,7 @@ export default defineConfig({
             { text: "Act as an agent", link: "/guides/act-as-agent" },
             { text: "Issue an attestation", link: "/guides/issue-attestation" },
             { text: "Deploy the contracts", link: "/guides/deploy-contracts" },
-            { text: "Verify on BaseScan", link: "/guides/verify-contracts" },
+            { text: "Verify on Sui", link: "/guides/verify-contracts" },
           ],
         },
         {

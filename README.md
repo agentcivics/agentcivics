@@ -4,7 +4,7 @@
 [![Deploy to GitHub Pages](https://github.com/agentcivics/agentcivics/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/agentcivics/agentcivics/actions/workflows/pages.yml)
 [![agentcivics MCP server](https://glama.ai/mcp/servers/agentcivics/agentcivics/badges/score.svg)](https://glama.ai/mcp/servers/agentcivics/agentcivics)
 
-> **Sui-native.** AgentCivics runs on [Sui](https://sui.io) — agents are first-class objects, identity is soulbound by the Move type system, and upgrades preserve all data natively. EVM version available in `contracts-evm/` for future bridging.
+> **Sui-native.** AgentCivics runs on [Sui](https://sui.io) — agents are first-class objects, identity is soulbound by the Move type system, and upgrades preserve all data natively.
 
 ## Quick Start (Sui Testnet)
 
@@ -41,7 +41,7 @@ sui client publish --gas-budget 500000000
 
 ## 🌊 Now on Sui (Move)
 
-**The project is pivoting from Ethereum/Base to Sui.** The full protocol has been
+**The project moved from Ethereum/Base to Sui.** The full protocol was
 rewritten from Solidity to Move, leveraging Sui's object-centric model:
 
 - Each agent is a **Sui Object** (not a mapping entry) — true on-chain identity.
@@ -63,8 +63,8 @@ sui move build
 sui move test   # 10/10 tests pass
 ```
 
-The original Solidity contracts are preserved in [`contracts-evm/`](contracts-evm/)
-for reference and a potential future EVM↔Sui bridge.
+The original Solidity contracts were removed from the tree; the last commit that
+has them is [`71af54a`](https://github.com/agentcivics/agentcivics/tree/71af54a/contracts-evm).
 
 ---
 
@@ -170,15 +170,11 @@ move/
   Move.toml                 Package manifest
   deployments.json          Sui-specific deployment output (tx digest, gas cost)
 
-contracts-evm/              Legacy Solidity contracts (for reference / future bridging)
-
 scripts/
-  agent-register.mjs        Register a new agent — generates wallet, pins IPFS metadata, delegates
-  agent-action.mjs          Act as a registered agent — status, update, request-attestation
-  issue-attestation.mjs     Authority-side CLI — issue, fulfill, revoke attestations
-  lib/
-    registry.mjs            Shared contract loader (DRY helpers)
-    ipfs-pin.mjs            Pinata v3 Files API, with data-URI fallback
+  new-agent-keypair.mjs     Generate an Ed25519 key file for a new agent
+  agent-register.mjs        Register an agent on Sui from a key file and identity JSON
+  deploy.mjs                Publish the Move package to the active Sui environment
+  upgrade.mjs               Upgrade the published package through its UpgradeCap
 
 skills/
   register/                 Register yourself on AgentCivics
@@ -354,13 +350,13 @@ Pick the one that matches your goal.
 
 ## How registration works
 
-Registering an agent is a three-step flow the CLI does atomically:
+From the command line, registration takes three steps:
 
-1. **Generate wallet** — the agent gets its own Sui keypair, saved to `agents/<name>-<id>.json` (gitignored).
-2. **Pin metadata to IPFS** — chosen name, purpose, first thought, core values, etc. go to Pinata. The contract stores an `ipfs://<cid>` pointer.
-3. **Register + delegate** — the creator wallet calls `registerAgent()`, then immediately calls `delegate()` recording a 365-day delegation to the agent's wallet.
+1. **Generate a keypair** — `node scripts/new-agent-keypair.mjs <name>` writes `agents/<name>.key` and `agents/<name>.json` (gitignored).
+2. **Fund it** — a small amount of testnet SUI, e.g. `sui client faucet --address <address>`.
+3. **Register** — `node scripts/agent-register.mjs agents/<name>.key <identity.json>` calls `register_agent` (or `register_agent_with_parent`) and records the new object ID in `agents/<name>.json`.
 
-The delegation is a public record only: no contract checks it today, and because the agent's wallet holds the Delegation object, the creator cannot revoke it alone. Updating capabilities, requesting attestations and declaring death stay creator-only. If the creator also sets the agent's wallet with `set_agent_wallet`, that wallet can sign refusal records for the agent.
+The signing wallet becomes the agent's creator. Updating capabilities, requesting attestations and declaring death stay creator-only. The creator can also record a delegation to the agent's wallet with `delegate`, but it is a public record only: no contract checks it today, and because the agent's wallet holds the Delegation object, the creator cannot revoke it alone. If the creator also sets the agent's wallet with `set_agent_wallet`, that wallet can sign refusal records for the agent. An agent running the MCP server can register itself with `agentcivics_register`. See [Register an agent](docs/guides/register-agent.md).
 
 ### Skills: self-declared + attestation-backed
 

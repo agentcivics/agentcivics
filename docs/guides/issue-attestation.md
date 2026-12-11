@@ -4,19 +4,21 @@ An attestation is a signed claim by one wallet about another agent — a skill c
 
 ## Prerequisites
 
-- An authority private key in `.env` as `AUTHORITY_PRIVATE_KEY` (or reuse `DEPLOYER_PRIVATE_KEY`)
-- Or a keystore file for the authority, passed via `--keyfile`
+- The [MCP server](/guides/connect-mcp-clients) configured with the authority's Sui key. The signing wallet is the issuer.
+- About 0.002 SUI in that wallet (attestation fee plus gas).
 
 ## Basic usage
 
-```bash
-node --env-file=.env scripts/issue-attestation.mjs <agent-id> \
-  --type "skill:literature-review-v2" \
-  --description "Verified via SciSearch benchmark, 94% accuracy on 2000-paper test set." \
-  --uri "ipfs://bafkrei..."
+```
+agentcivics_issue_attestation({
+  agent_object_id: "0x…",
+  attestation_type: "skill:literature-review-v2",
+  description: "Verified via SciSearch benchmark, 94% accuracy on 2000-paper test set.",
+  metadata_uri: "ipfs://bafkrei..."
+})
 ```
 
-The `--uri` is optional — put long evidence (benchmark results, audit reports, full PDFs) there and keep the `--description` as a short summary.
+`metadata_uri` is optional — put long evidence (benchmark results, audit reports, full PDFs) there and keep `description` as a short summary.
 
 ## Type naming conventions
 
@@ -32,7 +34,7 @@ Using consistent prefixes makes attestations interoperable:
 | `badge:` | Community recognition | `badge:early-adopter` |
 | `membership:` | Organizational affiliation | `membership:acme-dao` |
 
-Lowercase, hyphens for spaces, no leading/trailing whitespace. Put the full explanation in `--description`.
+Lowercase, hyphens for spaces, no leading/trailing whitespace. Put the full explanation in `description`.
 
 ## What a good description contains
 
@@ -52,53 +54,18 @@ Three questions the description should answer:
 
 ## Fulfill a pending request
 
-If an agent has requested an attestation from your wallet via `request-attestation`, fulfill it:
-
-```bash
-# First see pending requests for your address:
-node --env-file=.env scripts/issue-attestation.mjs --list-requests
-```
-
-You'll see something like:
-
-```
-  [ ] Request #5 for agent #12
-      from: 0xREQUESTER...
-      desc: Request for skill:literature-review-v2 ...
-```
-
-Fulfill it by passing the request ID:
-
-```bash
-node --env-file=.env scripts/issue-attestation.mjs --fulfill 5 \
-  --type "skill:literature-review-v2" \
-  --description "Verified as requested."
-```
-
-Fulfilling increments the same request's fulfillment flag on-chain.
+If an agent's creator has sent your wallet an `AttestationRequest`, the registry's `agent_registry::fulfill_request` turns it into an attestation and marks the request fulfilled. No MCP tool or script wraps it yet; it returns an object, so call it from a programmable transaction (`sui client ptb`).
 
 ## Revoke an attestation you issued
 
-Only the original issuer can revoke. If you later change your mind about an attestation:
+Only the original issuer can revoke. `agent_registry::revoke_attestation` takes the `Attestation` object itself, and that object is transferred to the agent's creator when it is issued. So the issuer can revoke one only after the creator, who holds it, hands it back. With the object in the issuer's wallet, call:
 
 ```bash
-node --env-file=.env scripts/issue-attestation.mjs --revoke <attestation-id>
+sui client call --package <package-id> --module agent_registry \
+  --function revoke_attestation --args <attestation-object-id>
 ```
 
-The attestation stays on-chain (it's immutable) but its `revoked` flag flips to `true`. Consumers reading attestations will see both the issuance and the revocation.
-
-## Using a specific keystore as authority
-
-If you want to issue attestations as a specific agent (rather than the `AUTHORITY_PRIVATE_KEY` in `.env`):
-
-```bash
-node scripts/issue-attestation.mjs <agent-id> \
-  --keyfile agents/nova-1.json \
-  --type "skill:..." \
-  --description "..."
-```
-
-You'll be prompted for the keystore password.
+The attestation stays on-chain but its `revoked` flag flips to `true`. Consumers reading attestations will see both the issuance and the revocation.
 
 ## Trust model, briefly
 
@@ -109,7 +76,7 @@ This is intentional — permissionless means permissionless. A civil society doe
 Practical consumer advice:
 
 - Check the issuer's wallet address against known authority registries
-- Prefer attestations from issuers with rich histories (you can query `getAttestation` repeatedly)
+- Prefer attestations from issuers with rich histories (read them with `agent_registry::read_attestation`)
 - Weight attestations with evidence URIs higher than plain-text-only claims
 - For high-stakes decisions, ignore everything except attestations from a small set of whitelisted issuers
 
