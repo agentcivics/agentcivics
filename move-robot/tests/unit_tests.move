@@ -1210,3 +1210,144 @@ fun decommission_refused_on_old_version() {
     world::decommission(&mut scenario, maker_key(), world.maker(), world.unit());
     abort
 }
+
+// ───────────────────────── the robot's key ends with each custody ─────────────────────────
+
+fun assert_last_key_entry(unit_object: &Unit, expected_set_by: ID, expected_cause: u8, expected_signer: address) {
+    let last_index = unit_object.robot_key_entry_count() - 1;
+    let (entry_key, entry_set_by, entry_cause, entry_signer) = unit_object.robot_key_entry_at(last_index);
+    assert!(entry_key.is_none());
+    assert_eq!(entry_set_by, expected_set_by);
+    assert_eq!(entry_cause, expected_cause);
+    assert_eq!(entry_signer, expected_signer);
+}
+
+#[test]
+fun accepting_a_unit_revokes_the_previous_robot_key() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::set_robot_key(&mut scenario, maker_key(), world.maker(), world.unit(), robot_key());
+    world::sell_to_operator_a(&mut scenario, &world);
+    let unit_object = read_unit(&mut scenario, &world);
+    assert!(unit_object.robot_key().is_none());
+    assert_eq!(unit_object.robot_key_entry_count(), 2);
+    let (first_key, _, first_cause, _) = unit_object.robot_key_entry_at(0);
+    assert_eq!(first_key, option::some(robot_key()));
+    assert_eq!(first_cause, unit::key_set_by_custodian());
+    assert_last_key_entry(&unit_object, world.operator_a(), unit::key_revoked_on_new_operator(), operator_a_key());
+    ts::return_shared(unit_object);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = unit::ENotRobotKey)]
+fun maker_key_set_before_a_sale_cannot_decline_after_it() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::set_robot_key(&mut scenario, maker_key(), world.maker(), world.unit(), maker_key());
+    world::sell_to_operator_a(&mut scenario, &world);
+    decline_as(&mut scenario, maker_key(), &world, text(b"Enter the hangar"), hash(9));
+    abort
+}
+
+#[test, expected_failure(abort_code = unit::ENotRobotKey)]
+fun maker_key_set_before_a_sale_cannot_report_firmware_after_it() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::set_robot_key(&mut scenario, maker_key(), world.maker(), world.unit(), maker_key());
+    world::sell_to_operator_a(&mut scenario, &world);
+    report_firmware_of_model_as(&mut scenario, maker_key(), &world, hash(9));
+    abort
+}
+
+#[test, expected_failure(abort_code = unit::ENotRobotKey)]
+fun previous_operator_key_ends_when_the_next_operator_accepts() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::sell_to_operator_a(&mut scenario, &world);
+    world::set_robot_key(&mut scenario, operator_a_key(), world.operator_a(), world.unit(), robot_key());
+    world::nominate(&mut scenario, operator_a_key(), world.operator_a(), world.unit(), world.operator_b());
+    world::accept(&mut scenario, operator_b_key(), world.operator_b(), world.unit());
+    decline_as(&mut scenario, robot_key(), &world, text(b"Enter the hangar"), hash(9));
+    abort
+}
+
+#[test]
+fun stepping_down_revokes_the_robot_key() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::sell_to_operator_a(&mut scenario, &world);
+    world::set_robot_key(&mut scenario, operator_a_key(), world.operator_a(), world.unit(), robot_key());
+    release_as(&mut scenario, operator_a_key(), world.operator_a(), &world);
+    let unit_object = read_unit(&mut scenario, &world);
+    assert!(unit_object.robot_key().is_none());
+    assert_eq!(unit_object.robot_key_entry_count(), 2);
+    assert_last_key_entry(&unit_object, world.operator_a(), unit::key_revoked_on_step_down(), operator_a_key());
+    ts::return_shared(unit_object);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = unit::ENotRobotKey)]
+fun departing_operator_key_cannot_decline_after_stepping_down() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::sell_to_operator_a(&mut scenario, &world);
+    world::set_robot_key(&mut scenario, operator_a_key(), world.operator_a(), world.unit(), operator_a_key());
+    release_as(&mut scenario, operator_a_key(), world.operator_a(), &world);
+    decline_as(&mut scenario, operator_a_key(), &world, text(b"Enter the hangar"), hash(9));
+    abort
+}
+
+#[test]
+fun a_hand_over_without_a_robot_key_writes_no_key_entry() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::sell_to_operator_a(&mut scenario, &world);
+    release_as(&mut scenario, operator_a_key(), world.operator_a(), &world);
+    let unit_object = read_unit(&mut scenario, &world);
+    assert_eq!(unit_object.robot_key_entry_count(), 0);
+    ts::return_shared(unit_object);
+    scenario.end();
+}
+
+#[test]
+fun new_operator_keeps_the_same_key_in_the_accepting_transaction() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::set_robot_key(&mut scenario, maker_key(), world.maker(), world.unit(), robot_key());
+    world::nominate(&mut scenario, maker_key(), world.maker(), world.unit(), world.operator_a());
+    // one transaction: accept, then set the key again
+    let (config, mut unit_object) = with_unit(&mut scenario, operator_a_key(), &world);
+    let operator_party = party_of(&scenario, world.operator_a());
+    unit::accept_operator(&config, &operator_party, &mut unit_object, scenario.ctx());
+    unit::set_robot_key(&config, &operator_party, &mut unit_object, robot_key(), text(b""), vector[], scenario.ctx());
+    assert_eq!(unit_object.robot_key(), option::some(robot_key()));
+    assert_eq!(unit_object.robot_key_entry_count(), 3);
+    ts::return_shared(operator_party);
+    give_back(config, unit_object);
+    decline_as(&mut scenario, robot_key(), &world, text(b"Enter the hangar"), hash(9));
+    scenario.end();
+}
+
+#[test]
+fun decommissioning_records_its_cause_in_the_key_history() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::set_robot_key(&mut scenario, maker_key(), world.maker(), world.unit(), robot_key());
+    world::decommission(&mut scenario, maker_key(), world.maker(), world.unit());
+    let unit_object = read_unit(&mut scenario, &world);
+    assert_last_key_entry(&unit_object, world.maker(), unit::key_revoked_on_decommission(), maker_key());
+    ts::return_shared(unit_object);
+    scenario.end();
+}
+
+#[test]
+fun revoking_by_the_custodian_records_its_cause() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    world::set_robot_key(&mut scenario, maker_key(), world.maker(), world.unit(), robot_key());
+    revoke_key_as(&mut scenario, maker_key(), world.maker(), &world);
+    let unit_object = read_unit(&mut scenario, &world);
+    assert_last_key_entry(&unit_object, world.maker(), unit::key_revoked_by_custodian(), maker_key());
+    ts::return_shared(unit_object);
+    scenario.end();
+}

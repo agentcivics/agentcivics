@@ -4,6 +4,7 @@ module robot_registry::config_tests;
 use robot_registry::config::{Self, Config};
 use robot_registry::test_world::{Self as world, council, outsider_key};
 use std::unit_test::assert_eq;
+use sui::package::{Self, UpgradeCap};
 use sui::test_scenario as ts;
 
 const NEW_COUNCIL: address = @0xC1;
@@ -257,4 +258,184 @@ fun an_older_package_cannot_migrate_back() {
     let mut config = scenario.take_shared<Config>();
     config::migrate_for_testing(&mut config, scenario.ctx());
     abort
+}
+
+// ── the upgrade right lives in Config ──
+
+fun upgrade_as(scenario: &mut ts::Scenario, sender: address) {
+    scenario.next_tx(sender);
+    let mut config = scenario.take_shared<Config>();
+    let ticket = config.authorize_upgrade(package::compatible_policy(), x"0102", scenario.ctx());
+    let receipt = package::test_upgrade(ticket);
+    config.commit_upgrade(receipt, scenario.ctx());
+    ts::return_shared(config);
+}
+
+fun hand_admin_to(scenario: &mut ts::Scenario, new_admin: address) {
+    scenario.next_tx(council());
+    let mut config = scenario.take_shared<Config>();
+    config.propose_admin(new_admin, scenario.ctx());
+    ts::return_shared(config);
+    scenario.next_tx(new_admin);
+    let mut config = scenario.take_shared<Config>();
+    config.accept_admin(scenario.ctx());
+    ts::return_shared(config);
+}
+
+#[test]
+fun setup_keeps_this_packages_cap_inside_config() {
+    let mut scenario = world::begin();
+    scenario.next_tx(council());
+    let config = scenario.take_shared<Config>();
+    assert_eq!(config.package_version_number(), 1);
+    assert_eq!(config.upgrade_policy(), package::compatible_policy());
+    assert_eq!(config.latest_package().to_address(), config::test_package_address());
+    ts::return_shared(config);
+    // the cap is not loose anywhere: the publisher holds no UpgradeCap
+    assert!(!ts::has_most_recent_for_address<UpgradeCap>(council()));
+    scenario.end();
+}
+
+fun publish_without_deposit(): ts::Scenario {
+    let mut scenario = ts::begin(council());
+    config::init_without_upgrade_cap_for_testing(scenario.ctx());
+    scenario
+}
+
+fun deposit_as(scenario: &mut ts::Scenario, sender: address, cap_package: address) {
+    scenario.next_tx(sender);
+    let mut config = scenario.take_shared<Config>();
+    let upgrade_cap = package::test_publish(object::id_from_address(cap_package), scenario.ctx());
+    config.deposit_upgrade_cap(upgrade_cap, scenario.ctx());
+    ts::return_shared(config);
+}
+
+#[test]
+fun right_after_publishing_no_cap_is_deposited() {
+    let mut scenario = publish_without_deposit();
+    scenario.next_tx(council());
+    let config = scenario.take_shared<Config>();
+    assert!(!config.is_upgrade_cap_deposited());
+    assert_eq!(config.admin(), council());
+    ts::return_shared(config);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = config::EUpgradeCapNotDeposited)]
+fun the_registry_is_closed_until_the_cap_is_deposited() {
+    let mut scenario = publish_without_deposit();
+    scenario.next_tx(council());
+    let mut config = scenario.take_shared<Config>();
+    config.set_certification_fee(0, scenario.ctx());
+    abort
+}
+
+#[test, expected_failure(abort_code = config::EUpgradeCapNotDeposited)]
+fun no_upgrade_before_the_cap_is_deposited() {
+    let mut scenario = publish_without_deposit();
+    upgrade_as(&mut scenario, council());
+    abort
+}
+
+#[test]
+fun admin_deposits_this_packages_cap() {
+    let mut scenario = publish_without_deposit();
+    deposit_as(&mut scenario, council(), @robot_registry);
+    scenario.next_tx(council());
+    let config = scenario.take_shared<Config>();
+    assert!(config.is_upgrade_cap_deposited());
+    assert_eq!(config.package_version_number(), 1);
+    assert_eq!(config.latest_package().to_address(), @robot_registry);
+    ts::return_shared(config);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = config::ENotAdmin)]
+fun only_the_admin_deposits_the_cap() {
+    let mut scenario = publish_without_deposit();
+    deposit_as(&mut scenario, outsider_key(), @robot_registry);
+    abort
+}
+
+#[test, expected_failure(abort_code = config::ENotThisPackage)]
+fun deposit_refuses_another_packages_cap() {
+    let mut scenario = publish_without_deposit();
+    deposit_as(&mut scenario, council(), @0xF00D);
+    abort
+}
+
+#[test, expected_failure(abort_code = config::EUpgradeCapAlreadyDeposited)]
+fun the_cap_is_deposited_once() {
+    let mut scenario = publish_without_deposit();
+    deposit_as(&mut scenario, council(), @robot_registry);
+    deposit_as(&mut scenario, council(), @robot_registry);
+    abort
+}
+
+#[test]
+fun admin_upgrades_through_config() {
+    let mut scenario = world::begin();
+    upgrade_as(&mut scenario, council());
+    scenario.next_tx(council());
+    let config = scenario.take_shared<Config>();
+    assert_eq!(config.package_version_number(), 2);
+    assert!(config.latest_package().to_address() != config::test_package_address());
+    ts::return_shared(config);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = config::ENotAdmin)]
+fun outsider_cannot_authorize_an_upgrade() {
+    let mut scenario = world::begin();
+    upgrade_as(&mut scenario, outsider_key());
+    abort
+}
+
+#[test, expected_failure(abort_code = config::ENotAdmin)]
+fun outsider_cannot_commit_an_upgrade() {
+    let mut scenario = world::begin();
+    scenario.next_tx(council());
+    let mut config = scenario.take_shared<Config>();
+    let ticket = config.authorize_upgrade(package::compatible_policy(), x"0102", scenario.ctx());
+    let receipt = package::test_upgrade(ticket);
+    scenario.next_tx(outsider_key());
+    config.commit_upgrade(receipt, scenario.ctx());
+    abort
+}
+
+#[test, expected_failure(abort_code = config::ENotAdmin)]
+fun former_admin_cannot_upgrade_after_a_handover() {
+    let mut scenario = world::begin();
+    hand_admin_to(&mut scenario, NEW_COUNCIL);
+    upgrade_as(&mut scenario, council());
+    abort
+}
+
+#[test]
+fun the_upgrade_right_moves_with_the_admin_role() {
+    let mut scenario = world::begin();
+    hand_admin_to(&mut scenario, NEW_COUNCIL);
+    upgrade_as(&mut scenario, NEW_COUNCIL);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = config::ENotAdmin)]
+fun proposed_admin_cannot_upgrade_before_accepting() {
+    let mut scenario = world::begin();
+    scenario.next_tx(council());
+    let mut config = scenario.take_shared<Config>();
+    config.propose_admin(NEW_COUNCIL, scenario.ctx());
+    ts::return_shared(config);
+    upgrade_as(&mut scenario, NEW_COUNCIL);
+    abort
+}
+
+#[test]
+fun upgrading_skips_the_version_guard_on_purpose() {
+    // An older package version can still authorize, so a broken later
+    // version can never lock the council out of fixing it.
+    let mut scenario = world::begin();
+    world::lock_out_this_version(&mut scenario);
+    upgrade_as(&mut scenario, council());
+    scenario.end();
 }

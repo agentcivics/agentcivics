@@ -18,13 +18,18 @@
  *     replacement key, an outsider, a successor council (2-of-3), and a
  *     secp256r1 robot key that is never funded: the operator pays its gas.
  *   - Publishes the package from the council multisig, so the council is the
- *     admin and holds the upgrade key from the first transaction.
+ *     admin from the first transaction, and deposits the UpgradeCap into
+ *     Config in the next one (a transaction cannot call a package it is
+ *     publishing). Until then the registry refuses every write.
  *   - Runs every allowed action (must succeed) and every refused one (must
- *     abort with the expected code, or be rejected before execution when a
- *     signature is missing).
- *   - Upgrades the package: 1 of 3 council signatures is refused, 2 of 3
- *     succeed; `migrate` locks the old version out; objects created before the
- *     upgrade keep working through the new version.
+ *     abort with the expected code in the expected module, or be rejected
+ *     before execution when a signature or an object is missing), including
+ *     hand-overs in unusual orders, mismatched objects and the fee cap.
+ *   - Upgrades the package twice through Config: 1 of 3 council signatures,
+ *     a single council member and an outsider are refused, 2 of 3 succeed;
+ *     after an admin hand-over the former council is refused and the
+ *     successor upgrades. `migrate` locks the old version out; objects
+ *     created before an upgrade keep working through the new version.
  *   - Prints a table of results and measured gas, and exits non-zero on any
  *     mismatch.
  *
@@ -275,12 +280,23 @@ function gasCost(effects) {
  * built in two steps (kind first, then gas) so the SDK does not simulate it:
  * a refused call must reach the chain and abort there, signed by its key.
  *
- * Returns { outcome: 'ok' | 'abort:<code>' | 'rejected', ... }.
+ * Returns { outcome: 'ok' | 'abort:<module>::<code>' | 'rejected', ... }.
  */
-async function execute({ signer, sponsor = null, build, gasBudget = 1_000_000_000 }) {
+async function execute({ signer, sponsor = null, build, gasBudget = 1_000_000_000, beforeExecute = null }) {
   const kindTransaction = new Transaction();
   build(kindTransaction);
-  const kindBytes = await kindTransaction.build({ client, onlyTransactionKind: true });
+  let kindBytes;
+  try {
+    kindBytes = await kindTransaction.build({ client, onlyTransactionKind: true });
+  } catch (error) {
+    // An object wrapped inside another (the UpgradeCap inside Config) is not
+    // served by the node at all, so no transaction can name it. Any other
+    // build error is a bug in this script and stays an error.
+    if (/Object 0x[0-9a-f]+ not found/.test(error.message ?? '')) {
+      return { outcome: 'rejected', detail: `cannot be built: ${error.message}` };
+    }
+    throw error;
+  }
   const transaction = Transaction.fromKind(kindBytes);
   transaction.setSender(signer.address);
   transaction.setGasPrice(referenceGasPrice);
@@ -291,6 +307,9 @@ async function execute({ signer, sponsor = null, build, gasBudget = 1_000_000_00
   const transactionBytes = await transaction.build({ client });
   const signatures = [await signer.sign(transactionBytes)];
   if (sponsor) signatures.push(await sponsor.sign(transactionBytes));
+  // Lets a row change the chain after the transaction is built and signed,
+  // for example a fee raised while a certification is in flight.
+  if (beforeExecute) await beforeExecute();
   let response;
   try {
     response = await client.core.executeTransaction({
@@ -316,7 +335,7 @@ async function execute({ signer, sponsor = null, build, gasBudget = 1_000_000_00
     const location = executionError.MoveAbort.location ?? {};
     return {
       ...base,
-      outcome: `abort:${executionError.MoveAbort.abortCode}`,
+      outcome: `abort:${location.module ?? '?'}::${executionError.MoveAbort.abortCode}`,
       detail: `${location.module ?? '?'}::${location.functionName ?? '?'} code ${executionError.MoveAbort.abortCode}`,
     };
   }
@@ -355,6 +374,7 @@ const EXPECTED_EVENTS = [
   'ModelRegistered', 'NominationCancelled', 'OperatorAccepted', 'OperatorNominated', 'OperatorReleased',
   'PartyCreated', 'PermitIssued', 'PermitRevoked', 'ProfileUpdated', 'RobotKeyChanged', 'StatusChanged',
   'UnitDecommissioned', 'UnitRegistered', 'VersionMigrated',
+  'UpgradeCapDeposited', 'UpgradeAuthorized', 'UpgradeCommitted',
 ];
 /** Event name → how many were seen; and events whose `signed_by` is not the signer. */
 const eventsSeen = new Map();
@@ -373,14 +393,46 @@ function recordEvents(result, signer) {
 }
 
 /**
- * Runs one row. `expect` is 'ok', an abort code (number), or 'rejected'
- * (refused before execution, for example a missing multisig signature).
+ * Abort code -> the modules that declare it, read from the sources, so a
+ * row checks where an abort came from as well as its number.
  */
-async function check({ action, role, signer, sponsor = null, expect, build, gasBudget, measureAs }) {
-  const expected = typeof expect === 'number' ? `abort:${expect}` : expect;
+const ABORT_CODE_MODULES = new Map();
+for (const sourceFile of readdirSync(join(PACKAGE_DIRECTORY, 'sources')).filter((fileName) => fileName.endsWith('.move'))) {
+  const source = readFileSync(join(PACKAGE_DIRECTORY, 'sources', sourceFile), 'utf8');
+  const moduleName = source.match(/^module \w+::(\w+);/m)[1];
+  for (const [, code] of source.matchAll(/^const E\w+: u64 = (\d+);/gm)) {
+    const declaringModules = ABORT_CODE_MODULES.get(Number(code)) ?? [];
+    declaringModules.push(moduleName);
+    ABORT_CODE_MODULES.set(Number(code), declaringModules);
+  }
+}
+
+/**
+ * 'ok', 'rejected', 'module::code', or a bare code that only one module
+ * declares. A code declared in two modules (4 and 25) must name its module.
+ */
+function expectedOutcome(expect) {
+  if (typeof expect === 'number') {
+    const declaringModules = ABORT_CODE_MODULES.get(expect) ?? [];
+    if (declaringModules.length !== 1) {
+      throw new Error(`Abort code ${expect} is declared in [${declaringModules.join(', ')}]; write the expectation as 'module::${expect}'`);
+    }
+    return `abort:${declaringModules[0]}::${expect}`;
+  }
+  if (/^\w+::\d+$/.test(expect)) return `abort:${expect}`;
+  return expect;
+}
+
+/**
+ * Runs one row. `expect` is 'ok', an abort code (number or 'module::code'),
+ * or 'rejected' (refused before execution, for example a missing multisig
+ * signature or an object the signer does not own).
+ */
+async function check({ action, role, signer, sponsor = null, expect, build, gasBudget, measureAs, beforeExecute = null }) {
+  const expected = expectedOutcome(expect);
   let result;
   try {
-    result = await execute({ signer, sponsor, build, gasBudget });
+    result = await execute({ signer, sponsor, build, gasBudget, beforeExecute });
   } catch (error) {
     result = { outcome: 'error', detail: error.message };
   }
@@ -472,17 +524,39 @@ async function main() {
   const upgradeCapId = createdObjectOfType(publishResult, '::package::UpgradeCap');
   let currentPackage = originalPackage;
 
-  const configObject = await readObject(configId);
-  const upgradeCapObject = await readObject(upgradeCapId);
-  expectFact('Council controls from the first transaction', 'Config.admin is the council multisig', configObject.json.admin === signers.council.address, JSON.stringify(configObject.json));
-  expectFact('Council controls from the first transaction', 'the UpgradeCap is owned by the council multisig', upgradeCapObject.owner?.AddressOwner === signers.council.address, JSON.stringify(upgradeCapObject.owner));
-
   // Shorthands for building calls against a given package version.
   const call = (transaction, packageId, moduleName, functionName, argumentsList) =>
     transaction.moveCall({ target: `${packageId}::${moduleName}::${functionName}`, arguments: argumentsList });
   const text = (transaction, value) => transaction.pure.string(value);
   const bytes = (transaction, value) => transaction.pure.vector('u8', value);
   const object = (transaction, objectId) => transaction.object(objectId);
+
+  const configObject = await readObject(configId);
+  const upgradeCapObject = await readObject(upgradeCapId);
+  expectFact('Council controls from the first transaction', 'Config.admin is the council multisig', configObject.json.admin === signers.council.address, JSON.stringify(configObject.json));
+  expectFact('The upgrade key follows the admin role', 'right after publishing, Config shows no upgrade cap deposited', configObject.json.upgrade_cap == null, JSON.stringify(configObject.json.upgrade_cap));
+  expectFact('The upgrade key follows the admin role', 'until the deposit, the UpgradeCap is owned by the council multisig', upgradeCapObject.owner?.AddressOwner === signers.council.address, JSON.stringify(upgradeCapObject.owner));
+
+  // ── the council deposits the upgrade cap into Config ──
+  // A transaction cannot call a package it publishes, so the deposit is the
+  // council's next transaction. Until then the registry refuses every write.
+  await check({
+    action: 'The upgrade key follows the admin role', role: 'Any other party, before the deposit: create a party', signer: signers.outsider, expect: 'config::47',
+    build: (transaction) => call(transaction, currentPackage, 'party', 'create_party', [
+      object(transaction, configId), object(transaction, directoryId), text(transaction, 'Too early'), text(transaction, ''),
+    ]),
+  });
+  const depositUpgradeCap = (signer, expect, role) => check({
+    action: 'The upgrade key follows the admin role', role, signer, expect, measureAs: 'deposit the upgrade cap (council multisig)',
+    build: (transaction) => call(transaction, currentPackage, 'config', 'deposit_upgrade_cap', [object(transaction, configId), object(transaction, upgradeCapId)]),
+  });
+  await depositUpgradeCap(signers.councilOneOfThree, 'rejected', 'Council with 1 of 3 signatures: deposit');
+  await depositUpgradeCap(signers.councilMember, 'rejected', 'One council member with its own key: deposit (does not own the cap)');
+  await depositUpgradeCap(signers.outsider, 'rejected', 'Any other party: deposit (does not own the cap)');
+  await depositUpgradeCap(signers.council, 'ok', 'Council (2 of 3): deposit');
+  await depositUpgradeCap(signers.council, 'rejected', 'Council: deposit a second time (the cap is inside Config)');
+  const configAfterDeposit = await readObject(configId);
+  expectFact('The upgrade key follows the admin role', 'Config now holds the UpgradeCap', JSON.stringify(configAfterDeposit.json.upgrade_cap ?? null).includes(upgradeCapId), JSON.stringify(configAfterDeposit.json.upgrade_cap));
 
   // ── parties ──
   const parties = {};
@@ -570,12 +644,32 @@ async function main() {
     ]),
   });
   const plainUnitId = createdObjectOfType(plainUnitResult, '::unit::Unit');
+  const plainRecordsId = createdObjectOfType(plainUnitResult, '::unit_records::UnitRecords');
+
+  // ── mismatched objects: another maker's model ──
+  // Any party can register models under its own name: only the party record is needed.
+  const otherModelResult = await registerModel(signers.outsider, parties.outsider, 'ok', 'Any other party, own party (any party can be a maker)');
+  const otherModelId = createdObjectOfType(otherModelResult, '::unit::Model');
+  await check({
+    action: 'Mismatched objects', role: "Maker, unit SN-0001 with another maker's model", signer: signers.maker, expect: 30,
+    build: (transaction) => call(transaction, currentPackage, 'unit', 'record_firmware_of_model', [
+      object(transaction, configId), object(transaction, parties.maker), object(transaction, unitId), object(transaction, otherModelId),
+      bytes(transaction, RELEASED_UPDATE), text(transaction, '1.1.0'),
+    ]),
+  });
+  await check({
+    action: 'Mismatched objects', role: "Maker, registers a unit under another maker's model", signer: signers.maker, expect: 20,
+    build: (transaction) => call(transaction, currentPackage, 'registration', 'register_unit_of_model', [
+      object(transaction, configId), object(transaction, parties.maker), object(transaction, otherModelId), text(transaction, 'SN-0999'),
+      bytes(transaction, SHIPPED_FIRMWARE), text(transaction, '1.0.0'), text(transaction, ''), bytes(transaction, []),
+    ]),
+  });
 
   // ── custody helpers ──
-  const setRobotKey = (signer, partyId, expect, role, evidenceUri = '', evidenceHash = []) => check({
+  const setRobotKey = (signer, partyId, expect, role, evidenceUri = '', evidenceHash = [], keyAddress = signers.robot.address) => check({
     action: 'Set / rotate / revoke the robot key', role, signer, expect, measureAs: 'set the robot key',
     build: (transaction) => call(transaction, currentPackage, 'unit', 'set_robot_key', [
-      object(transaction, configId), object(transaction, partyId), object(transaction, unitId), transaction.pure.address(signers.robot.address),
+      object(transaction, configId), object(transaction, partyId), object(transaction, unitId), transaction.pure.address(keyAddress),
       text(transaction, evidenceUri), bytes(transaction, evidenceHash),
     ]),
   });
@@ -640,14 +734,16 @@ async function main() {
       object(transaction, configId), object(transaction, unitId), text(transaction, 'enter-zone'), text(transaction, 'No-fly zone active'), bytes(transaction, hashOf(0x66)),
     ]),
   });
-  const certify = (signer, partyId, expect, role, feeMist = null) => check({
-    action: 'Issue a certification', role, signer, expect, measureAs: 'issue a certification (with fee)',
+  // The highest fee the contract allows; rows that do not test the cap pass it.
+  const ANY_FEE = 1_000_000_000;
+  const certify = (signer, partyId, expect, role, feeMist = null, options = {}) => check({
+    action: options.action ?? 'Issue a certification', role, signer, expect, measureAs: 'issue a certification (with fee)', beforeExecute: options.beforeExecute,
     build: (transaction) => {
       const payment = feeMist === null ? transaction.gas : transaction.splitCoins(transaction.gas, [feeMist])[0];
       call(transaction, currentPackage, 'unit_records', 'issue_certification', [
-        object(transaction, configId), object(transaction, partyId), object(transaction, unitId), object(transaction, recordsId),
+        object(transaction, configId), object(transaction, partyId), object(transaction, options.unit ?? unitId), object(transaction, options.records ?? recordsId),
         text(transaction, 'safety-test'), text(transaction, 'Passed drop test DT-7'), text(transaction, 'https://lab.example/reports/7'),
-        bytes(transaction, EVIDENCE_HASH), transaction.pure.u64(0), payment,
+        bytes(transaction, EVIDENCE_HASH), transaction.pure.u64(0), transaction.pure.u64(options.maxFee ?? ANY_FEE), payment,
       ]);
       if (feeMist !== null) transaction.transferObjects([payment], signer.address);
     },
@@ -658,14 +754,14 @@ async function main() {
       object(transaction, configId), object(transaction, partyId), object(transaction, certificationId), text(transaction, 'Superseded by report 8'),
     ]),
   });
-  const issuePermit = (signer, partyId, validFrom, validUntil, expect, role, feeMist = null) => check({
+  const issuePermit = (signer, partyId, validFrom, validUntil, expect, role, feeMist = null, maxFee = ANY_FEE) => check({
     action: 'Issue a permit', role, signer, expect, measureAs: 'issue a permit (with fee)',
     build: (transaction) => {
       const payment = feeMist === null ? transaction.gas : transaction.splitCoins(transaction.gas, [feeMist])[0];
       call(transaction, currentPackage, 'unit_records', 'issue_permit', [
         object(transaction, configId), object(transaction, partyId), object(transaction, unitId), object(transaction, recordsId),
         text(transaction, 'BVLOS flights, zone 4'), text(transaction, 'Operating permit 2026-17'), text(transaction, ''), bytes(transaction, []),
-        transaction.pure.u64(validFrom), transaction.pure.u64(validUntil), payment,
+        transaction.pure.u64(validFrom), transaction.pure.u64(validUntil), transaction.pure.u64(maxFee), payment,
       ]);
       if (feeMist !== null) transaction.transferObjects([payment], signer.address);
     },
@@ -718,6 +814,19 @@ async function main() {
   const feeCoinOwners = await Promise.all(feeCoins.map(async (coinId) => (await readObject(coinId)).owner?.AddressOwner));
   expectFact('Fees go straight to the council', 'a fee coin of the certification is owned by the council multisig', feeCoinOwners.includes(signers.council.address), JSON.stringify(feeCoinOwners));
   await certify(signers.certifier, parties.certifier, 33, 'Certifier, paying less than the fee', 10);
+  const setCertificationFeeTo = (feeMist, role) => check({
+    action: 'The caller caps the fee', role, signer: council, expect: 'ok', measureAs: 'set a fee (council multisig)',
+    build: (transaction) => call(transaction, currentPackage, 'config', 'set_certification_fee', [object(transaction, configId), transaction.pure.u64(feeMist)]),
+  });
+  await certify(signers.certifier, parties.certifier, 'ok', 'Certifier, its cap equal to the fee', 1_000_000, { action: 'The caller caps the fee', maxFee: 1_000_000 });
+  await certify(signers.certifier, parties.certifier, 'ok', 'Certifier, the fee below its cap', 1_000_000, { action: 'The caller caps the fee', maxFee: 2_000_000 });
+  await certify(signers.certifier, parties.certifier, 45, 'Certifier, the fee raised after it built and signed its call', 2_000_000, {
+    action: 'The caller caps the fee',
+    maxFee: 1_000_000,
+    beforeExecute: () => setCertificationFeeTo(1_200_000, 'Council raises the certification fee while a certification is in flight'),
+  });
+  await setCertificationFeeTo(1_000_000, 'Council sets the certification fee back');
+  await certify(signers.certifier, parties.certifier, 29, 'Certifier, unit SN-0001 with the record list of unit SN-0100', null, { action: 'Mismatched objects', records: plainRecordsId });
   await check({
     action: 'Issue a certification', role: "Robot's own key, with the certifier's party", signer: signers.robot, sponsor: signers.maker, expect: 10,
     build: (transaction) => {
@@ -725,7 +834,7 @@ async function main() {
       const emptyPayment = transaction.moveCall({ target: '0x2::coin::zero', typeArguments: ['0x2::sui::SUI'] });
       call(transaction, currentPackage, 'unit_records', 'issue_certification', [
         object(transaction, configId), object(transaction, parties.certifier), object(transaction, unitId), object(transaction, recordsId),
-        text(transaction, 'safety-test'), text(transaction, 'x'), text(transaction, ''), bytes(transaction, []), transaction.pure.u64(0), emptyPayment,
+        text(transaction, 'safety-test'), text(transaction, 'x'), text(transaction, ''), bytes(transaction, []), transaction.pure.u64(0), transaction.pure.u64(0), emptyPayment,
       ]);
       transaction.moveCall({ target: '0x2::coin::destroy_zero', typeArguments: ['0x2::sui::SUI'], arguments: [emptyPayment] });
     },
@@ -743,6 +852,8 @@ async function main() {
   const firstPermitId = createdObjectOfType(firstPermit, '::unit_records::Permit');
   await issuePermit(signers.certifier, parties.certifier, now - 3_600_000, now - 60_000, 40, 'Certifier, a window that already ended');
   await issuePermit(signers.certifier, parties.certifier, now, now + 86_400_000, 33, 'Certifier, paying the certification fee instead of the permit fee', 1_000_000);
+  await issuePermit(signers.certifier, parties.certifier, now, now + 86_400_000, 45, 'Certifier, the permit fee above its cap', 2_000_000, 1_999_999);
+  await issuePermit(signers.certifier, parties.certifier, now, now + 86_400_000, 'ok', 'Certifier, its cap equal to the permit fee', 2_000_000, 2_000_000);
   await revokePermit(signers.maker, parties.maker, firstPermitId, 31, 'Maker (no operator yet), own party');
   await revokePermit(signers.certifier, parties.certifier, firstPermitId, 'ok', 'Certifier (own permit)');
   await revokePermit(signers.certifier, parties.certifier, firstPermitId, 32, 'Certifier, a second time');
@@ -762,7 +873,11 @@ async function main() {
   await accept(signers.operatorB, parties.operatorB, 22, 'A party that was not named');
   await accept(signers.certifier, parties.certifier, 22, 'Certifier, not named');
   await accept(signers.outsider, parties.operatorA, 10, "Any other party, with the nominee's party");
-  await accept(signers.operatorA, parties.operatorA, 'ok', 'Named operator');
+  await setRobotKey(signers.maker, parties.maker, 'ok', "Maker sets the robot key to its own address before selling", '', [], signers.maker.address);
+  const firstSale = await accept(signers.operatorA, parties.operatorA, 'ok', 'Named operator');
+  expectFact('The robot key ends with each custody', 'accepting the unit revoked the robot key, cause 2 (new operator) in the key history', robotKeyRevocationCause(firstSale) === 2, JSON.stringify(firstSale.events?.map((emitted) => emitted.json)));
+  await declineAction(signers.maker, null, 24, 'Maker, with the key it set to its own address, after the sale');
+  await reportFirmware(signers.maker, null, 24, 'Maker, with the key it set to its own address, after the sale');
 
   // ── after the sale the maker has lost control ──
   await setStatus(signers.maker, parties.maker, STATUS_PAUSED, 21, 'Maker (after sale)');
@@ -780,6 +895,7 @@ async function main() {
   await setStatus(signers.certifier, parties.certifier, STATUS_PAUSED, 21, 'Certifier, own party');
   await recordFirmware(signers.operatorA, parties.operatorA, RELEASED_UPDATE, 'ok', 'Current operator');
   await recordFirmware(signers.certifier, parties.certifier, RELEASED_UPDATE, 21, 'Certifier, own party');
+  await setRobotKey(signers.operatorA, parties.operatorA, 'ok', 'Current operator sets the robot key after accepting');
   await revokeRobotKey(signers.operatorA, parties.operatorA, 'ok', 'Current operator');
   await revokeRobotKey(signers.operatorA, parties.operatorA, 44, 'Current operator, no key left to revoke');
   await declineAction(signers.robot, signers.operatorA, 24, "Robot's key after it was revoked, gas paid by operator A");
@@ -797,6 +913,13 @@ async function main() {
   await answer(signers.outsider, parties.outsider, 0, 37, 'Any other party');
   await answer(signers.robot, parties.maker, 0, 10, "Robot's own key, with the maker's party", signers.operatorA);
   await answer(signers.maker, parties.maker, 999, 38, 'Maker, an entry that does not exist');
+  await check({
+    action: 'Mismatched objects', role: "Maker, unit SN-0100 with the record list of unit SN-0001", signer: signers.maker, expect: 29,
+    build: (transaction) => call(transaction, currentPackage, 'unit_records', 'respond_to_entry', [
+      object(transaction, configId), object(transaction, parties.maker), object(transaction, plainUnitId), object(transaction, recordsId),
+      transaction.pure.u64(0), text(transaction, 'Wrong unit'),
+    ]),
+  });
   await certify(signers.maker, parties.maker, 'ok', 'Maker (after sale), for example a recall notice');
   await certify(signers.operatorA, parties.operatorA, 'ok', 'Current operator');
   await certify(signers.outsider, parties.outsider, 'ok', 'Any other party (with a party record, paying the fee)');
@@ -804,7 +927,9 @@ async function main() {
   // ── resale: A -> B (a multisig party), without the maker ──
   await nominate(signers.operatorA, parties.operatorA, parties.operatorB, 'ok', 'Current operator');
   await accept(signers.operatorBOneMember, parties.operatorB, 'rejected', 'Named operator, one of its two keys signs');
-  await accept(signers.operatorB, parties.operatorB, 'ok', 'Named operator, a 2-of-2 multisig party');
+  const resale = await accept(signers.operatorB, parties.operatorB, 'ok', 'Named operator, a 2-of-2 multisig party');
+  expectFact('The robot key ends with each custody', "operator B's acceptance revoked operator A's robot key, cause 2", robotKeyRevocationCause(resale) === 2, '');
+  await declineAction(signers.robot, signers.operatorA, 24, "Robot's key set by operator A, after operator B accepted");
   await setStatus(signers.operatorA, parties.operatorA, STATUS_PAUSED, 21, 'Former operator');
   await setRobotKey(signers.operatorA, parties.operatorA, 21, 'Former operator');
   await recordFirmware(signers.operatorA, parties.operatorA, UNRELEASED_BUILD, 21, 'Former operator');
@@ -816,11 +941,19 @@ async function main() {
   await setStatus(signers.operatorB, parties.operatorB, STATUS_PAUSED, 'ok', 'Current operator (multisig)');
 
   // ── operator B steps down; custody returns to the maker; the maker sells to A again ──
-  await stepDown(signers.operatorB, parties.operatorB, 'ok', 'Current operator (multisig)');
+  await setRobotKey(signers.operatorB, parties.operatorB, 'ok', 'Current operator (multisig) sets the robot key');
+  await nominate(signers.operatorB, parties.operatorB, parties.operatorA, 'ok', 'Current operator (multisig) names operator A');
+  const stepDownResult = await stepDown(signers.operatorB, parties.operatorB, 'ok', 'Current operator (multisig), with a nomination pending');
+  expectFact('The robot key ends with each custody', 'stepping down revoked the robot key, cause 3 (step-down) in the key history', robotKeyRevocationCause(stepDownResult) === 3, '');
+  await accept(signers.operatorA, parties.operatorA, 23, 'Operator A, named by B before B stepped down (the nomination ended with it)');
+  await declineAction(signers.robot, signers.maker, 24, "Robot's key set by operator B, after B stepped down");
   await stepDown(signers.operatorB, parties.operatorB, 34, 'Operator that already stepped down');
   await setStatus(signers.maker, parties.maker, STATUS_ACTIVE, 'ok', 'Maker, after the operator stepped down');
-  await nominate(signers.maker, parties.maker, parties.operatorA, 'ok', 'Maker, after the operator stepped down');
+  await nominate(signers.maker, parties.maker, parties.outsider, 'ok', 'Maker, after the operator stepped down, names a party');
+  await nominate(signers.maker, parties.maker, parties.operatorA, 'ok', 'Maker replaces the nomination with operator A');
+  await accept(signers.outsider, parties.outsider, 22, 'Party whose nomination was replaced');
   await accept(signers.operatorA, parties.operatorA, 'ok', 'Named operator');
+  await accept(signers.operatorA, parties.operatorA, 23, 'Named operator accepts a second time');
 
   // ── party control moves to a new key; revocation follows the party ──
   const proposeController = (signer, partyId, proposedAddress, expect, role) => check({
@@ -844,7 +977,7 @@ async function main() {
   await acceptController(signers.outsider, parties.certifier, 11, "Any other party accepts the certifier's hand-over");
   await cancelControllerHandover(signers.outsider, parties.certifier, 10, 'Any other party cancels it');
   await cancelControllerHandover(signers.certifier, parties.certifier, 'ok', 'Certifier cancels it');
-  await acceptController(signers.certifierNewKey, parties.certifier, 4, 'New key, after the cancellation');
+  await acceptController(signers.certifierNewKey, parties.certifier, 'party::4', 'New key, after the cancellation');
   await proposeController(signers.certifier, parties.certifier, signers.certifierNewKey.address, 'ok', 'Certifier proposes again');
   await acceptController(signers.certifierNewKey, parties.certifier, 'ok', 'New key accepts');
   await revokeCertification(signers.certifier, parties.certifier, thirdCertificationId, 10, "Certifier's old key");
@@ -884,7 +1017,7 @@ async function main() {
   await proposeAdmin(signers.council, signers.successorCouncil.address, 'ok', 'Council proposes a successor council');
   await acceptAdmin(signers.outsider, 3, 'Any other party accepts the admin role');
   await cancelAdminHandover(signers.council, 'ok', 'Council cancels the hand-over');
-  await acceptAdmin(signers.successorCouncil, 4, 'Successor, after the cancellation');
+  await acceptAdmin(signers.successorCouncil, 'config::4', 'Successor, after the cancellation');
   await proposeAdmin(signers.council, signers.successorCouncil.address, 'ok', 'Council proposes the successor again');
   await acceptAdmin(signers.successorCouncil, 'ok', 'Successor council (2 of 3) accepts');
   await setCertificationFee(signers.council, 1_000_000, 2, 'Former council after the hand-over');
@@ -898,12 +1031,12 @@ async function main() {
   // ── decommissioning ──
   await decommission(signers.outsider, parties.outsider, 21, 'Any other party, own party');
   await decommission(signers.operatorA, parties.operatorA, 'ok', 'Current operator');
-  await declineAction(signers.robot, signers.operatorA, 25, "Robot's own key, after decommissioning");
-  await setStatus(signers.operatorA, parties.operatorA, STATUS_ACTIVE, 25, 'Current operator, after decommissioning');
-  await nominate(signers.operatorA, parties.operatorA, parties.operatorB, 25, 'Current operator, after decommissioning');
-  await issuePermit(signers.certifierNewKey, parties.certifier, now, now + 86_400_000, 25, 'Certifier, permit for a decommissioned unit');
+  await declineAction(signers.robot, signers.operatorA, 'unit::25', "Robot's own key, after decommissioning");
+  await setStatus(signers.operatorA, parties.operatorA, STATUS_ACTIVE, 'unit::25', 'Current operator, after decommissioning');
+  await nominate(signers.operatorA, parties.operatorA, parties.operatorB, 'unit::25', 'Current operator, after decommissioning');
+  await issuePermit(signers.certifierNewKey, parties.certifier, now, now + 86_400_000, 'unit_records::25', 'Certifier, permit for a decommissioned unit');
   await certify(signers.certifierNewKey, parties.certifier, 'ok', 'Certifier, certification of a decommissioned unit');
-  await decommission(signers.operatorA, parties.operatorA, 25, 'Current operator, a second time');
+  await decommission(signers.operatorA, parties.operatorA, 'unit::25', 'Current operator, a second time');
 
   // ── what a reader sees, with a plain node and no account ──
   const unitObject = await readObject(unitId);
@@ -929,32 +1062,45 @@ async function main() {
   expectFact("The robot's own key needs no money", "the robot's key never held SUI", BigInt(robotBalance.balance.balance) === 0n, JSON.stringify(robotBalance.balance));
 
   // ── upgrade path ──
-  const versionTwoDirectory = join(workDirectory, 'move-robot-v2');
-  cpSync(PACKAGE_DIRECTORY, versionTwoDirectory, {
-    recursive: true,
-    filter: (sourcePath) => !sourcePath.startsWith(join(PACKAGE_DIRECTORY, 'build')) && !sourcePath.startsWith(join(PACKAGE_DIRECTORY, 'traces')),
-  });
-  const versionTwoConfigPath = join(versionTwoDirectory, 'sources', 'config.move');
-  const configSource = readFileSync(versionTwoConfigPath, 'utf8');
-  if (!configSource.includes('const VERSION: u64 = 1;')) throw new Error('config.move no longer declares VERSION = 1; update the role check');
-  writeFileSync(versionTwoConfigPath, configSource.replace('const VERSION: u64 = 1;', 'const VERSION: u64 = 2;'));
-  const versionTwoBuild = buildPackage(versionTwoDirectory);
-  rmSync(versionTwoDirectory, { recursive: true, force: true });
-  const upgrade = (signer, expect, role) => check({
+  /** Builds a copy of the package whose only change is `VERSION`. */
+  const buildVersion = (versionNumber) => {
+    const versionDirectory = join(workDirectory, `move-robot-v${versionNumber}`);
+    cpSync(PACKAGE_DIRECTORY, versionDirectory, {
+      recursive: true,
+      filter: (sourcePath) => !sourcePath.startsWith(join(PACKAGE_DIRECTORY, 'build')) && !sourcePath.startsWith(join(PACKAGE_DIRECTORY, 'traces')),
+    });
+    const versionConfigPath = join(versionDirectory, 'sources', 'config.move');
+    const configSource = readFileSync(versionConfigPath, 'utf8');
+    if (!configSource.includes('const VERSION: u64 = 1;')) throw new Error('config.move no longer declares VERSION = 1; update the role check');
+    writeFileSync(versionConfigPath, configSource.replace('const VERSION: u64 = 1;', `const VERSION: u64 = ${versionNumber};`));
+    const versionBuild = buildPackage(versionDirectory);
+    rmSync(versionDirectory, { recursive: true, force: true });
+    return versionBuild;
+  };
+  const versionTwoBuild = buildVersion(2);
+  // The upgrade goes through Config: only its current admin gets a ticket.
+  const upgrade = (signer, expect, role, { build, fromPackage, throughPackage }) => check({
     action: 'Upgrade the package', role, signer, expect, gasBudget: 5_000_000_000, measureAs: 'upgrade the package (council multisig)',
     build: (transaction) => {
-      const ticket = transaction.moveCall({
-        target: '0x2::package::authorize_upgrade',
-        arguments: [object(transaction, upgradeCapId), transaction.pure.u8(0), bytes(transaction, versionTwoBuild.digest)],
-      });
-      const receipt = transaction.upgrade({ modules: versionTwoBuild.modules, dependencies: versionTwoBuild.dependencies, package: originalPackage, ticket });
-      transaction.moveCall({ target: '0x2::package::commit_upgrade', arguments: [object(transaction, upgradeCapId), receipt] });
+      const ticket = call(transaction, throughPackage, 'config', 'authorize_upgrade', [
+        object(transaction, configId), transaction.pure.u8(0), bytes(transaction, build.digest),
+      ]);
+      const receipt = transaction.upgrade({ modules: build.modules, dependencies: build.dependencies, package: fromPackage, ticket });
+      call(transaction, throughPackage, 'config', 'commit_upgrade', [object(transaction, configId), receipt]);
     },
   });
-  await upgrade(signers.councilOneOfThree, 'rejected', 'Council with 1 of 3 signatures');
-  await upgrade(signers.councilMember, 'rejected', 'One council member with its own key (does not own the upgrade key)');
-  await upgrade(signers.outsider, 'rejected', 'Any other party (does not own the upgrade key)');
-  const upgradeResult = await upgrade(signers.council, 'ok', 'Council (2 of 3)');
+  const toVersionTwo = { build: versionTwoBuild, fromPackage: originalPackage, throughPackage: originalPackage };
+  await upgrade(signers.councilOneOfThree, 'rejected', 'Council with 1 of 3 signatures', toVersionTwo);
+  await upgrade(signers.councilMember, 2, 'One council member with its own key', toVersionTwo);
+  await upgrade(signers.outsider, 2, 'Any other party', toVersionTwo);
+  await check({
+    action: 'Upgrade the package', role: 'Any other party, calling the framework directly on the cap inside Config', signer: signers.outsider, expect: 'rejected',
+    build: (transaction) => transaction.moveCall({
+      target: '0x2::package::authorize_upgrade',
+      arguments: [object(transaction, upgradeCapId), transaction.pure.u8(0), bytes(transaction, versionTwoBuild.digest)],
+    }),
+  });
+  const upgradeResult = await upgrade(signers.council, 'ok', 'Council (2 of 3)', toVersionTwo);
   if (upgradeResult.outcome !== 'ok') throw new Error(`Upgrade failed: ${upgradeResult.detail}`);
   const versionTwoPackage = Object.entries(upgradeResult.objectTypes).find(([, objectType]) => objectType === 'package')[0];
 
@@ -964,9 +1110,9 @@ async function main() {
       object(transaction, configId), object(transaction, directoryId), text(transaction, label), text(transaction, ''),
     ]),
   });
-  const migrate = (signer, expect, role) => check({
+  const migrate = (signer, expect, role, packageId = versionTwoPackage) => check({
     action: 'Set fees, hand over admin, lock out old versions', role, signer, expect, measureAs: 'migrate (council multisig)',
-    build: (transaction) => call(transaction, versionTwoPackage, 'config', 'migrate', [object(transaction, configId)]),
+    build: (transaction) => call(transaction, packageId, 'config', 'migrate', [object(transaction, configId)]),
   });
   await createPartyThrough(versionTwoPackage, 'Through v2 before migrate', 1, 'New version before migrate');
   await createPartyThrough(originalPackage, 'Through v1 before migrate', 'ok', 'Old version before migrate (no outage)');
@@ -981,14 +1127,38 @@ async function main() {
   await setStatus(signers.makerNewKey, parties.maker, STATUS_PAUSED, 'ok', 'Unit created under v1, used through v2', versionTwoPackage, plainUnitId);
   await revokePermit(signers.certifierNewKey, parties.certifier, keptPermitId, 'ok', 'Permit issued under v1, revoked through v2', versionTwoPackage);
   await revokeCertification(signers.certifierNewKey, parties.certifier, keptCertificationId, 'ok', 'Certification issued under v1, revoked through v2', versionTwoPackage);
-  expectFact('Isolation', '~/.sui/sui_config was not touched by this run', snapshotUserSuiConfig() === userSuiConfigBefore, USER_SUI_CONFIG);
   const configAfterUpgrade = await readObject(configId);
   expectFact('Old versions after an upgrade', 'Config.version is 2 after migrate', Number(configAfterUpgrade.json.version) === 2, String(configAfterUpgrade.json.version));
+
+  // ── the upgrade right moves with the admin role ──
+  await proposeAdmin(signers.council, signers.successorCouncil.address, 'ok', 'Council proposes the successor council (before an upgrade)');
+  const versionThreeBuild = buildVersion(3);
+  const toVersionThree = { build: versionThreeBuild, fromPackage: versionTwoPackage, throughPackage: versionTwoPackage };
+  await upgrade(signers.successorCouncil, 2, 'Successor council, proposed but not yet accepted', toVersionThree);
+  await acceptAdmin(signers.successorCouncil, 'ok', 'Successor council (2 of 3) accepts');
+  await upgrade(signers.council, 2, 'Former council, after the admin hand-over', toVersionThree);
+  const versionThreeResult = await upgrade(signers.successorCouncil, 'ok', 'Successor council (2 of 3), after the admin hand-over', toVersionThree);
+  if (versionThreeResult.outcome !== 'ok') throw new Error(`Upgrade to v3 failed: ${versionThreeResult.detail}`);
+  const versionThreePackage = Object.entries(versionThreeResult.objectTypes).find(([, objectType]) => objectType === 'package')[0];
+  await migrate(signers.council, 2, 'Former council: migrate to v3', versionThreePackage);
+  await migrate(signers.successorCouncil, 'ok', 'Successor council (2 of 3): migrate to v3', versionThreePackage);
+  const configAfterSecondUpgrade = await readObject(configId);
+  expectFact('The upgrade key follows the admin role', 'Config.version is 3 and the cap inside Config names the v3 package',
+    Number(configAfterSecondUpgrade.json.version) === 3 && JSON.stringify(configAfterSecondUpgrade.json.upgrade_cap).includes(versionThreePackage),
+    JSON.stringify({ version: configAfterSecondUpgrade.json.version, upgrade_cap: configAfterSecondUpgrade.json.upgrade_cap }));
+  expectFact('Isolation', '~/.sui/sui_config was not touched by this run', snapshotUserSuiConfig() === userSuiConfigBefore, USER_SUI_CONFIG);
   const missingEvents = EXPECTED_EVENTS.filter((eventName) => !eventsSeen.has(eventName));
   const unknownEvents = [...eventsSeen.keys()].filter((eventName) => !EXPECTED_EVENTS.includes(eventName));
   expectFact('An event for every state change', `all ${EXPECTED_EVENTS.length} event types were emitted on chain`, missingEvents.length === 0 && unknownEvents.length === 0, `missing: ${missingEvents.join(', ')}; unknown: ${unknownEvents.join(', ')}`);
   const totalEvents = [...eventsSeen.values()].reduce((sum, count) => sum + count, 0);
   expectFact('An event for every state change', `each of the ${totalEvents} events names the address that signed`, eventSignerMismatches.length === 0, eventSignerMismatches.slice(0, 5).join('; '));
+}
+
+/** The cause of the robot-key revocation a transaction recorded, or null. */
+function robotKeyRevocationCause(result) {
+  const keyEvent = (result.events ?? []).find((emitted) => emitted.eventType.endsWith('::unit::RobotKeyChanged'));
+  if (!keyEvent || keyEvent.json?.robot_key != null) return null;
+  return Number(keyEvent.json.cause);
 }
 
 async function listAllDynamicFields(parentId) {

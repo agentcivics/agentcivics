@@ -32,6 +32,7 @@ const EFeeTooLow: u64 = 33;
 const ENotMakerOrOperator: u64 = 37;
 const ENoSuchEntry: u64 = 38;
 const EInvalidWindow: u64 = 40;
+const EFeeAboveMaximum: u64 = 45;
 
 public struct UnitRecords has key {
     id: UID,
@@ -175,6 +176,8 @@ public(package) fun bind_and_share(mut records: UnitRecords, unit_id: ID) {
 
 /// Any party may certify any unit, paying the certification fee from
 /// `payment`. Exactly the fee is taken and sent to the council's address.
+/// `max_fee` is the most the caller agrees to pay: if the council raised the
+/// fee above it while the transaction was in flight, the call aborts.
 public fun issue_certification(
     config: &Config,
     issuer: &Party,
@@ -185,6 +188,7 @@ public fun issue_certification(
     evidence_uri: String,
     evidence_hash: vector<u8>,
     valid_until: u64,
+    max_fee: u64,
     payment: &mut Coin<SUI>,
     ctx: &mut TxContext,
 ): ID {
@@ -196,7 +200,7 @@ public fun issue_certification(
     config::assert_link_with_hash(&evidence_uri, &evidence_hash);
     let now = config::now();
     assert!(valid_until == 0 || valid_until > now, EInvalidWindow);
-    let fee_paid = take_fee(config, payment, config.certification_fee(), ctx);
+    let fee_paid = take_fee(config, payment, config.certification_fee(), max_fee, ctx);
     let entry_index = records.entries.length();
     let certification = Certification {
         id: object::new(ctx),
@@ -284,6 +288,7 @@ public fun issue_permit(
     evidence_hash: vector<u8>,
     valid_from: u64,
     valid_until: u64,
+    max_fee: u64,
     payment: &mut Coin<SUI>,
     ctx: &mut TxContext,
 ): ID {
@@ -296,7 +301,7 @@ public fun issue_permit(
     config::assert_link_with_hash(&evidence_uri, &evidence_hash);
     let now = config::now();
     assert!(valid_until > valid_from && valid_until > now, EInvalidWindow);
-    let fee_paid = take_fee(config, payment, config.permit_fee(), ctx);
+    let fee_paid = take_fee(config, payment, config.permit_fee(), max_fee, ctx);
     let entry_index = records.entries.length();
     let permit = Permit {
         id: object::new(ctx),
@@ -421,8 +426,10 @@ fun assert_records_of_unit(records: &UnitRecords, unit: &Unit) {
     assert!(records.unit == object::id(unit) && unit.records() == object::id(records), EWrongRecords);
 }
 
-/// Takes exactly `fee` from `payment` and sends it to the council's address.
-fun take_fee(config: &Config, payment: &mut Coin<SUI>, fee: u64, ctx: &mut TxContext): u64 {
+/// Takes exactly `fee` from `payment` and sends it to the council's address,
+/// unless `fee` is above what the caller agreed to pay.
+fun take_fee(config: &Config, payment: &mut Coin<SUI>, fee: u64, max_fee: u64, ctx: &mut TxContext): u64 {
+    assert!(fee <= max_fee, EFeeAboveMaximum);
     assert!(payment.value() >= fee, EFeeTooLow);
     if (fee > 0) {
         transfer::public_transfer(payment.split(fee, ctx), config.admin());

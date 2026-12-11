@@ -10,7 +10,7 @@ check that runs on a throwaway local network.
 
 | Module | What it holds |
 |---|---|
-| `config` | The single shared `Config`: package version, admin address (meant to be the council multisig), the certification and permit fees, and the shared limits. Two-step admin hand-over. `migrate` locks out older package versions after an upgrade. |
+| `config` | The single shared `Config`: package version, admin address (meant to be the council multisig), the certification and permit fees, the package's `UpgradeCap`, and the shared limits. Two-step admin hand-over. Upgrades are authorized through `Config` by its admin only. `migrate` locks out older package versions after an upgrade. |
 | `party` | A `Party` is a maker, operator or certifier. It has a name, a website and one controlling address. Control moves by a two-step hand-over, and every controller and every profile edit stays in its history. The `Directory` lists every party. |
 | `unit` | A `Model` (the maker's product line, with its firmware releases) and a `Unit` (one robot). A unit's maker, serial number and shipped firmware hash are fixed at registration. The current operator, the robot's own key, firmware updates, declined-action records and decommissioning are recorded with their history. |
 | `unit_records` | One `UnitRecords` per unit: certifications and permits from any party that pays the fee, and answers from the maker or the current operator. Only the issuer revokes. |
@@ -23,19 +23,41 @@ Who may do what:
   robot's own key, records firmware, pauses or decommissions the unit.
 - **The maker** registers models and units, publishes firmware releases and
   stays named on the unit for good. A maker cannot take a unit back once an
-  operator has accepted it.
+  operator has accepted it. Any party can register models and units under
+  its own name: nothing checks that a party really builds robots.
 - **An operator** becomes one by accepting a nomination, and stops by
   nominating the next one or by stepping down (`release_operator`).
-- **Any party** that pays the fee may attach a certification or a permit.
-  Fees go straight to the admin address. There is no treasury and no
-  withdraw function.
+- **Any party** that pays the fee may attach a certification or a permit:
+  only a party record and the fee are required. That includes a robot's own
+  key once it has created a party record of its own. The caller passes the
+  most it agrees to pay (`max_fee`); if the council raised the fee above
+  that while the call was in flight, the call aborts (code 45). Fees go
+  straight to the admin address. There is no treasury and no withdraw
+  function.
 - **The robot's own key** (a plain Sui address, for example a secp256r1 key
   in the robot) reports the firmware it runs and records declined actions.
   It needs no money: someone else can pay its gas. Actions taken are not
-  recorded.
+  recorded. The key ends with each custody: when a new operator accepts the
+  unit, or when the operator steps down, the key is revoked, and the key
+  history records why. The new custodian sets it again with
+  `set_robot_key`, in the same transaction if it keeps the same key.
 - **The admin** (the council multisig) changes fees, hands the admin role
-  over in two steps and runs `migrate`. Upgrades go through the `UpgradeCap`,
-  which the publisher (the council) holds.
+  over in two steps, runs `migrate` and authorizes upgrades. Right after
+  publishing, the council deposits the `UpgradeCap` into `Config`
+  (`deposit_upgrade_cap`); until then every write function aborts with code
+  47, and a reader sees the empty `upgrade_cap` field. After the deposit no
+  function returns or transfers the cap: only the current admin can
+  authorize and commit an upgrade (`config::authorize_upgrade`,
+  `config::commit_upgrade`), so the admin hand-over moves the upgrade right
+  with it.
+
+"Paused" is a label. No function checks a unit's status: a paused unit still
+takes firmware reports, declined actions, certifications and hand-overs.
+
+Every function that takes a shared object can be called by anyone. A call
+from someone without the right aborts, but it still goes through consensus
+as a write on that object (a unit, `Config`, a party). Nothing here stops a
+stranger from sending such calls; they pay gas for each one.
 
 Every change emits an event with the signing address (`signed_by`) and the
 time (`at`).
@@ -46,13 +68,17 @@ Needs the `sui` CLI (tested with `testnet-v1.86.0`).
 
 ```bash
 cd move-robot
+export SUI_CONFIG_DIR="$(mktemp -d)"   # so sui never reads or writes ~/.sui
 sui move build --build-env testnet
 sui move test --build-env testnet
 ```
 
-174 Move tests: each public function on its allowed path and on each refusal,
-with the abort code checked. Line coverage with `sui move test --coverage`
-is about 99 %.
+Without `SUI_CONFIG_DIR`, `sui` uses `~/.sui`, and creates a key and a
+testnet configuration there if none exists. The build needs no network.
+
+205 Move tests: each public function on its allowed path and on each refusal,
+with the abort code and the aborting module checked. Line coverage with
+`sui move test --coverage` is 98.7 %.
 
 The Move tests use `test_scenario`, which lets a test take any object
 whatever its owner. The role check below covers what they cannot: real
@@ -70,13 +96,17 @@ ports 9510 and 9511, with a throwaway config directory, so it never reads or
 writes `~/.sui`. It refuses to start if a port is taken, refuses to run on a
 mainnet or testnet chain id, and stops the network when it ends.
 
-It creates separate keys for a 2-of-3 council multisig, a maker, two
-operators (one of them a 2-of-2 multisig), a certifier and its replacement
-key, an outsider and an unfunded secp256r1 robot key. It publishes the
-package from the council, then runs every row of the role table, the
-permit, firmware-release and nomination flows, an upgrade (2 of 3 signatures
-accepted, 1 of 3 refused) and `migrate`. Refused calls really execute on
-chain, so their abort code is checked, not just a simulation.
+It creates separate keys for a 2-of-3 council multisig and its successor
+council, a maker, two operators (one of them a 2-of-2 multisig), a certifier
+and its replacement key, an outsider and an unfunded secp256r1 robot key. It
+publishes the package from the council and deposits the `UpgradeCap`, then
+runs every row of the role table, the permit, firmware-release and
+nomination flows, hand-overs in unusual orders, mismatched objects, the fee
+cap, and two upgrades through `Config` (refused for 1 of 3 signatures, a
+single council member, an outsider, and the former council after an admin
+hand-over) with `migrate`. Refused calls really execute on chain, so their
+abort code and the module that raised it are checked, not just a
+simulation.
 
 It prints one line per check and exits non-zero if any check behaves
 differently from what is expected. Options:
@@ -128,6 +158,10 @@ A full run takes about two minutes on a laptop.
 | 42 | `ENominatingCustodian` | unit | The custodian nominated itself |
 | 43 | `EModelRequired` | unit | A unit with a model must use the `_of_model` variant, so the "matches a release" flag is always computed |
 | 44 | `ENoRobotKey` | unit | The unit has no robot key to revoke |
+| 45 | `EFeeAboveMaximum` | unit_records | The current fee is above the caller's `max_fee` |
+| 46 | `ENotThisPackage` | config | The `UpgradeCap` is not this package's, or was already used for an upgrade |
+| 47 | `EUpgradeCapNotDeposited` | config | The council has not deposited the `UpgradeCap` yet: the registry is closed |
+| 48 | `EUpgradeCapAlreadyDeposited` | config | The `UpgradeCap` is already in `Config` |
 
 ## Limits
 
@@ -139,7 +173,8 @@ A full run takes about two minutes on a laptop.
 - No function loops over a table. Each call touches a fixed, small number of
   dynamic fields, far below the 1,000-per-transaction limit.
 - Times come from `sui::clock::borrow()`, so no function takes a `&Clock`.
-  This needs a network on protocol version 1.84 or later.
+  It is available on testnet and mainnet (checked 2026-12-11, at protocol
+  versions 146 and 145).
 
 ## Deliberately left out
 
@@ -155,3 +190,23 @@ A full run takes about two minutes on a laptop.
 - Checking evidence. A link and hash of key evidence, or of a model's
   details, is stored as the maker or custodian's claim.
 - Withdrawing a firmware release, and an expiry on operator nominations.
+- Making the package immutable or restricting its upgrade policy. No
+  function hands the `UpgradeCap` out, so `sui::package::make_immutable`
+  cannot be called; a later upgrade could add such a function.
+- A separate, immutable upgrade-policy package. The Sui documentation
+  recommends one, so that the policy cannot change later. Here the policy
+  lives in the package it governs, as the review of this package asked, so an upgrade by the
+  admin can change it. That gives the council no power it did not already
+  have with the cap.
+
+## Upgrading
+
+`config::authorize_upgrade` and `config::commit_upgrade` skip the version
+guard on purpose: the admin can always upgrade through any published
+version, even if a later version had a bug that made its own functions
+unusable. A deploy script must build the upgrade as one transaction:
+`config::authorize_upgrade` (admin), the `Upgrade` command with the
+returned ticket, then `config::commit_upgrade` with the receipt. Plain
+`sui client upgrade --upgrade-capability` does not work, because the cap is
+inside `Config`. Every upgrade must also raise `VERSION` in `config.move`;
+then the admin runs `migrate`.

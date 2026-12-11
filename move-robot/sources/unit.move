@@ -19,6 +19,18 @@ use sui::table::{Self, Table};
 const STATUS_ACTIVE: u8 = 0;
 const STATUS_PAUSED: u8 = 1;
 
+// Why the robot's own key changed (`RobotKeyEntry.cause`).
+/// The custodian set or rotated the key.
+const KEY_SET_BY_CUSTODIAN: u8 = 0;
+/// The custodian revoked the key.
+const KEY_REVOKED_BY_CUSTODIAN: u8 = 1;
+/// A new operator accepted the unit; the previous custodian's key ends.
+const KEY_REVOKED_ON_NEW_OPERATOR: u8 = 2;
+/// The operator stepped down; its key ends as custody returns to the maker.
+const KEY_REVOKED_ON_STEP_DOWN: u8 = 3;
+/// The unit was decommissioned.
+const KEY_REVOKED_ON_DECOMMISSION: u8 = 4;
+
 const ENotMakerOfModel: u64 = 20;
 const ENotCustodian: u64 = 21;
 const ENotNominatedOperator: u64 = 22;
@@ -90,6 +102,8 @@ public struct RobotKeyEntry has copy, drop, store {
     evidence_uri: String,
     evidence_hash: vector<u8>,
     set_by: ID,
+    /// One of the KEY_* causes.
+    cause: u8,
     signed_by: address,
     recorded_at: u64,
 }
@@ -209,10 +223,13 @@ public struct StatusChanged has copy, drop {
 
 public struct RobotKeyChanged has copy, drop {
     unit: ID,
+    /// The party whose key signed: the custodian, or on a hand-over the
+    /// accepting or departing operator.
     custodian: ID,
     robot_key: Option<address>,
     evidence_uri: String,
     evidence_hash: vector<u8>,
+    cause: u8,
     signed_by: address,
     at: u64,
 }
@@ -460,6 +477,8 @@ public fun cancel_nomination(config: &Config, custodian: &Party, unit: &mut Unit
 
 /// The named operator accepts with its own key. The previous operator's term
 /// ends, and it loses every right over the unit, in the same transaction.
+/// The robot's own key, if set, is revoked too: the new operator sets it
+/// again with `set_robot_key`, in the same transaction if it keeps the key.
 public fun accept_operator(config: &Config, operator: &Party, unit: &mut Unit, ctx: &TxContext) {
     config::assert_current_version(config);
     assert!(!unit.decommissioned, EDecommissioned);
@@ -481,6 +500,7 @@ public fun accept_operator(config: &Config, operator: &Party, unit: &mut Unit, c
     });
     unit.operator = option::some(operator_id);
     unit.nominated_operator = option::none();
+    revoke_key_on_handover(unit, operator_id, KEY_REVOKED_ON_NEW_OPERATOR, now, ctx);
     event::emit(OperatorAccepted {
         unit: object::id(unit),
         operator: operator_id,
@@ -492,7 +512,9 @@ public fun accept_operator(config: &Config, operator: &Party, unit: &mut Unit, c
 }
 
 /// The current operator steps down; custody returns to the maker. Only the
-/// current operator can do this: the maker cannot take a unit back.
+/// current operator can do this: the maker cannot take a unit back. The
+/// robot's own key, if set, is revoked, so the departing operator's key does
+/// not stay valid under the maker.
 public fun release_operator(config: &Config, operator: &Party, unit: &mut Unit, ctx: &TxContext) {
     config::assert_current_version(config);
     assert!(!unit.decommissioned, EDecommissioned);
@@ -503,6 +525,7 @@ public fun release_operator(config: &Config, operator: &Party, unit: &mut Unit, 
     end_current_term(unit, now);
     unit.operator = option::none();
     unit.nominated_operator = option::none();
+    revoke_key_on_handover(unit, operator_id, KEY_REVOKED_ON_STEP_DOWN, now, ctx);
     event::emit(OperatorReleased { unit: object::id(unit), operator: operator_id, signed_by: ctx.sender(), at: now });
 }
 
@@ -543,6 +566,7 @@ public fun set_robot_key(
         evidence_uri,
         evidence_hash,
         object::id(custodian),
+        KEY_SET_BY_CUSTODIAN,
         config::now(),
         ctx,
     );
@@ -553,7 +577,16 @@ public fun revoke_robot_key(config: &Config, custodian: &Party, unit: &mut Unit,
     assert!(!unit.decommissioned, EDecommissioned);
     assert_custodian(unit, custodian, ctx);
     assert!(unit.robot_key.is_some(), ENoRobotKey);
-    write_robot_key(unit, option::none(), b"".to_string(), vector[], object::id(custodian), config::now(), ctx);
+    write_robot_key(
+        unit,
+        option::none(),
+        b"".to_string(),
+        vector[],
+        object::id(custodian),
+        KEY_REVOKED_BY_CUSTODIAN,
+        config::now(),
+        ctx,
+    );
 }
 
 /// The custodian records later firmware for a unit without a model.
@@ -679,7 +712,16 @@ public fun decommission(
     unit.decommission_reason = reason;
     unit.nominated_operator = option::none();
     if (unit.robot_key.is_some()) {
-        write_robot_key(unit, option::none(), b"".to_string(), vector[], custodian_party_id, now, ctx);
+        write_robot_key(
+            unit,
+            option::none(),
+            b"".to_string(),
+            vector[],
+            custodian_party_id,
+            KEY_REVOKED_ON_DECOMMISSION,
+            now,
+            ctx,
+        );
     };
     event::emit(UnitDecommissioned {
         unit: object::id(unit),
@@ -724,6 +766,7 @@ fun write_robot_key(
     evidence_uri: String,
     evidence_hash: vector<u8>,
     set_by: ID,
+    cause: u8,
     now: u64,
     ctx: &TxContext,
 ) {
@@ -734,6 +777,7 @@ fun write_robot_key(
         evidence_uri,
         evidence_hash,
         set_by,
+        cause,
         signed_by: ctx.sender(),
         recorded_at: now,
     });
@@ -743,9 +787,18 @@ fun write_robot_key(
         robot_key,
         evidence_uri,
         evidence_hash,
+        cause,
         signed_by: ctx.sender(),
         at: now,
     });
+}
+
+/// A key set under one custodian must not outlive its custody: whoever
+/// held it could otherwise keep signing "as the robot" after a hand-over.
+fun revoke_key_on_handover(unit: &mut Unit, signing_party: ID, cause: u8, now: u64, ctx: &TxContext) {
+    if (unit.robot_key.is_some()) {
+        write_robot_key(unit, option::none(), b"".to_string(), vector[], signing_party, cause, now, ctx);
+    };
 }
 
 fun append_firmware(
@@ -850,6 +903,21 @@ public fun firmware_entry_at(unit: &Unit, index: u64): (vector<u8>, address, boo
 }
 
 public fun robot_key_entry_count(unit: &Unit): u64 { unit.robot_key_history.length() }
+
+public fun robot_key_entry_at(unit: &Unit, entry_index: u64): (Option<address>, ID, u8, address) {
+    let entry = &unit.robot_key_history[entry_index];
+    (entry.robot_key, entry.set_by, entry.cause, entry.signed_by)
+}
+
+public fun key_set_by_custodian(): u8 { KEY_SET_BY_CUSTODIAN }
+
+public fun key_revoked_by_custodian(): u8 { KEY_REVOKED_BY_CUSTODIAN }
+
+public fun key_revoked_on_new_operator(): u8 { KEY_REVOKED_ON_NEW_OPERATOR }
+
+public fun key_revoked_on_step_down(): u8 { KEY_REVOKED_ON_STEP_DOWN }
+
+public fun key_revoked_on_decommission(): u8 { KEY_REVOKED_ON_DECOMMISSION }
 
 public fun declined_action_count(unit: &Unit): u64 { unit.declined_actions.length() }
 

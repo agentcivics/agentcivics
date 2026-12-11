@@ -1,15 +1,31 @@
 /// Configuration of the robot registry: the version guard, the council's
-/// address (the admin), and the fees for certifications and permits.
+/// address (the admin), the fees for certifications and permits, and the
+/// package's `UpgradeCap`.
 ///
-/// The package is meant to be published from the council's multisig
-/// address, so `init` makes that address the admin from the first
-/// transaction. Fees are sent straight to the admin address: there is no
-/// treasury object and no withdraw function.
+/// The package is published from the council's multisig address, so `init`
+/// makes that address the admin. The admin's next transaction deposits the
+/// `UpgradeCap` that publishing returned into `Config`
+/// (`deposit_upgrade_cap`). From then on only the current admin can
+/// authorize an upgrade, so the two-step admin hand-over moves the upgrade
+/// right with it, and the cap can never be sent anywhere by itself. No
+/// function returns or transfers the cap.
+///
+/// The deposit cannot happen in the publish transaction itself: a Sui
+/// transaction cannot call a package it is publishing, and `init` does not
+/// receive the cap. So, until the cap is deposited, every write function of
+/// the registry aborts (`EUpgradeCapNotDeposited`), and a reader sees the
+/// empty `upgrade_cap` field of `Config`.
+///
+/// Fees are sent straight to the admin address: there is no treasury object
+/// and no withdraw function.
 module robot_registry::config;
 
 use std::string::String;
+use std::type_name;
+use sui::address;
 use sui::clock;
 use sui::event;
+use sui::package::{UpgradeCap, UpgradeTicket, UpgradeReceipt};
 
 /// Raised on every upgrade that must lock out older package versions.
 /// `migrate` then moves the shared `Config` to this version, and every
@@ -38,6 +54,9 @@ const EBadHash: u64 = 27;
 const EEmptyText: u64 = 28;
 const ETextTooLong: u64 = 35;
 const EEvidenceIncomplete: u64 = 41;
+const ENotThisPackage: u64 = 46;
+const EUpgradeCapNotDeposited: u64 = 47;
+const EUpgradeCapAlreadyDeposited: u64 = 48;
 
 /// The one shared configuration object.
 public struct Config has key {
@@ -50,6 +69,10 @@ public struct Config has key {
     pending_admin: Option<address>,
     certification_fee: u64,
     permit_fee: u64,
+    /// This package's upgrade capability, deposited once by the admin after
+    /// publishing. Used only through `authorize_upgrade` and
+    /// `commit_upgrade`, by the admin.
+    upgrade_cap: Option<UpgradeCap>,
 }
 
 // ───────────────────────── events ─────────────────────────
@@ -86,6 +109,35 @@ public struct FeeChanged has copy, drop {
     at: u64,
 }
 
+/// The admin deposited this package's `UpgradeCap` into `Config`.
+public struct UpgradeCapDeposited has copy, drop {
+    config: ID,
+    upgrade_cap: ID,
+    package: ID,
+    signed_by: address,
+    at: u64,
+}
+
+public struct UpgradeAuthorized has copy, drop {
+    config: ID,
+    /// The package version being upgraded.
+    package: ID,
+    policy: u8,
+    digest: vector<u8>,
+    signed_by: address,
+    at: u64,
+}
+
+public struct UpgradeCommitted has copy, drop {
+    config: ID,
+    /// The new package version.
+    package: ID,
+    /// The cap's version number after the upgrade (1 = original publish).
+    package_version_number: u64,
+    signed_by: address,
+    at: u64,
+}
+
 public struct VersionMigrated has copy, drop {
     config: ID,
     previous_version: u64,
@@ -97,14 +149,44 @@ public struct VersionMigrated has copy, drop {
 // ───────────────────────── set-up ─────────────────────────
 
 fun init(ctx: &mut TxContext) {
-    transfer::share_object(Config {
+    transfer::share_object(new_config(option::none(), ctx));
+}
+
+fun new_config(upgrade_cap: Option<UpgradeCap>, ctx: &mut TxContext): Config {
+    Config {
         id: object::new(ctx),
         version: VERSION,
         admin: ctx.sender(),
         pending_admin: option::none(),
         certification_fee: INITIAL_FEE_MIST,
         permit_fee: INITIAL_FEE_MIST,
+        upgrade_cap,
+    }
+}
+
+/// The admin deposits the `UpgradeCap` that publishing returned, once. It
+/// must be this package's cap, not yet used for an upgrade (its package is
+/// then still the original address). Run it in the transaction right after
+/// the publish: nothing else in the registry works before it.
+public fun deposit_upgrade_cap(config: &mut Config, upgrade_cap: UpgradeCap, ctx: &TxContext) {
+    assert_admin(config, ctx);
+    assert!(config.upgrade_cap.is_none(), EUpgradeCapAlreadyDeposited);
+    assert!(upgrade_cap.upgrade_package().to_address() == this_package_address(), ENotThisPackage);
+    let upgrade_cap_id = object::id(&upgrade_cap);
+    let package_id = upgrade_cap.upgrade_package();
+    config.upgrade_cap.fill(upgrade_cap);
+    event::emit(UpgradeCapDeposited {
+        config: object::id(config),
+        upgrade_cap: upgrade_cap_id,
+        package: package_id,
+        signed_by: ctx.sender(),
+        at: now(),
     });
+}
+
+/// The address this package was first published at (the type-tag anchor).
+fun this_package_address(): address {
+    address::from_ascii_bytes(type_name::with_original_ids<Config>().address_string().as_bytes())
 }
 
 // ───────────────────────── admin ─────────────────────────
@@ -187,6 +269,48 @@ entry fun migrate(config: &mut Config, ctx: &TxContext) {
     });
 }
 
+// ───────────────────────── upgrades ─────────────────────────
+//
+// A custom upgrade policy in the sense of the Sui documentation: the only
+// way to an `UpgradeTicket` for this package is through the admin. These two
+// functions deliberately skip the version guard, so that the admin can
+// always upgrade through any published version, even if a later version had
+// a bug that made its own functions unusable.
+
+/// The admin authorizes an upgrade. The ticket goes to the `Upgrade`
+/// command of the same transaction, whose receipt goes to `commit_upgrade`.
+public fun authorize_upgrade(config: &mut Config, policy: u8, digest: vector<u8>, ctx: &TxContext): UpgradeTicket {
+    assert_admin(config, ctx);
+    assert!(config.upgrade_cap.is_some(), EUpgradeCapNotDeposited);
+    let ticket = config.upgrade_cap.borrow_mut().authorize_upgrade(policy, digest);
+    event::emit(UpgradeAuthorized {
+        config: object::id(config),
+        package: ticket.ticket_package(),
+        policy,
+        digest: *ticket.ticket_digest(),
+        signed_by: ctx.sender(),
+        at: now(),
+    });
+    ticket
+}
+
+/// Completes the upgrade that `authorize_upgrade` started.
+public fun commit_upgrade(config: &mut Config, receipt: UpgradeReceipt, ctx: &TxContext) {
+    assert_admin(config, ctx);
+    assert!(config.upgrade_cap.is_some(), EUpgradeCapNotDeposited);
+    let upgrade_cap = config.upgrade_cap.borrow_mut();
+    upgrade_cap.commit_upgrade(receipt);
+    let package_id = upgrade_cap.upgrade_package();
+    let package_version_number = upgrade_cap.version();
+    event::emit(UpgradeCommitted {
+        config: object::id(config),
+        package: package_id,
+        package_version_number,
+        signed_by: ctx.sender(),
+        at: now(),
+    });
+}
+
 fun assert_admin(config: &Config, ctx: &TxContext) {
     assert!(ctx.sender() == config.admin, ENotAdmin);
 }
@@ -224,6 +348,18 @@ public fun permit_fee(config: &Config): u64 { config.permit_fee }
 
 public fun max_text_bytes(): u64 { MAX_TEXT_BYTES }
 
+public fun is_upgrade_cap_deposited(config: &Config): bool { config.upgrade_cap.is_some() }
+
+public fun upgrade_cap_id(config: &Config): ID { object::id(config.upgrade_cap.borrow()) }
+
+/// The latest package version (0x0 only in the middle of an upgrade).
+public fun latest_package(config: &Config): ID { config.upgrade_cap.borrow().upgrade_package() }
+
+/// 1 for the original publish, raised by each upgrade.
+public fun package_version_number(config: &Config): u64 { config.upgrade_cap.borrow().version() }
+
+public fun upgrade_policy(config: &Config): u8 { config.upgrade_cap.borrow().upgrade_policy() }
+
 // ───────────────────────── package helpers ─────────────────────────
 
 /// The network time, in milliseconds. Read through `clock::borrow`, which
@@ -232,9 +368,11 @@ public(package) fun now(): u64 {
     clock::borrow().timestamp_ms()
 }
 
-/// Every function that writes calls this first.
+/// Every function that writes calls this first. It also keeps the registry
+/// closed until the admin has deposited the upgrade cap.
 public(package) fun assert_current_version(config: &Config) {
     assert!(config.version == VERSION, EWrongVersion);
+    assert!(config.upgrade_cap.is_some(), EUpgradeCapNotDeposited);
 }
 
 /// Required text: not empty, at most 280 bytes.
@@ -270,9 +408,27 @@ public(package) fun assert_link_with_hash(link: &String, hash: &vector<u8>) {
 // ───────────────────────── tests only ─────────────────────────
 
 #[test_only]
+/// The address the tests pretend the package was published at. Unit tests
+/// compile the package at 0x0, which the framework reads as "an upgrade is
+/// in progress", so a cap for 0x0 could never authorize an upgrade.
+const TEST_PACKAGE_ADDRESS: address = @0x5EE1;
+
+#[test_only]
+/// Stands in for publish + deposit, with a cap for `TEST_PACKAGE_ADDRESS`.
+/// The deposit's own checks have their own tests.
 public fun init_for_testing(ctx: &mut TxContext) {
+    let upgrade_cap = sui::package::test_publish(object::id_from_address(TEST_PACKAGE_ADDRESS), ctx);
+    transfer::share_object(new_config(option::some(upgrade_cap), ctx));
+}
+
+#[test_only]
+/// The state right after publishing: no cap deposited yet.
+public fun init_without_upgrade_cap_for_testing(ctx: &mut TxContext) {
     init(ctx);
 }
+
+#[test_only]
+public fun test_package_address(): address { TEST_PACKAGE_ADDRESS }
 
 #[test_only]
 /// Pretend the shared config was left on an older version, as it is right

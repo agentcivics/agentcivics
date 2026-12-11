@@ -13,12 +13,18 @@ on:
       - "move-robot/**"
       - "scripts/test-roles-localnet.mjs"
       - ".github/workflows/robot-contracts.yml"
+      # They pin the Sui SDK (@mysten/sui) the role check runs on.
+      - "package.json"
+      - "package-lock.json"
   push:
     branches: [main]
     paths:
       - "move-robot/**"
       - "scripts/test-roles-localnet.mjs"
       - ".github/workflows/robot-contracts.yml"
+      # They pin the Sui SDK (@mysten/sui) the role check runs on.
+      - "package.json"
+      - "package-lock.json"
   workflow_dispatch:
 
 permissions:
@@ -32,15 +38,22 @@ jobs:
     env:
       # The version the role check was written and run against locally.
       SUI_VERSION: testnet-v1.86.0
+      # SHA-256 of sui-testnet-v1.86.0-ubuntu-x86_64.tgz, as GitHub lists it
+      # for the release asset (gh api repos/MystenLabs/sui/releases/tags/testnet-v1.86.0).
+      SUI_TARBALL_SHA256: 2d9fb460b39a723fab4d188416bc7094b22d59ac035bd27b3467bff446bd1bd9
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Sui CLI
         run: |
           curl -fsSL "https://github.com/MystenLabs/sui/releases/download/${SUI_VERSION}/sui-${SUI_VERSION}-ubuntu-x86_64.tgz" -o sui.tgz
+          echo "${SUI_TARBALL_SHA256}  sui.tgz" | sha256sum --check --strict
           tar xzf sui.tgz
           chmod +x sui
           sudo mv sui /usr/local/bin/
+          # Every later sui command uses a throwaway config, never ~/.sui.
+          mkdir -p "$RUNNER_TEMP/sui-config"
+          echo "SUI_CONFIG_DIR=$RUNNER_TEMP/sui-config" >> "$GITHUB_ENV"
           sui --version
 
       - name: Build the robot package

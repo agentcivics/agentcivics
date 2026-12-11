@@ -25,6 +25,8 @@ use sui::sui::SUI;
 use sui::test_scenario::{Self as ts, Scenario};
 
 const FEE: u64 = 1_000_000;
+/// The highest fee the contract allows; helpers that do not test the cap pass it.
+const ANY_FEE: u64 = 1_000_000_000;
 
 // ───────────────────────── helpers ─────────────────────────
 
@@ -38,6 +40,21 @@ fun certify_on(
     evidence_uri: String,
     evidence_hash: vector<u8>,
     valid_until: u64,
+): ID {
+    certify_with_max_fee(scenario, sender, issuer, unit_id, records_id, payment_value, evidence_uri, evidence_hash, valid_until, ANY_FEE)
+}
+
+fun certify_with_max_fee(
+    scenario: &mut Scenario,
+    sender: address,
+    issuer: ID,
+    unit_id: ID,
+    records_id: ID,
+    payment_value: u64,
+    evidence_uri: String,
+    evidence_hash: vector<u8>,
+    valid_until: u64,
+    max_fee: u64,
 ): ID {
     scenario.next_tx(sender);
     let config = scenario.take_shared<Config>();
@@ -55,6 +72,7 @@ fun certify_on(
         evidence_uri,
         evidence_hash,
         valid_until,
+        max_fee,
         &mut payment,
         scenario.ctx(),
     );
@@ -90,6 +108,19 @@ fun permit_on(
     valid_from: u64,
     valid_until: u64,
 ): ID {
+    permit_with_max_fee(scenario, sender, issuer, world, payment_value, valid_from, valid_until, ANY_FEE)
+}
+
+fun permit_with_max_fee(
+    scenario: &mut Scenario,
+    sender: address,
+    issuer: ID,
+    world: &World,
+    payment_value: u64,
+    valid_from: u64,
+    valid_until: u64,
+    max_fee: u64,
+): ID {
     scenario.next_tx(sender);
     let config = scenario.take_shared<Config>();
     let issuer_party = scenario.take_shared_by_id<Party>(issuer);
@@ -107,6 +138,7 @@ fun permit_on(
         hash(4),
         valid_from,
         valid_until,
+        max_fee,
         &mut payment,
         scenario.ctx(),
     );
@@ -595,5 +627,64 @@ fun respond_refused_on_old_version() {
     certify(&mut scenario, certifier_key(), world.certifier(), &world);
     world::lock_out_this_version(&mut scenario);
     answer_as(&mut scenario, maker_key(), world.maker(), &world, 0);
+    abort
+}
+
+// ───────────────────────── the caller caps the fee ─────────────────────────
+
+#[test]
+fun certification_passes_when_the_fee_equals_the_cap() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    certify_with_max_fee(&mut scenario, certifier_key(), world.certifier(), world.unit(), world.records(), FEE, text(b""), vector[], 0, FEE);
+    scenario.end();
+}
+
+#[test]
+fun certification_passes_when_the_fee_is_below_the_cap() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    set_fees(&mut scenario, FEE / 2, FEE);
+    certify_with_max_fee(&mut scenario, certifier_key(), world.certifier(), world.unit(), world.records(), FEE, text(b""), vector[], 0, FEE);
+    scenario.next_tx(world::council());
+    let fee_coin = scenario.take_from_address<Coin<SUI>>(world::council());
+    assert_eq!(fee_coin.value(), FEE / 2);
+    ts::return_to_address(world::council(), fee_coin);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = unit_records::EFeeAboveMaximum)]
+fun certification_refused_when_the_fee_was_raised_above_the_cap() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    // the certifier built its call at the old fee; the council raised it first
+    set_fees(&mut scenario, FEE + 1, FEE);
+    certify_with_max_fee(&mut scenario, certifier_key(), world.certifier(), world.unit(), world.records(), FEE * 10, text(b""), vector[], 0, FEE);
+    abort
+}
+
+#[test]
+fun permit_passes_when_the_fee_equals_the_cap() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    permit_with_max_fee(&mut scenario, certifier_key(), world.certifier(), &world, FEE, 0, 1_000_000, FEE);
+    scenario.end();
+}
+
+#[test]
+fun permit_passes_when_the_fee_is_below_the_cap() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    set_fees(&mut scenario, FEE, 0);
+    permit_with_max_fee(&mut scenario, certifier_key(), world.certifier(), &world, FEE, 0, 1_000_000, FEE);
+    scenario.end();
+}
+
+#[test, expected_failure(abort_code = unit_records::EFeeAboveMaximum)]
+fun permit_refused_when_the_fee_was_raised_above_the_cap() {
+    let mut scenario = world::begin();
+    let world = world::setup(&mut scenario);
+    set_fees(&mut scenario, FEE, FEE * 3);
+    permit_with_max_fee(&mut scenario, certifier_key(), world.certifier(), &world, FEE * 10, 0, 1_000_000, FEE * 2);
     abort
 }
