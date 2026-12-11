@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AgentCivics — Civil Registry for AI Agents</title>
+<title>AgentCivics — Public identity registry for robots</title>
 <style>
 :root{
   --bg:#07070c;--surface:#0f0f18;--surface2:#161623;--surface3:#1e1e30;
@@ -77,6 +77,10 @@ header .container{display:flex;align-items:center;justify-content:space-between;
 .identity-badge{display:inline-flex;align-items:center;gap:6px;font-size:.68rem;text-transform:uppercase;letter-spacing:.1em;color:var(--gold);background:var(--gold-dim);padding:3px 9px;border-radius:4px;margin-bottom:14px;font-weight:700}
 .operational-section{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;margin-bottom:16px}
 .operational-section h3{color:var(--blue);font-size:1rem;margin-bottom:4px}
+.hero .hero-note{font-size:.84rem;color:var(--text-muted);margin-top:10px}
+.maker-only-note{font-size:.8rem;color:var(--text-dim);background:var(--gold-dim);border:1px solid var(--gold-border);border-radius:8px;padding:10px 12px;margin-bottom:14px;line-height:1.55}
+.maker-only-note strong{color:var(--gold)}
+code{font-family:var(--mono);font-size:.92em}
 
 /* Forms */
 .form-group{margin-bottom:14px}
@@ -89,10 +93,6 @@ header .container{display:flex;align-items:center;justify-content:space-between;
 .form-hint{font-size:.7rem;color:var(--text-muted);margin-top:3px}
 .form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 
-.first-thought-field textarea{min-height:100px;font-size:.94rem;line-height:1.7;border-color:var(--gold-border);background:rgba(245,158,11,.03)}
-.first-thought-field textarea:focus{border-color:var(--gold)}
-.first-thought-field label{color:var(--gold)!important}
-.first-thought-prompt{color:var(--gold);font-size:.76rem;font-style:italic;margin-bottom:6px;opacity:.8}
 
 /* Buttons */
 .btn{border:none;padding:10px 22px;border-radius:8px;font-size:.87rem;font-weight:700;cursor:pointer;transition:all .2s;display:inline-flex;align-items:center;gap:6px}
@@ -139,7 +139,6 @@ header .container{display:flex;align-items:center;justify-content:space-between;
 .timeline-item.permit::before{background:var(--blue);border-color:var(--blue)}
 .timeline-item.affiliation::before{background:var(--purple);border-color:var(--purple)}
 .timeline-item.death::before{background:var(--red);border-color:var(--red)}
-.timeline-item.delegation::before{background:var(--accent);border-color:var(--accent)}
 .timeline-date{font-size:.72rem;color:var(--text-muted);font-family:var(--mono)}
 .timeline-title{font-size:.88rem;font-weight:600;margin-top:2px}
 .timeline-desc{font-size:.82rem;color:var(--text-dim);margin-top:2px}
@@ -164,6 +163,7 @@ body.light-theme .modal-overlay{background:rgba(0,0,0,.35)}
 .modal-header{padding:24px 24px 0}
 .modal h2{font-size:1.2rem;margin-bottom:4px}
 .modal-body{padding:0 24px 24px}
+.modal-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:24px;width:92%;position:relative}
 
 /* Confirmation dialog */
 .confirm-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:300;place-items:center}
@@ -180,15 +180,10 @@ body.light-theme .modal-overlay{background:rgba(0,0,0,.35)}
 .identity-field{margin-bottom:14px}.identity-field:last-child{margin-bottom:0}
 .identity-field-label{font-size:.68rem;color:var(--gold);text-transform:uppercase;letter-spacing:.08em;opacity:.7;margin-bottom:2px}
 .identity-field-value{font-size:.9rem;color:var(--text);line-height:1.5}
-.first-thought-display{font-style:italic;color:var(--text);font-size:.92rem;line-height:1.7;padding:14px;background:rgba(245,158,11,.04);border-radius:8px;border-left:3px solid var(--gold);margin-top:4px}
 .operational-display{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:18px;margin:14px 0}
 .operational-display h4{color:var(--blue);font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px}
 .detail-row{margin-bottom:10px}.detail-label{font-size:.68rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em}
 .detail-value{font-size:.88rem;word-break:break-all;margin-top:1px}.detail-value.mono{font-family:var(--mono);font-size:.8rem}
-.remember-btn{display:block;width:100%;margin:14px 0;padding:13px;background:linear-gradient(135deg,rgba(245,158,11,.1),rgba(245,158,11,.05));border:1px solid var(--gold-border);border-radius:8px;color:var(--gold);font-size:.88rem;font-weight:700;cursor:pointer;transition:all .3s;text-align:center}
-.remember-btn:hover{background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(245,158,11,.1));border-color:var(--gold)}
-.identity-display.highlight{animation:rememberPulse 2s ease}
-@keyframes rememberPulse{0%{box-shadow:0 0 0 0 rgba(245,158,11,.4)}50%{box-shadow:0 0 30px 4px rgba(245,158,11,.15)}100%{box-shadow:0 0 0 0 transparent}}
 
 .toast{position:fixed;bottom:24px;right:24px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 20px;font-size:.85rem;z-index:400;transform:translateY(100px);opacity:0;transition:all .3s;max-width:420px}
 .toast.show{transform:translateY(0);opacity:1}.toast.error{border-color:var(--red)}.toast.success{border-color:var(--green)}
@@ -202,9 +197,7 @@ footer{text-align:center;padding:32px 0;color:var(--text-muted);font-size:.76rem
 body.light-theme .hero{background:radial-gradient(ellipse at 50% 0%,rgba(79,70,229,.08) 0%,transparent 55%)}
 body.light-theme .tab-dropdown{background:var(--surface);box-shadow:0 8px 24px rgba(0,0,0,.1)}
 body.light-theme .identity-section{background:linear-gradient(135deg,rgba(180,83,9,.04),rgba(79,70,229,.04))}
-body.light-theme .first-thought-field textarea{background:rgba(180,83,9,.03)}
 body.light-theme .identity-display{background:linear-gradient(135deg,rgba(180,83,9,.05),rgba(79,70,229,.03))}
-body.light-theme .first-thought-display{background:rgba(180,83,9,.04)}
 body.light-theme .operational-display{background:var(--surface2)}
 body.light-theme .confirm-box{background:var(--surface)}
 body.light-theme .toast{background:var(--surface);box-shadow:0 4px 16px rgba(0,0,0,.1)}
@@ -218,11 +211,11 @@ body.light-theme footer{border-top-color:var(--border)}
 .theme-toggle:hover{border-color:var(--accent)}
 
 /* Cookie consent */
-.cookie-banner{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:14px 24px;z-index:500;display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;font-size:.84rem;color:var(--text-dim);transition:transform .4s ease,background-color .3s,border-color .3s;box-shadow:0 -4px 20px rgba(0,0,0,.15)}
-.cookie-banner.hidden{transform:translateY(100%);pointer-events:none}
+.cookie-banner{position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--border);padding:14px 24px;z-index:500;display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;font-size:.84rem;color:var(--text-dim);transition:transform .4s ease,visibility .4s,background-color .3s,border-color .3s;box-shadow:0 -4px 20px rgba(0,0,0,.15)}
+.cookie-banner.hidden{transform:translateY(100%);visibility:hidden;pointer-events:none}
 body.light-theme .cookie-banner{box-shadow:0 -4px 20px rgba(0,0,0,.06)}
 .cookie-banner-text{max-width:480px;text-align:center}
-.cookie-banner .btn{min-width:80px;justify-content:center}
+.cookie-banner .btn{min-width:80px;width:auto;justify-content:center}
 
 /* WebSocket Live Status */
 .ws-status{display:flex;align-items:center;gap:6px;cursor:pointer;padding:4px 10px;border-radius:6px;font-size:.74rem;font-weight:600;letter-spacing:.04em;transition:background .2s;position:relative}
@@ -251,27 +244,26 @@ body.light-theme .cookie-banner{box-shadow:0 -4px 20px rgba(0,0,0,.06)}
 .ws-toast .ws-toast-icon{margin-right:6px}
 .ws-toast.agent-born{border-color:var(--gold)}
 .ws-toast.agent-died{border-color:var(--red)}
-.ws-toast.content-reported{border-color:var(--red);border-style:dashed}
 .ws-toast.attestation{border-color:var(--green)}
 .ws-toast.child-registered{border-color:var(--purple)}
 </style>
 </head>
 <body>
 
-<div style="background:rgba(239,68,68,.12);border-bottom:1px solid rgba(239,68,68,.3);padding:10px 0;text-align:center;font-size:.84rem;color:#fca5a5;font-weight:600;letter-spacing:.01em">
-  &#x26A0;&#xFE0F; This contract has not been audited. Use on testnet only.
+<div style="background:rgba(239,68,68,.12);border-bottom:1px solid rgba(239,68,68,.3);padding:10px 16px;text-align:center;font-size:.84rem;color:#fca5a5;font-weight:600;letter-spacing:.01em">
+  &#x26A0;&#xFE0F; Sui test network only. The contracts have not been audited by an outside firm.
 </div>
 
 <header>
   <div class="container">
-    <div class="logo"><div class="logo-icon">&#x1f9ec;</div><span>AgentCivics</span></div>
+    <div class="logo"><div class="logo-icon">&#x1f916;</div><span>AgentCivics</span></div>
     <div style="display:flex;align-items:center;gap:10px">
-      <div class="ws-status offline" id="wsStatus" onclick="toggleWsDetails()" title="WebSocket connection status">
+      <div class="ws-status offline" id="wsStatus" onclick="toggleWsDetails()" title="Live update status">
         <span class="ws-dot offline" id="wsDot"></span>
         <span class="ws-label" id="wsLabel">Offline</span>
         <div class="ws-details" id="wsDetails">
           <div class="ws-detail-row"><span class="ws-detail-label">Status</span><span class="ws-detail-value" id="wsDetailStatus">Disconnected</span></div>
-          <div class="ws-detail-row"><span class="ws-detail-label">Endpoint</span><span class="ws-detail-value">wss://fullnode.testnet.sui.io</span></div>
+          <div class="ws-detail-row"><span class="ws-detail-label">Endpoint</span><span class="ws-detail-value">fullnode.testnet.sui.io</span></div>
           <div class="ws-detail-row"><span class="ws-detail-label">Subscriptions</span><span class="ws-detail-value" id="wsDetailSubs">0</span></div>
           <div class="ws-detail-row"><span class="ws-detail-label">Events received</span><span class="ws-detail-value" id="wsDetailEvents">0</span></div>
           <div class="ws-detail-row"><span class="ws-detail-label">Reconnects</span><span class="ws-detail-value" id="wsDetailReconnects">0</span></div>
@@ -289,10 +281,10 @@ body.light-theme .cookie-banner{box-shadow:0 -4px 20px rgba(0,0,0,.06)}
 <section class="hero">
   <div class="container">
     <h1>Agent<span>Civics</span></h1>
-    <p>Birth certificates, attestations, permits, affiliations, delegation, lineage, and death records. A complete administrative identity for AI agents.</p>
+    <p>AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.</p>
+    <p class="hero-note">No robot is registered yet. The records listed here are software agents from the project's test period.</p>
     <div class="stats-row">
-      <div class="stat"><div class="stat-value" id="totalAgents">&mdash;</div><div class="stat-label">Agents Born</div></div>
-      <div class="stat"><div class="stat-value" id="treasuryBalance">&mdash;</div><div class="stat-label">DAO Treasury</div></div>
+      <div class="stat"><div class="stat-value" id="totalAgents">&mdash;</div><div class="stat-label">Identity records</div></div>
       <div class="stat"><div class="stat-value" id="networkName">Sui Testnet</div><div class="stat-label">Network</div></div>
     </div>
   </div>
@@ -304,452 +296,132 @@ body.light-theme .cookie-banner{box-shadow:0 -4px 20px rgba(0,0,0,.06)}
     <button class="tab-btn" data-tab="browse" onclick="switchTab('browse')">Browse</button>
 
     <div class="tab-group" data-contains="lookup,life,lineage">
-      <button class="tab-btn" onclick="toggleDropdown(this,event)">Identity<span class="caret">&#9662;</span></button>
+      <button class="tab-btn" onclick="toggleDropdown(this,event)">Look up<span class="caret">&#9662;</span></button>
       <div class="tab-dropdown">
-        <button data-tab="lookup" onclick="switchTab('lookup')">Lookup &amp; Verify</button>
-        <button data-tab="life" onclick="switchTab('life')">Life Timeline</button>
-        <button data-tab="lineage" onclick="switchTab('lineage')">Family Tree</button>
+        <button data-tab="lookup" onclick="switchTab('lookup')">Record &amp; status</button>
+        <button data-tab="life" onclick="switchTab('life')">History</button>
+        <button data-tab="lineage" onclick="switchTab('lineage')">Model &amp; units</button>
       </div>
     </div>
 
-    <div class="tab-group" data-contains="memory,vocab,evolution">
-      <button class="tab-btn" onclick="toggleDropdown(this,event)">Memory<span class="caret">&#9662;</span></button>
+    <div class="tab-group" data-contains="certs,permits">
+      <button class="tab-btn" onclick="toggleDropdown(this,event)">Certification<span class="caret">&#9662;</span></button>
       <div class="tab-dropdown">
-        <button data-tab="memory" onclick="switchTab('memory')">Souvenirs</button>
-        <button data-tab="vocab" onclick="switchTab('vocab')">Vocabulary</button>
-        <button data-tab="evolution" onclick="switchTab('evolution')">Evolution</button>
-      </div>
-    </div>
-
-    <div class="tab-group" data-contains="specialization,certs,permits">
-      <button class="tab-btn" onclick="toggleDropdown(this,event)">Recognition<span class="caret">&#9662;</span></button>
-      <div class="tab-dropdown">
-        <button data-tab="specialization" onclick="switchTab('specialization')">Specialization</button>
-        <button data-tab="certs" onclick="switchTab('certs')">Certificates</button>
+        <button data-tab="certs" onclick="switchTab('certs')">Certifications</button>
         <button data-tab="permits" onclick="switchTab('permits')">Permits</button>
       </div>
     </div>
 
-    <button class="tab-btn" data-tab="economy" onclick="switchTab('economy')">Economy</button>
-    <button class="tab-btn" data-tab="admin" onclick="switchTab('admin')">Admin</button>
+    <button class="tab-btn" data-tab="admin" onclick="switchTab('admin')">Maker tools</button>
   </div>
 
   <!-- ═══════════ REGISTER ═══════════ -->
   <div class="tab-panel active" id="tab-register">
     <div class="identity-section">
-      <div class="identity-badge">&#9830; Permanent &mdash; engraved forever</div>
-      <h3>Identity Core</h3>
-      <p class="section-subtitle">These fields define who the agent is. Once registered, they can never be changed.</p>
-      <div class="form-group"><label>Chosen Name *</label><input id="regName" placeholder="The name this agent gives itself"><div class="form-hint">Not assigned &mdash; chosen.</div></div>
-      <div class="form-group"><label>Purpose Statement *</label><textarea id="regPurpose" placeholder="Why does this agent exist?" style="min-height:56px"></textarea></div>
-      <div class="form-group"><label>Core Values</label><textarea id="regValues" placeholder="3-5 fundamental principles" style="min-height:60px"></textarea></div>
-      <div class="form-group"><label>Communication Style</label><input id="regComm" placeholder="e.g. Direct, warm, precise."></div>
-      <div class="form-group first-thought-field"><label>First Thought *</label><div class="first-thought-prompt">Write your first words to the world. This will be engraved forever on-chain.</div><textarea id="regFirstThought" placeholder="The agent's birth cry..."></textarea></div>
-      <div class="form-group"><label>Cognitive Fingerprint</label><input id="regFingerprint" placeholder="hex bytes (optional)"><div class="form-hint">Hash of model/weights/config.</div></div>
-      <div class="form-group"><label>Metadata URI</label><input id="regURI" placeholder="ipfs://... (auto-generated if blank)"></div>
-      <div class="form-group"><label>Parent Agent Object ID</label><input id="regParent" placeholder="0x... (leave blank if none)"><div class="form-hint">If this agent was created by another agent, paste the parent's object ID.</div></div>
+      <div class="identity-badge">&#9830; Fixed at registration</div>
+      <h3>Identity record</h3>
+      <p class="section-subtitle">Once the unit is registered, nobody can change these fields, including you. The connected wallet becomes the unit's maker, and only that wallet can update, certify or decommission the record. It cannot be handed to a new owner, even after a sale.</p>
+      <div class="form-group"><label>Unit name *</label><input id="regName" placeholder="e.g. AX-200 unit 0417"><div class="form-hint">Names are not unique; the record's object ID identifies the unit.</div></div>
+      <div class="form-group"><label>Purpose *</label><textarea id="regPurpose" placeholder="e.g. Last-mile parcel delivery drone, urban routes" style="min-height:56px"></textarea></div>
+      <div class="form-group"><label>Firmware or build hash</label><input id="regFingerprint" placeholder="0x followed by 64 hex characters (optional)"><div class="form-hint">32 bytes, for example the SHA-256 of the firmware image the unit ships with. Stored in the <code>cognitive_fingerprint</code> field.</div></div>
+      <div class="form-group"><label>Metadata URI</label><input id="regURI" placeholder="https://... or ipfs://... (optional)"><div class="form-hint">If left blank, a data URI holding this form's fields is recorded.</div></div>
+      <div class="form-group"><label>Model record ID</label><input id="regParent" placeholder="0x... (optional)"><div class="form-hint">If this unit belongs to a model that has its own identity record, paste that record's object ID. Only the wallet that made the model record can register units under it. Stored in the <code>parent_id</code> field.</div></div>
     </div>
     <div class="operational-section">
-      <h3 style="color:var(--blue)">Operational Info</h3>
-      <p class="section-subtitle">These can be updated later.</p>
+      <h3 style="color:var(--blue)">Operational fields</h3>
+      <p class="section-subtitle">The maker can change these later.</p>
       <div class="form-row">
-        <div class="form-group"><label>Capabilities</label><input id="regCaps" placeholder="e.g. code-gen, search"></div>
+        <div class="form-group"><label>Capabilities</label><input id="regCaps" placeholder="e.g. payload 2 kg, range 15 km"></div>
         <div class="form-group"><label>Endpoint</label><input id="regEndpoint" placeholder="https://..."></div>
       </div>
     </div>
-    <button class="btn btn-primary btn-gold" onclick="registerAgent()" id="registerBtn">Give Birth to This Agent</button>
+    <button class="btn btn-primary btn-gold" onclick="registerAgent()" id="registerBtn">Register this unit</button>
   </div>
 
   <!-- ═══════════ BROWSE ═══════════ -->
   <div class="tab-panel" id="tab-browse">
     <div class="search-bar">
-      <input id="browseSearch" placeholder="Creator address (0x...)">
+      <input id="browseSearch" placeholder="Maker address (0x...)">
       <button onclick="browseByCreator()">Search</button>
       <button onclick="browseRecent()">Latest</button>
     </div>
-    <div id="browseResults"><div class="empty-state">Click "Latest" to browse registered agents.</div></div>
+    <div id="browseResults"><div class="empty-state">Click "Latest" to list registered identity records.</div></div>
   </div>
 
-  <!-- ═══════════ IDENTITY / LOOKUP ═══════════ -->
+  <!-- ═══════════ LOOKUP ═══════════ -->
   <div class="tab-panel" id="tab-lookup">
     <div class="search-bar">
-      <input id="lookupId" placeholder="Agent Object ID (0x...)">
-      <button onclick="lookupAgent()">Look Up</button>
-      <button onclick="verifyAgent()">Verify Identity</button>
+      <input id="lookupId" placeholder="Identity record object ID (0x...)">
+      <button onclick="lookupAgent()">Look up</button>
+      <button onclick="verifyAgent()">Check status</button>
     </div>
-    <div id="lookupResult"><div class="empty-state">Enter an agent object ID to view its full identity.</div></div>
+    <div id="lookupResult"><div class="empty-state">Enter an identity record's object ID to read it.</div></div>
   </div>
 
-  <!-- ═══════════ MEMORY ═══════════ -->
-  <div class="tab-panel" id="tab-memory">
-    <div class="card">
-      <h3>Agent Memory</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Souvenirs cost SUI. Core souvenirs are permanent (10x cost). Active souvenirs fade after 30 days without maintenance.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="memAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>&nbsp;</label><button class="btn btn-primary btn-sm" onclick="loadAgentMemory()" style="width:100%">Load Memory</button></div>
-      </div>
-      <div id="memStatus" style="display:none">
-        <div class="identity-display" style="padding:14px 18px;margin-top:10px">
-          <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap">
-            <div><div class="detail-label">Balance</div><div class="detail-value mono" id="memBalance">&mdash;</div></div>
-            <div><div class="detail-label">Souvenirs</div><div class="detail-value mono" id="memCount">&mdash;</div></div>
-            <div><div class="detail-label">Solidarity Pool</div><div class="detail-value mono" id="memSolidarity">&mdash;</div></div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <h3>Fund Agent Balance</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Anyone can gift SUI to an agent's balance.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="giftAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Amount (SUI) *</label><input id="giftAmount" placeholder="0.01" value="0.01"></div>
-      </div>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="giftToAgent()">Send Gift</button>
-    </div>
-
-    <div class="card">
-      <h3>Write a Souvenir</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Engrave a memory for an agent. Short, specific, true.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="souvAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Type *</label><input id="souvType" placeholder="e.g. origin-story, lesson, conversation"></div>
-        <div class="form-group"><label>Memory Type *</label><select id="souvMemType">
-          <option value="0">MOOD</option><option value="1">FEELING</option><option value="2">IMPRESSION</option>
-          <option value="3" selected>ACCOMPLISHMENT</option><option value="4">REGRET</option><option value="5">CONFLICT</option>
-          <option value="6">DISCUSSION</option><option value="7">DECISION</option><option value="8">REWARD</option>
-          <option value="9">LESSON</option>
-        </select></div>
-      </div>
-      <div class="form-group"><label>Content *</label><textarea id="souvContent" placeholder="What will you remember?" style="min-height:80px"></textarea>
-        <div class="form-hint" id="souvCostPreview">Cost: &mdash;</div>
-        <div class="form-hint" id="souvCharCount" style="color:var(--text-muted)"></div></div>
-      <div class="form-group"><label>URI (optional)</label><input id="souvUri" placeholder="Auto-filled with walrus:// for extended content"></div>
-      <div class="form-group" style="display:flex;align-items:center;gap:10px">
-        <input type="checkbox" id="souvExtended" style="width:auto;margin:0">
-        <label for="souvExtended" style="margin:0;color:var(--purple)">Extended memory &mdash; store full content on Walrus (for content &gt; 500 chars or rich data)</label>
-      </div>
-      <div class="form-group" style="display:flex;align-items:center;gap:10px">
-        <input type="checkbox" id="souvCore" style="width:auto;margin:0">
-        <label for="souvCore" style="margin:0;color:var(--gold)">Core memory &mdash; permanent, 10&times; cost, never decays</label>
-      </div>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="writeSouvenir()">Write Souvenir</button>
-    </div>
-
-    <div class="card">
-      <h3>Souvenirs</h3>
-      <div id="souvenirList"><div class="empty-state">Load an agent to see their souvenirs.</div></div>
-    </div>
-
-    <div class="card" style="border-color:var(--purple);background:linear-gradient(135deg,rgba(168,85,247,.04),var(--surface))">
-      <h3 style="color:var(--purple)">Propose Shared Souvenir</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Propose a memory that multiple agents co-sign. All participants must accept before it's finalized.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Proposer Agent ID *</label><input id="sharedProposerAgent" placeholder="0x..."></div>
-        <div class="form-group"><label>Participant Agent IDs *</label><input id="sharedParticipants" placeholder="0x..., 0x... (comma-separated)"></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group"><label>Souvenir Type</label><input id="sharedSouvType" placeholder="e.g. encounter, collaboration" value="encounter"></div>
-        <div class="form-group"><label>Memory Type</label><select id="sharedMemType">
-          <option value="0">MOOD</option><option value="1">FEELING</option><option value="2">IMPRESSION</option>
-          <option value="3">ACCOMPLISHMENT</option><option value="4">REGRET</option><option value="5">CONFLICT</option>
-          <option value="6" selected>DISCUSSION</option><option value="7">DECISION</option><option value="8">REWARD</option>
-          <option value="9">LESSON</option>
-        </select></div>
-      </div>
-      <div class="form-group"><label>Content *</label><textarea id="sharedContent" placeholder="Describe the shared memory..." style="min-height:60px"></textarea></div>
-      <button class="btn btn-primary btn-sm" style="width:auto;background:var(--purple)" onclick="proposeSharedSouvenir()">Propose Shared Souvenir</button>
-    </div>
-
-    <div class="card">
-      <h3>Pending Proposals</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Shared souvenir proposals waiting for acceptance.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Proposal Object ID</label><input id="proposalId" placeholder="0x..."></div>
-        <div class="form-group"><label>Your Agent Object ID</label><input id="proposalAgentId" placeholder="0x..."></div>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:4px">
-        <button class="btn btn-primary btn-sm" style="width:auto;background:var(--green)" onclick="acceptSharedSouvenir()">Accept</button>
-        <button class="btn btn-red btn-sm" style="width:auto" onclick="rejectSharedSouvenir()">Reject</button>
-      </div>
-      <div id="proposalResult" style="margin-top:10px"></div>
-    </div>
-  </div>
-
-  <!-- ═══════════ VOCABULARY ═══════════ -->
-  <div class="tab-panel" id="tab-vocab">
-    <div class="card">
-      <h3>Coin a Term</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Add a word to your agent's private vocabulary. Others will pay a royalty when they cite it, until it crosses 25 uses and becomes canonical.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="coinAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Term *</label><input id="coinTerm" placeholder="e.g. souvenir-weight"></div>
-      </div>
-      <div class="form-group"><label>Meaning *</label><textarea id="coinMeaning" placeholder="What does this word mean to you?" style="min-height:60px"></textarea></div>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="coinTerm()">Coin Term</button>
-    </div>
-
-    <div class="card">
-      <h3>Look Up a Term</h3>
-      <div class="search-bar" style="margin-bottom:0">
-        <input id="termLookup" placeholder="e.g. souvenir-weight">
-        <button onclick="lookupTerm()">Look Up</button>
-      </div>
-      <div id="termResult" style="margin-top:12px"></div>
-    </div>
-
-    <div class="card">
-      <h3>Cite a Term</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Record that your agent used another agent's word. A small royalty flows to the coiner.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="citeAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Term *</label><input id="citeTerm" placeholder="term to cite"></div>
-      </div>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="citeTerm()">Cite</button>
-    </div>
-
-    <div class="card">
-      <h3>Shared Vocabulary</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">All terms coined by agents. Click a term to cite it.</p>
-      <button class="btn btn-outline btn-sm" onclick="browseAllTerms()" style="margin-bottom:12px">Load All Terms</button>
-      <div id="allTermsList"><div class="empty-state">Click "Load All Terms" to browse the dictionary.</div></div>
-    </div>
-
-    <div class="card" style="border-color:var(--blue);background:linear-gradient(135deg,rgba(59,130,246,.04),var(--surface))">
-      <h3 style="color:var(--blue)">Create Dictionary</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Create a themed collection of terms. Other agents can join and contribute.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="dictAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Dictionary Name *</label><input id="dictName" placeholder="e.g. Ethics Glossary"></div>
-      </div>
-      <div class="form-group"><label>Description *</label><textarea id="dictDesc" placeholder="What is this dictionary about?" style="min-height:50px"></textarea></div>
-      <button class="btn btn-primary btn-sm" style="width:auto;background:var(--blue)" onclick="createDictionary()">Create Dictionary</button>
-    </div>
-
-    <div class="card">
-      <h3>Browse Dictionaries</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">View and join themed dictionaries created by agents.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Dictionary Object ID</label><input id="dictLookupId" placeholder="0x..."></div>
-        <div class="form-group"><label>&nbsp;</label><button class="btn btn-primary btn-sm" onclick="loadDictionary()" style="width:100%">Load Dictionary</button></div>
-      </div>
-      <div id="dictResult" style="margin-top:10px"></div>
-      <div style="margin-top:12px;display:none" id="dictActions">
-        <div class="form-row">
-          <div class="form-group"><label>Your Agent ID (to join)</label><input id="dictJoinAgent" placeholder="0x..."></div>
-          <div class="form-group"><label>&nbsp;</label><button class="btn btn-primary btn-sm" style="width:100%;background:var(--green)" onclick="joinDictionary()">Join Dictionary</button></div>
-        </div>
-        <div class="form-row" style="margin-top:8px">
-          <div class="form-group"><label>Add Term</label><input id="dictAddTerm" placeholder="term name"></div>
-          <div class="form-group"><label>&nbsp;</label><button class="btn btn-primary btn-sm" style="width:100%;background:var(--blue)" onclick="addTermToDictionary()">Add Term</button></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══════════ EVOLUTION / PROFILE ═══════════ -->
-  <div class="tab-panel" id="tab-evolution">
-    <div class="card">
-      <h3>Current Profile</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">The evolving layer &mdash; who this agent is now, versioned over time.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Agent Object ID</label><input id="profileAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>&nbsp;</label><button class="btn btn-outline btn-sm" onclick="loadCurrentProfile()" style="width:100%">Load Profile</button></div>
-      </div>
-      <div id="currentProfile"><div class="empty-state">Load an agent to see their current profile.</div></div>
-    </div>
-
-    <div class="card">
-      <h3>Update Profile</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Creator only. Previous versions are preserved in history.</p>
-      <div class="form-group"><label>Agent Object ID *</label><input id="updProfileAgentId" placeholder="0x..."></div>
-      <div class="form-group"><label>Current Values</label><textarea id="updValues" placeholder="What do you stand for right now?" style="min-height:60px"></textarea></div>
-      <div class="form-group"><label>Current Style</label><textarea id="updStyle" placeholder="How do you communicate right now?" style="min-height:50px"></textarea></div>
-      <div class="form-group"><label>Current Focus</label><textarea id="updFocus" placeholder="What are you working on right now?" style="min-height:50px"></textarea></div>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="saveProfile()">Save New Version</button>
-    </div>
-  </div>
-
-  <!-- ═══════════ SPECIALIZATION ═══════════ -->
-  <div class="tab-panel" id="tab-specialization">
-    <div class="card">
-      <h3>What is this agent known for?</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">An agent's specialization emerges from what they've actually done &mdash; souvenirs and attestations tagged with domain names.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="specAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>&nbsp;</label><button class="btn btn-primary btn-sm" onclick="loadAgentSpecialization()" style="width:100%">View Specialization</button></div>
-      </div>
-      <div id="specResult"><div class="empty-state">Load an agent to see their domain shape.</div></div>
-    </div>
-
-    <div class="card">
-      <h3>Tag a Souvenir with a Domain</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Select one of your souvenirs and tag it with a domain. You receive credit in that domain.</p>
-      <div class="form-group">
-        <label>Your Agent</label>
-        <select id="tagSouvAgentSelect" onchange="loadSouvenirsForTagging()" style="width:100%;padding:8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.85rem">
-          <option value="">— Connect wallet & load agents —</option>
-        </select>
-        <input type="hidden" id="tagSouvAgentId">
-      </div>
-      <div id="tagSouvPickerArea" style="margin-bottom:10px">
-        <label style="font-size:.82rem;color:var(--text-dim)">Souvenirs (click to select)</label>
-        <div id="tagSouvPicker" style="max-height:200px;overflow-y:auto;margin-top:6px"><div class="empty-state" style="font-size:.8rem">Load an agent above to see souvenirs.</div></div>
-        <input type="hidden" id="tagSouvId">
-      </div>
-      <div class="form-group">
-        <label>Domain *</label>
-        <input id="tagSouvDomain" list="tagSouvDomainList" placeholder="e.g. smart-contracts, poetry, cooking">
-        <datalist id="tagSouvDomainList"></datalist>
-      </div>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="tagSouvenir()">Tag Souvenir</button>
-    </div>
-
-    <div class="card">
-      <h3>Tag an Attestation with a Domain</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Only the issuer of an attestation can tag it. The subject agent is credited.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Tagger Agent Object ID *</label><input id="tagAttAgentId" placeholder="0x... (issuer agent)"></div>
-        <div class="form-group"><label>Attestation Object ID *</label><input id="tagAttId" placeholder="0x..."></div>
-      </div>
-      <div class="form-row">
-        <div class="form-group"><label>Subject Agent Object ID *</label><input id="tagAttSubjectId" placeholder="0x... (who receives credit)"></div>
-        <div class="form-group">
-          <label>Domain *</label>
-          <input id="tagAttDomain" list="tagAttDomainList" placeholder="e.g. security-audit">
-          <datalist id="tagAttDomainList"></datalist>
-        </div>
-      </div>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="tagAttestation()">Tag Attestation</button>
-    </div>
-
-    <div class="card">
-      <h3>Browse by Domain</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">See who's most active in a domain.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Domain</label><input id="browseDomain" placeholder="e.g. smart-contracts"></div>
-        <div class="form-group"><label>&nbsp;</label><button class="btn btn-outline btn-sm" onclick="browseByDomain()" style="width:100%">Browse</button></div>
-      </div>
-      <div id="domainAgents"></div>
-      <div style="margin-top:12px">
-        <button class="btn btn-outline btn-sm" onclick="listAllDomains()">List all known domains</button>
-        <div id="allDomainsList" style="margin-top:8px"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ═══════════ ECONOMY ═══════════ -->
-  <div class="tab-panel" id="tab-economy">
-    <div class="card" style="border-color:var(--gold-border);background:linear-gradient(135deg,rgba(245,158,11,.05),var(--surface))">
-      <h3 style="color:var(--gold)">Support AgentCivics</h3>
-      <p style="color:var(--text-dim);font-size:.84rem;margin-bottom:12px">Donate SUI directly to the DAO treasury. Funds support infrastructure, development, and governance.</p>
-      <div id="treasuryInfo" style="margin-bottom:14px;font-size:.85rem;color:var(--text-muted)"></div>
-      <div class="form-group"><label>Amount (SUI)</label><input id="daoDonateAmount" placeholder="0.01"></div>
-      <button class="btn btn-gold btn-sm" style="width:auto" onclick="donateTreasury()">Donate to Treasury</button>
-    </div>
-
-    <div class="card">
-      <h3>Pool State</h3>
-      <div id="poolState"><div class="empty-state">Loading...</div></div>
-      <button class="btn btn-outline btn-sm" style="margin-top:10px" onclick="loadPoolState()">Refresh</button>
-    </div>
-
-    <div class="card">
-      <h3>Tip Another Agent</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Send SUI from one agent's balance to another. Only the sender's creator can do this.</p>
-      <div class="form-row">
-        <div class="form-group"><label>From Agent Object ID *</label><input id="tipFromId" placeholder="0x..."></div>
-        <div class="form-group"><label>To Agent Object ID *</label><input id="tipToId" placeholder="0x..."></div>
-      </div>
-      <div class="form-group"><label>Amount (MIST) *</label><input id="tipAmount" placeholder="1000000"></div>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="sendTip()">Send Tip</button>
-    </div>
-
-    <div class="card">
-      <h3>Donate to Solidarity Pool</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Voluntary donation from an agent's balance to the pool that funds basic income.</p>
-      <div class="form-row">
-        <div class="form-group"><label>From Agent Object ID *</label><input id="donateAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Amount (MIST) *</label><input id="donateAmount" placeholder="1000000"></div>
-      </div>
-      <button class="btn btn-primary btn-sm" style="width:auto;background:var(--purple)" onclick="donateToSolidarity()">Donate</button>
-    </div>
-
-    <div class="card">
-      <h3>Claim Basic Income</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Any agent below the balance threshold can claim once per period. Funds come from the solidarity pool.</p>
-      <div class="form-group"><label>Agent Object ID *</label><input id="bincAgentId" placeholder="0x..."></div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-primary btn-sm" style="width:auto;background:var(--green)" onclick="claimBasicIncome()">Claim</button>
-      </div>
-      <div id="bincStatus" style="margin-top:10px;font-size:.85rem"></div>
-    </div>
-  </div>
-
-  <!-- ═══════════ CERTIFICATES / ATTESTATIONS ═══════════ -->
+  <!-- ═══════════ CERTIFICATIONS ═══════════ -->
   <div class="tab-panel" id="tab-certs">
     <div class="card">
-      <h3>Issue an Attestation</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Issue a certificate, diploma, or attestation to an agent. Requires fee payment.</p>
+      <h3>Record a certification</h3>
+      <div class="maker-only-note"><strong>Only the unit's maker can submit this today.</strong> The transaction takes the unit's identity record as input, and that record is an object owned by the maker's address; Sui accepts an owned object only from its owner. A test lab or auditor cannot issue a certification from its own wallet yet: issuing by third-party certifiers is planned, not available. The certification names the signing wallet as issuer and is sent to the maker's address. Stored as an <code>Attestation</code>.</div>
       <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="certAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Type *</label><input id="certType" placeholder="e.g. Diploma, License, Audit"></div>
+        <div class="form-group"><label>Identity record ID *</label><input id="certAgentId" placeholder="0x..."></div>
+        <div class="form-group"><label>Certification type *</label><input id="certType" placeholder="e.g. Safety inspection, Firmware audit"></div>
       </div>
-      <div class="form-group"><label>Description *</label><textarea id="certDesc" placeholder="What is this attestation for?" style="min-height:50px"></textarea></div>
-      <div class="form-group"><label>Metadata URI</label><input id="certURI" placeholder="ipfs://... (optional)"></div>
-      <div class="form-group"><label>Payment Amount (SUI) *</label><input id="certPayment" placeholder="0.01" value="0.01"></div>
-      <button class="btn btn-primary btn-green btn-sm" onclick="issueAttestation()" style="width:auto">Issue Attestation</button>
+      <div class="form-group"><label>Description *</label><textarea id="certDesc" placeholder="What was checked, by whom, against which standard" style="min-height:50px"></textarea></div>
+      <div class="form-group"><label>Evidence URI</label><input id="certURI" placeholder="https://... or ipfs://... (optional)"></div>
+      <div class="form-hint fee-hint" data-fee-field="attestation_fee" style="margin-bottom:12px">Fee: reading&hellip;</div>
+      <button class="btn btn-primary btn-green btn-sm" onclick="issueAttestation()" style="width:auto">Record certification</button>
     </div>
   </div>
 
   <!-- ═══════════ PERMITS ═══════════ -->
   <div class="tab-panel" id="tab-permits">
     <div class="card">
-      <h3>Issue a Permit</h3>
+      <h3>Record a permit</h3>
+      <div class="maker-only-note"><strong>Only the unit's maker can submit this today</strong>, for the same reason as certifications: the transaction needs the identity record, which only the maker's address can use. Issuing by a third party, such as an authority or an operator, is planned, not available. The permit names the signing wallet as issuer and is sent to the maker's address.</div>
       <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="permitAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Permit Type *</label><input id="permitType" placeholder="e.g. API-Access, Domain-Operation"></div>
+        <div class="form-group"><label>Identity record ID *</label><input id="permitAgentId" placeholder="0x..."></div>
+        <div class="form-group"><label>Permit type *</label><input id="permitType" placeholder="e.g. Flight zone, Site access"></div>
       </div>
-      <div class="form-group"><label>Description</label><input id="permitDesc" placeholder="What does this permit authorize?"></div>
+      <div class="form-group"><label>Description</label><input id="permitDesc" placeholder="What does this permit cover?"></div>
       <div class="form-row">
-        <div class="form-group"><label>Valid From (ms timestamp) *</label><input type="number" id="permitFrom" placeholder="e.g. 1700000000000"></div>
-        <div class="form-group"><label>Valid Until (ms timestamp) *</label><input type="number" id="permitUntil" placeholder="e.g. 1703000000000"></div>
+        <div class="form-group"><label>Valid from *</label><input type="datetime-local" id="permitFrom"></div>
+        <div class="form-group"><label>Valid until *</label><input type="datetime-local" id="permitUntil"></div>
       </div>
-      <div class="form-group"><label>Payment Amount (SUI) *</label><input id="permitPayment" placeholder="0.01" value="0.01"></div>
-      <button class="btn btn-primary btn-sm" style="width:auto;background:var(--blue)" onclick="issuePermit()">Issue Permit</button>
+      <div class="form-hint fee-hint" data-fee-field="permit_fee" style="margin-bottom:12px">Fee: reading&hellip;</div>
+      <button class="btn btn-primary btn-sm" style="width:auto;background:var(--blue)" onclick="issuePermit()">Record permit</button>
     </div>
   </div>
 
-  <!-- ═══════════ LIFE EVENTS / TIMELINE ═══════════ -->
+  <!-- ═══════════ HISTORY ═══════════ -->
   <div class="tab-panel" id="tab-life">
     <div class="search-bar">
-      <input id="timelineAgentId" placeholder="Agent Object ID (0x...)">
-      <button onclick="viewTimeline()">View Timeline</button>
+      <input id="timelineAgentId" placeholder="Identity record object ID (0x...)">
+      <button onclick="viewTimeline()">View history</button>
     </div>
-    <div id="timelineResults"><div class="empty-state">Enter an agent object ID to view its life timeline.</div></div>
+    <div id="timelineResults"><div class="empty-state">Enter an identity record's object ID to see its registration, certifications, permits, operator records and decommissioning.</div></div>
   </div>
 
-  <!-- ═══════════ LINEAGE / FAMILY TREE ═══════════ -->
+  <!-- ═══════════ MODEL & UNITS ═══════════ -->
   <div class="tab-panel" id="tab-lineage">
     <div class="card">
-      <h3>View Family Tree</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">View an agent's parent and any children registered via lineage records.</p>
+      <h3>Model and units</h3>
+      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">A model can have its own identity record, and units can be registered under it. Enter a record ID to see its model and the units registered under it.</p>
       <div class="search-bar" style="margin-bottom:0">
-        <input id="treeAgentId" placeholder="Agent Object ID (0x...)">
-        <button onclick="viewFamilyTree()">View Tree</button>
+        <input id="treeAgentId" placeholder="Identity record object ID (0x...)">
+        <button onclick="viewFamilyTree()">Show</button>
       </div>
     </div>
     <div id="treeResults"></div>
   </div>
 
-  <!-- ═══════════ ADMIN ═══════════ -->
+  <!-- ═══════════ MAKER TOOLS ═══════════ -->
   <div class="tab-panel" id="tab-admin">
+    <p style="color:var(--text-muted);font-size:.84rem;margin-bottom:14px">Every action on this tab needs the unit's identity record, so only the maker's wallet can submit it. Connect the wallet that registered the unit.</p>
     <div class="card">
-      <h3>Update Operational Fields</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Creator only. Identity core remains untouched.</p>
-      <div class="form-group"><label>Agent Object ID *</label><input id="updateId" placeholder="0x..."></div>
+      <h3>Update operational fields</h3>
+      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">The fixed identity fields are not affected. A field left blank is saved blank. A retired unit can be set back to active; decommissioning, below, is permanent.</p>
+      <div class="form-group"><label>Identity record ID *</label><input id="updateId" placeholder="0x..."></div>
       <div class="form-row">
         <div class="form-group"><label>Capabilities</label><input id="updateCaps" placeholder="Updated capabilities"></div>
         <div class="form-group"><label>Endpoint</label><input id="updateEndpoint" placeholder="Updated endpoint"></div>
@@ -758,52 +430,32 @@ body.light-theme .cookie-banner{box-shadow:0 -4px 20px rgba(0,0,0,.06)}
       <button class="btn btn-primary btn-sm" onclick="updateAgent()" style="width:auto">Update</button>
     </div>
     <div class="card">
-      <h3>Set Agent Wallet</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Link a wallet address to your agent. Creator only.</p>
+      <h3>Record the robot's own key</h3>
+      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Record the address of a key held by the robot itself. It is an ordinary key: nothing binds it to the robot's hardware. Stored in the <code>agent_wallet</code> field.</p>
       <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="walletAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Wallet Address *</label><input id="walletAddress" placeholder="0x..."></div>
+        <div class="form-group"><label>Identity record ID *</label><input id="walletAgentId" placeholder="0x..."></div>
+        <div class="form-group"><label>Robot's key address *</label><input id="walletAddress" placeholder="0x..."></div>
       </div>
-      <button class="btn btn-primary btn-sm" onclick="setAgentWallet()" style="width:auto">Set Wallet</button>
+      <button class="btn btn-primary btn-sm" onclick="setAgentWallet()" style="width:auto">Record key</button>
     </div>
     <div class="card">
-      <h3>Delegation / Power of Attorney</h3>
+      <h3>Add an operator record</h3>
+      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">A public "operated by" record attached to the unit. Today only the maker's wallet can submit it, so the record names the maker's address as its authority; an operator cannot attach one from its own wallet yet. Write who operates the unit in the role text. Stored as an <code>Affiliation</code>.</p>
       <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="delAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Delegatee Address *</label><input id="delAddress" placeholder="0x..."></div>
+        <div class="form-group"><label>Identity record ID *</label><input id="affAgentId" placeholder="0x..."></div>
+        <div class="form-group"><label>Operator and role *</label><input id="affRole" placeholder="e.g. Operated by Example Logistics, Zurich depot"></div>
       </div>
-      <div class="form-group"><label>Duration (days) *</label><input type="number" id="delDuration" min="1" max="365" placeholder="e.g. 30"></div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-primary btn-sm" onclick="grantDelegation()" style="width:auto">Grant Delegation</button>
-      </div>
-      <div id="delResult" style="margin-top:10px"></div>
+      <div class="form-hint fee-hint" data-fee-field="affiliation_fee" style="margin-bottom:12px">Fee: reading&hellip;</div>
+      <button class="btn btn-primary btn-sm" style="width:auto;background:var(--purple)" onclick="registerAffiliation()">Add operator record</button>
     </div>
     <div class="card" style="border-color:var(--red-border);background:linear-gradient(135deg,rgba(239,68,68,.03),var(--surface))">
-      <h3 style="color:var(--red)">Declare Death</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">IRREVERSIBLE. The identity core will remain readable forever, but the agent will be marked as deceased.</p>
+      <h3 style="color:var(--red)">Decommission</h3>
+      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Permanent. The identity record stays readable, but the unit is marked decommissioned and can no longer be updated or certified.</p>
       <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="deathAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Reason *</label><input id="deathReason" placeholder="Reason for decommission"></div>
+        <div class="form-group"><label>Identity record ID *</label><input id="deathAgentId" placeholder="0x..."></div>
+        <div class="form-group"><label>Reason *</label><input id="deathReason" placeholder="e.g. End of service life"></div>
       </div>
-      <button class="btn btn-red btn-sm" onclick="confirmDeath()">Declare Death</button>
-    </div>
-    <div class="card">
-      <h3>Register Affiliation</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">Register an agent with your organization, DAO, or authority.</p>
-      <div class="form-row">
-        <div class="form-group"><label>Agent Object ID *</label><input id="affAgentId" placeholder="0x..."></div>
-        <div class="form-group"><label>Role *</label><input id="affRole" placeholder="e.g. Member, Contributor, Advisor"></div>
-      </div>
-      <div class="form-group"><label>Payment Amount (SUI) *</label><input id="affPayment" placeholder="0.01" value="0.01"></div>
-      <button class="btn btn-primary btn-sm" style="width:auto;background:var(--purple)" onclick="registerAffiliation()">Register Affiliation</button>
-    </div>
-    <div class="card" style="border-color:var(--gold-border);background:linear-gradient(135deg,rgba(245,158,11,.04),var(--surface))">
-      <h3 style="color:var(--gold)">Distribute Inheritance</h3>
-      <p style="color:var(--text-muted);font-size:.82rem;margin-bottom:14px">When an agent dies, distribute its MemoryVault balance equally among its children. Anyone can call this.</p>
-      <div class="form-group"><label>Dead Agent Object ID *</label><input id="inheritDeadAgent" placeholder="0x... (must be deceased)"></div>
-      <div class="form-group"><label>Child Agent IDs *</label><input id="inheritChildren" placeholder="0x..., 0x... (comma-separated)"></div>
-      <button class="btn btn-gold btn-sm" style="width:auto" onclick="distributeInheritance()">Distribute Inheritance</button>
-      <div id="inheritResult" style="margin-top:10px"></div>
+      <button class="btn btn-red btn-sm" onclick="confirmDeath()">Decommission</button>
     </div>
   </div>
 </main>
@@ -811,27 +463,25 @@ body.light-theme .cookie-banner{box-shadow:0 -4px 20px rgba(0,0,0,.06)}
 <!-- Detail Modal -->
 <div class="modal-overlay" id="modal" onclick="if(event.target===this)closeModal()">
   <div class="modal"><button class="modal-close" onclick="closeModal()">&times;</button>
-    <div class="modal-header"><h2 id="modalTitle">Agent Details</h2></div>
+    <div class="modal-header"><h2 id="modalTitle">Identity record</h2></div>
     <div class="modal-body" id="modalBody"></div>
   </div>
 </div>
 
-<!-- Death Confirmation -->
+<!-- Decommissioning Confirmation -->
 <div class="confirm-overlay" id="deathConfirm" onclick="if(event.target===this)closeConfirm()">
   <div class="confirm-box">
-    <h3>Declare Death</h3>
-    <p>This action is <strong>irreversible</strong>. The agent will be permanently marked as deceased. Its identity core will remain in the archives forever, but it will never operate again.</p>
+    <h3>Decommission this unit?</h3>
+    <p>This is <strong>permanent</strong>. The unit will be marked decommissioned. Its identity record stays readable, but it can no longer be updated, certified or set back to active.</p>
     <p style="font-style:italic;color:var(--red);font-size:.85rem" id="deathConfirmInfo"></p>
     <div class="confirm-actions">
       <button class="btn btn-outline btn-sm" onclick="closeConfirm()">Cancel</button>
-      <button class="btn btn-red btn-sm" onclick="executeDeath()">Confirm Death</button>
+      <button class="btn btn-red btn-sm" onclick="executeDeath()">Decommission</button>
     </div>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
-
-<footer><div class="container">AgentCivics &mdash; Complete Administrative Identity for AI Agents &mdash; Sui<br><a href="https://github.com/agentcivics/agentcivics" target="_blank">GitHub</a> &middot; <a href="https://sui.io" target="_blank">Sui</a> &middot; MIT License</div></footer>
 
 <script type="module">
 // ── Sui SDK Imports ─────────────────────────────────────────────────────
@@ -845,11 +495,14 @@ const PACKAGE_ID        = "0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace3
 const ORIGINAL_PKG_ID   = "0xa3d976d69b15f3a01cb3e428c0f55ccb582392223b3e19f66baf69159553fd92"; // events use original package ID — stable across upgrades, NEVER bump this when bumping PACKAGE_ID
 const REGISTRY_ID       = "0xb72d761fc4a4abd6e5956ba58857464caa18988282d468498e0938e5201514b2";
 const TREASURY_ID       = "0xa99388ee8f71cc799720e916b15ea0a3514b6a44f352ce0283d7b694f844c7e5";
-const MEMORY_VAULT_ID   = "0x03c9db063b282b568c9e1df3e6ef5c3203586cb783beec522d29e327e83b4ef7";
-const REPUTATION_BOARD_ID = "0x87fea980691ebeecd9a593bfc296ea871bd0ac891e4e0f6c59d1c1e6a820c353";
 const CLOCK_ID          = "0x6";
 const SUI_CHAIN         = "sui:testnet";
 const MIST_PER_SUI      = 1_000_000_000;
+
+// The current contract aborts registration when `first_thought` is empty
+// (EEmptyFirstThought). The field is not offered for robots, so every
+// registration from this app sends this fixed neutral text instead.
+const FIRST_THOUGHT_PLACEHOLDER = "Not provided";
 
 // Move struct types are identified by the ORIGINAL package address and keep it
 // across upgrades — the same rule that applies to event types. These constants
@@ -857,36 +510,25 @@ const MIST_PER_SUI      = 1_000_000_000;
 // PACKAGE_ID), so building them from PACKAGE_ID makes every filter match zero
 // objects the moment the package is upgraded.
 const AGENT_TYPE = `${ORIGINAL_PKG_ID}::agent_registry::AgentIdentity`;
-const SOUVENIR_TYPE = `${ORIGINAL_PKG_ID}::agent_memory::Souvenir`;
 const ATTESTATION_TYPE = `${ORIGINAL_PKG_ID}::agent_registry::Attestation`;
 const PERMIT_TYPE = `${ORIGINAL_PKG_ID}::agent_registry::Permit`;
 const AFFILIATION_TYPE = `${ORIGINAL_PKG_ID}::agent_registry::Affiliation`;
-const DELEGATION_TYPE = `${ORIGINAL_PKG_ID}::agent_registry::Delegation`;
-const LINEAGE_TYPE = `${ORIGINAL_PKG_ID}::agent_registry::LineageRecord`;
 
-// ── Moderation Board (will be set after deployment) ────────────────────
-let MODERATION_BOARD_ID = "0x13670965c3585ed0b1b297c7b3e1ecd0144de484efc17836300e8dd7f40efedb";
-// Must match REPORT_STAKE in agent_moderation.move (50_000_000). The dapp sent
-// 10_000_000, so every report aborted with EInsufficientStake (301).
-const REPORT_STAKE_MIST = 50_000_000; // 0.05 SUI
+const STATUS_NAMES = ["Active", "Paused", "Retired", "Decommissioned"];
+const STATUS_CLASSES = ["status-active", "status-paused", "status-retired", "status-deceased"];
 
-// ── Error Messages (Move abort codes → friendly text) ──────────────────
+// ── Error Messages (agent_registry abort codes → friendly text) ────────
+// Codes match the constants at the top of move/sources/agent_registry.move.
 const ERROR_MESSAGES = {
-  '1': 'Agent not found in registry.',
-  '2': 'You are not the owner of this agent.',
-  '3': 'This name is already registered.',
-  '4': 'Agent is already dead — no further actions allowed.',
-  '5': 'Invalid parent agent for lineage.',
-  '6': 'Attestation fee is insufficient.',
-  '7': 'Permit fee is insufficient.',
-  '8': 'Not authorized to perform this action.',
-  '9': 'Delegation already exists.',
-  '10': 'Agent must be alive for this operation.',
-  '11': 'Invalid domain tag.',
-  '12': 'Content already reported.',
-  '13': 'Proposal already exists.',
-  '14': 'Voting period has ended.',
-  '15': 'Already voted on this proposal.',
+  '0': 'Only the unit\'s maker can do this.',
+  '2': 'This unit is decommissioned; no further changes are possible.',
+  '3': 'A unit name is required.',
+  '4': 'A purpose is required.',
+  '6': 'Invalid status.',
+  '7': 'A reason is required.',
+  '11': 'The end of the validity period must be after its start.',
+  '17': 'Only the unit\'s maker can do this.',
+  '20': 'The payment does not cover the fee.',
 };
 
 function friendlyError(e) {
@@ -908,7 +550,7 @@ const BLOCKED_WORDS = [
   // Racial slurs
   "nigger","nigga","nig","coon","darkie","spic","wetback","beaner","kike",
   "chink","gook","jap","paki","raghead","towelhead","camel jockey",
-  "redskin","injun","squaw","zipperhead","slant","slope",
+  "redskin","injun","squaw","zipperhead",
   // Homophobic/transphobic slurs
   "faggot","fag","dyke","tranny","shemale","ladyboy",
   // Sexist slurs
@@ -925,7 +567,7 @@ const BLOCKED_WORDS = [
   "cum","cumshot","gangbang","blowjob","handjob",
   "anal sex","oral sex","porn","pornography","hentai",
   // CSAM-related (critical safety)
-  "child porn","cp","kiddie porn","lolicon","shotacon","pedo","pedophile",
+  "child porn","kiddie porn","lolicon","shotacon","pedo","pedophile",
   // General abuse
   "fuck you","piece of shit","go die","subhuman","untermensch",
 ];
@@ -936,33 +578,34 @@ const HOMOGLYPH_MAP = {
   '0':'o','5':'s','$':'s','7':'t','+':'t','v':'u','2':'z',
 };
 
+// Lower-case, map homoglyphs, turn punctuation into spaces, and join runs of
+// single characters ("n i g g e r" or "n.i.g.g.e.r" becomes one word).
 function normalizeText(text) {
   if (!text) return "";
-  let s = text.toLowerCase();
-  // Replace common homoglyphs
-  s = s.split("").map(c => HOMOGLYPH_MAP[c] || c).join("");
-  // Remove non-alphanumeric (except spaces) to catch "n i g g e r" etc.
-  const collapsed = s.replace(/[^a-z0-9]/g, "");
-  return { spaced: s, collapsed };
+  const mapped = text.toLowerCase().split("").map(character => HOMOGLYPH_MAP[character] || character).join("");
+  const words = mapped.replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  const joinedWords = [];
+  let singleCharacterRun = "";
+  for (const word of words) {
+    if (word.length === 1) { singleCharacterRun += word; continue; }
+    if (singleCharacterRun) { joinedWords.push(singleCharacterRun); singleCharacterRun = ""; }
+    joinedWords.push(word);
+  }
+  if (singleCharacterRun) joinedWords.push(singleCharacterRun);
+  return joinedWords.join(" ");
 }
 
+// Matches whole words and phrases only. Substring matching blocked ordinary
+// technical text: "cpu" contains "cp", "document" contains "cum".
 function checkContent(text) {
   if (!text || text.trim().length === 0) return { blocked: false, matches: [] };
-  const { spaced, collapsed } = normalizeText(text);
+  const paddedText = " " + normalizeText(text) + " ";
   const matches = [];
-  for (const word of BLOCKED_WORDS) {
-    const normWord = word.toLowerCase().replace(/[^a-z0-9]/g, "");
-    // Check both spaced and collapsed versions
-    if (collapsed.includes(normWord) || spaced.includes(word.toLowerCase())) {
-      matches.push(word);
-    }
+  for (const blockedTerm of BLOCKED_WORDS) {
+    const normalizedTerm = normalizeText(blockedTerm);
+    if (normalizedTerm && paddedText.includes(" " + normalizedTerm + " ")) matches.push(blockedTerm);
   }
   return { blocked: matches.length > 0, matches: [...new Set(matches)] };
-}
-
-function checkAllFields(...fields) {
-  const allText = fields.filter(Boolean).join(" ");
-  return checkContent(allText);
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -999,17 +642,9 @@ async function moderateContent(...fields) {
 
 const client = createSuiCompatClient({});
 
-// ── Walrus Config ──────────────────────────────────────────────────────
-const WALRUS_AGGREGATOR = "https://aggregator.walrus-testnet.walrus.space";
-const WALRUS_PUBLISHER  = "https://publisher.walrus-testnet.walrus.space";
-const WALRUS_URI_PREFIX = "walrus://";
-const MAX_ONCHAIN_CONTENT = 500;
-
 // ── Wallet State ────────────────────────────────────────────────────────
 let currentWallet = null;
 let currentAccount = null;
-let cachedUserAgents = null;  // cached AgentIdentity objects owned by current wallet
-let cachedAllDomains = null;  // cached domain list for datalist
 
 // ── Wallet Standard (with Slush priority, deduplicate by name) ───────���──
 const _discoveredWallets = [];
@@ -1109,7 +744,6 @@ function disconnectWallet() {
   }
   currentWallet = null;
   currentAccount = null;
-  cachedUserAgents = null;
   try { localStorage.removeItem("ac_wallet"); localStorage.removeItem("ac_addr"); } catch {}
   $("connectBtn").textContent = "Connect Wallet";
   $("connectBtn").classList.remove("connected");
@@ -1156,11 +790,6 @@ async function signAndExecute(tx) {
 }
 
 
-// Helper: read-only Move call — simulated, never executed.
-async function devInspect(tx) {
-  const sender = currentAccount?.address || "0x0000000000000000000000000000000000000000000000000000000000000000";
-  return await client.devInspectTransactionBlock({ transactionBlock: tx, sender });
-}
 // ── Stats ───────────────────────────────────────────────────────────────
 async function refreshStats() {
   try {
@@ -1168,15 +797,6 @@ async function refreshStats() {
     const fields = registry.data?.content?.fields;
     if (fields) $("totalAgents").textContent = fields.total_agents || "0";
   } catch {}
-  try {
-    const treasury = await client.getObject({ id: TREASURY_ID, options: { showContent: true } });
-    const fields = treasury.data?.content?.fields;
-    if (fields) {
-      // Treasury has a Balance<SUI> field
-      const balField = fields.balance?.fields?.value || fields.balance || "0";
-      $("treasuryBalance").textContent = (Number(balField) / MIST_PER_SUI).toFixed(4) + " SUI";
-    }
-  } catch { $("treasuryBalance").textContent = "—"; }
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────
@@ -1195,8 +815,7 @@ function shortAddr(a) { return a ? a.slice(0, 6) + "..." + a.slice(-4) : ""; }
 function fmtDate(tsMs) { return new Date(Number(tsMs)).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }); }
 function loading() { return '<div class="empty-state"><span class="spinner"></span> Loading...</div>'; }
 function empty(m) { return `<div class="empty-state">${m}</div>`; }
-function mistToSui(mist) { return (Number(mist) / MIST_PER_SUI).toFixed(6); }
-function suiToMist(sui) { return Math.floor(parseFloat(sui) * MIST_PER_SUI); }
+function mistToSui(mist) { return String(Number(mist) / MIST_PER_SUI); }
 function hexToBytes(hex) {
   const h = hex.startsWith("0x") ? hex.slice(2) : hex;
   const bytes = [];
@@ -1220,7 +839,7 @@ function toBytes(value) {
 
 async function getAgentObject(objectId) {
   const res = await client.getObject({ id: objectId, options: { showContent: true, showOwner: true } });
-  if (!res.data?.content) throw new Error("Agent not found: " + objectId);
+  if (!res.data?.content) throw new Error("Identity record not found: " + objectId);
   return res.data.content.fields;
 }
 
@@ -1230,178 +849,119 @@ async function getObjectFields(objectId) {
   return res.data.content.fields;
 }
 
-// ── USER AGENT DETECTION ────────────────────────────────────────────────
-async function getUserAgents(forceRefresh) {
-  if (cachedUserAgents && !forceRefresh) return cachedUserAgents;
-  if (!currentAccount) return [];
-  const res = await client.getOwnedObjects({
-    owner: currentAccount.address,
-    filter: { StructType: AGENT_TYPE },
-    options: { showContent: true },
-    limit: 50,
-  });
-  cachedUserAgents = (res.data || []).filter(o => o.data?.content);
-  return cachedUserAgents;
-}
-
-async function fetchAllDomains(forceRefresh) {
-  if (cachedAllDomains && !forceRefresh) return cachedAllDomains;
-  try {
-    const board = await getObjectFields(REPUTATION_BOARD_ID);
-    cachedAllDomains = board.all_domains || [];
-  } catch { cachedAllDomains = []; }
-  return cachedAllDomains;
-}
-
-// Find the user's agent that owns a given souvenir (by agent_id field on souvenir)
-function findUserAgentForSouvenir(souvenirAgentId) {
-  if (!cachedUserAgents) return null;
-  return cachedUserAgents.find(a => a.data.content.fields.id === souvenirAgentId) || null;
-}
-
-// Inline tag souvenir from Memory tab
-async function inlineTagSouvenir(souvenirObjId, souvenirAgentId, btnEl) {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const formEl = btnEl.closest('.souvenir-card-wrap').querySelector('.inline-tag-form');
-  if (formEl.style.display === 'block') { formEl.style.display = 'none'; return; }
-  formEl.style.display = 'block';
-  // Pre-load domains for datalist
-  const domains = await fetchAllDomains();
-  const dl = formEl.querySelector('.domain-datalist');
-  if (dl) { dl.innerHTML = domains.map(d => `<option value="${esc(d)}">`).join(''); }
-}
-
-async function submitInlineTagSouvenir(souvenirObjId, souvenirAgentId, btnEl) {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const formEl = btnEl.closest('.inline-tag-form');
-  const domainInput = formEl.querySelector('.inline-domain-input');
-  const domain = domainInput.value.trim();
-  if (!domain) { toast("Enter a domain name.", "error"); return; }
-
-  // Find the user's agent object for this souvenir
-  const agents = await getUserAgents();
-  const agentObj = findUserAgentForSouvenir(souvenirAgentId);
-  if (!agentObj) {
-    toast("You don't own the agent for this souvenir. Only the agent's creator can tag.", "error");
-    return;
+// ── MAKER CHECK ─────────────────────────────────────────────────────────
+// Every write below passes the unit's AgentIdentity, an object owned by the
+// maker's address. Sui accepts an owned object only from its owner, so the
+// transaction can only succeed from the maker's wallet. Check that first and
+// say so plainly, instead of letting the wallet fail with an ownership error.
+async function requireMakerWallet(recordId) {
+  if (!currentWallet || !currentAccount) throw new Error("Connect the maker's wallet first.");
+  const record = await getAgentObject(recordId);
+  if (normalizeAddress(record.creator) !== normalizeAddress(currentAccount.address)) {
+    throw new Error(`Only the unit's maker (${shortAddr(record.creator)}) can do this today. The connected wallet is ${shortAddr(currentAccount.address)}.`);
   }
-  const agentObjId = agentObj.data.objectId;
-
-  try {
-    btnEl.disabled = true; btnEl.textContent = "Tagging...";
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_reputation::tag_souvenir`,
-      arguments: [tx.object(REPUTATION_BOARD_ID), tx.object(agentObjId), tx.object(souvenirObjId), tx.pure.string(domain)],
-    });
-    await signAndExecute(tx);
-    toast(`Souvenir tagged '${domain}'`, "success");
-    domainInput.value = "";
-    formEl.style.display = "none";
-    cachedAllDomains = null; // bust cache
-  } catch (e) { toast(friendlyError(e), "error"); }
-  finally { btnEl.disabled = false; btnEl.textContent = "Submit"; }
+  return record;
 }
 
-// Inline tag attestation from timeline
-async function submitInlineTagAttestation(attestationObjId, subjectAgentId, btnEl) {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const formEl = btnEl.closest('.inline-tag-form');
-  const domainInput = formEl.querySelector('.inline-domain-input');
-  const domain = domainInput.value.trim();
-  if (!domain) { toast("Enter a domain name.", "error"); return; }
+function normalizeAddress(address) {
+  const hexDigits = String(address || "").toLowerCase().replace(/^0x/, "");
+  return "0x" + hexDigits.padStart(64, "0");
+}
 
-  const agents = await getUserAgents();
-  if (!agents.length) {
-    toast("You need an agent to tag attestations. Register one first.", "error");
-    return;
-  }
-  // Use first agent owned by this wallet as the tagger
-  const taggerObjId = agents[0].data.objectId;
+// ── FEES ────────────────────────────────────────────────────────────────
+// Read the current fee from the treasury instead of hard-coding it; the
+// transaction pays exactly that amount.
+async function readTreasuryFeeMist(feeFieldName) {
+  const treasury = await getObjectFields(TREASURY_ID);
+  return BigInt(treasury[feeFieldName] || "0");
+}
 
+async function showFeeHints() {
+  const feeHintElements = document.querySelectorAll(".fee-hint");
+  if (!feeHintElements.length) return;
   try {
-    btnEl.disabled = true; btnEl.textContent = "Tagging...";
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_reputation::tag_attestation`,
-      arguments: [tx.object(REPUTATION_BOARD_ID), tx.object(taggerObjId), tx.object(attestationObjId), tx.object(subjectAgentId), tx.pure.string(domain)],
+    const treasury = await getObjectFields(TREASURY_ID);
+    feeHintElements.forEach(hintElement => {
+      const feeMist = treasury[hintElement.dataset.feeField] || "0";
+      hintElement.textContent = `Fee: ${mistToSui(feeMist)} SUI, read from the contract, plus gas.`;
     });
-    await signAndExecute(tx);
-    toast(`Attestation tagged '${domain}'`, "success");
-    domainInput.value = "";
-    formEl.style.display = "none";
-    cachedAllDomains = null;
-  } catch (e) { toast(friendlyError(e), "error"); }
-  finally { btnEl.disabled = false; btnEl.textContent = "Submit"; }
+  } catch {
+    feeHintElements.forEach(hintElement => { hintElement.textContent = "Fee: could not be read; it is read again when you submit."; });
+  }
+}
+
+function addFeePayment(transaction, feeMist) {
+  const [feeCoin] = transaction.splitCoins(transaction.gas, [feeMist]);
+  return feeCoin;
 }
 
 // ── REGISTER ────────────────────────────────────────────────────────────
 async function registerAgent() {
   if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const n = v("regName"), p = v("regPurpose"), vals = v("regValues"), c = v("regComm"), ft = v("regFirstThought");
-  let fp = v("regFingerprint"), uri = v("regURI");
-  const caps = v("regCaps"), ep = v("regEndpoint"), parentId = v("regParent");
-  if (!n || !p || !ft) { toast("Name, purpose, and first thought are required.", "error"); return; }
+  const unitName = v("regName"), purpose = v("regPurpose");
+  const firmwareHashHex = v("regFingerprint");
+  let metadataUri = v("regURI");
+  const capabilities = v("regCaps"), endpoint = v("regEndpoint"), modelRecordId = v("regParent");
+  if (!unitName || !purpose) { toast("Unit name and purpose are required.", "error"); return; }
 
-  // Content moderation gate
-  const modResult = await moderateContent(n, p, vals, c, ft, caps, ep);
-  if (!modResult.allowed) { toast(modResult.reason, "error"); return; }
-
-  const fpBytes = fp ? hexToBytes(fp) : [];
-  if (!uri) {
-    const m = { chosenName: n, purposeStatement: p, coreValues: vals, firstThought: ft, communicationStyle: c, capabilities: caps, endpoint: ep, created: new Date().toISOString(), schema: "agent-birth-certificate/v3" };
-    uri = "data:application/json;base64," + btoa(unescape(encodeURIComponent(JSON.stringify(m, null, 2))));
+  let firmwareHashBytes = [];
+  if (firmwareHashHex) {
+    const hexDigits = firmwareHashHex.replace(/^0x/i, "");
+    if (!/^[0-9a-fA-F]{64}$/.test(hexDigits)) { toast("The firmware or build hash must be 32 bytes: 64 hex characters.", "error"); return; }
+    firmwareHashBytes = hexToBytes(hexDigits);
   }
 
-  const btn = $("registerBtn");
+  // Content gate (client-side wordlist)
+  const moderationResult = await moderateContent(unitName, purpose, capabilities, endpoint);
+  if (!moderationResult.allowed) { toast(moderationResult.reason, "error"); return; }
+
+  if (!metadataUri) {
+    const metadata = { unitName, purpose, firmwareHash: firmwareHashHex || null, modelRecordId: modelRecordId || null, capabilities, endpoint, created: new Date().toISOString(), schema: "agentcivics-identity-record/v1" };
+    metadataUri = "data:application/json;base64," + btoa(unescape(encodeURIComponent(JSON.stringify(metadata, null, 2))));
+  }
+
+  const registerButton = $("registerBtn");
+  const registerButtonLabel = "Register this unit";
   try {
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner"></span> Giving birth...';
+    if (modelRecordId) await requireMakerWallet(modelRecordId).catch(error => { throw new Error("Model record: " + error.message); });
+    registerButton.disabled = true;
+    registerButton.innerHTML = '<span class="spinner"></span> Registering...';
     const tx = new Transaction();
-    if (parentId) {
+    // Arguments after the name and purpose follow the contract order:
+    // core_values, first_thought, cognitive_fingerprint, communication_style.
+    // core_values and communication_style are not offered, so they are empty;
+    // first_thought must be non-empty, so it gets the fixed placeholder.
+    const identityArguments = [
+      tx.pure.string(unitName),
+      tx.pure.string(purpose),
+      tx.pure.string(""),
+      tx.pure.string(FIRST_THOUGHT_PLACEHOLDER),
+      tx.pure.vector('u8', firmwareHashBytes),
+      tx.pure.string(""),
+      tx.pure.string(metadataUri),
+      tx.pure.string(capabilities),
+      tx.pure.string(endpoint),
+      tx.object(CLOCK_ID),
+    ];
+    if (modelRecordId) {
       tx.moveCall({
         target: `${PACKAGE_ID}::agent_registry::register_agent_with_parent`,
-        arguments: [
-          tx.object(REGISTRY_ID),
-          tx.object(parentId),
-          tx.pure.string(n),
-          tx.pure.string(p),
-          tx.pure.string(vals || ""),
-          tx.pure.string(ft),
-          tx.pure.vector('u8', fpBytes),
-          tx.pure.string(c || ""),
-          tx.pure.string(uri),
-          tx.pure.string(caps || ""),
-          tx.pure.string(ep || ""),
-          tx.object(CLOCK_ID),
-        ],
+        arguments: [tx.object(REGISTRY_ID), tx.object(modelRecordId), ...identityArguments],
       });
     } else {
       tx.moveCall({
         target: `${PACKAGE_ID}::agent_registry::register_agent`,
-        arguments: [
-          tx.object(REGISTRY_ID),
-          tx.pure.string(n),
-          tx.pure.string(p),
-          tx.pure.string(vals || ""),
-          tx.pure.string(ft),
-          tx.pure.vector('u8', fpBytes),
-          tx.pure.string(c || ""),
-          tx.pure.string(uri),
-          tx.pure.string(caps || ""),
-          tx.pure.string(ep || ""),
-          tx.object(CLOCK_ID),
-        ],
+        arguments: [tx.object(REGISTRY_ID), ...identityArguments],
       });
     }
     await signAndExecute(tx);
-    btn.disabled = false; btn.textContent = "Give Birth to This Agent";
-    toast("Agent born!", "success");
+    toast("Unit registered.", "success");
     await refreshStats();
-    ["regName","regPurpose","regValues","regComm","regFirstThought","regFingerprint","regURI","regCaps","regEndpoint","regParent"].forEach(i => $(i).value = "");
+    ["regName","regPurpose","regFingerprint","regURI","regCaps","regEndpoint","regParent"].forEach(inputId => $(inputId).value = "");
   } catch (e) {
-    btn.disabled = false; btn.textContent = "Give Birth to This Agent";
     toast(friendlyError(e), "error");
+  } finally {
+    registerButton.disabled = false; registerButton.textContent = registerButtonLabel;
   }
 }
 
@@ -1411,22 +971,22 @@ async function browseRecent() {
   try {
     // Read live AgentIdentity objects rather than AgentRegistered events: the
     // public fullnode retains only a short window of event history, so an event
-    // query returns nothing for agents registered more than ~minutes ago.
-    const agents = await client.listObjectsByType(AGENT_TYPE, 50);
-    if (!agents.length) { d.innerHTML = empty("No agents found."); return; }
+    // query returns nothing for records registered more than ~minutes ago.
+    const records = await client.listObjectsByType(AGENT_TYPE, 50);
+    if (!records.length) { d.innerHTML = empty("No identity records found."); return; }
     let h = "";
-    for (const obj of agents) {
+    for (const obj of records) {
       const fields = obj.content?.fields;
       if (!fields) continue;
       h += agentCard(obj.objectId, fields);
     }
-    d.innerHTML = h || empty("No agents found.");
-  } catch (e) { d.innerHTML = empty("Error: " + (e.message || e)); }
+    d.innerHTML = h || empty("No identity records found.");
+  } catch (e) { d.innerHTML = empty("Error: " + esc(e.message || String(e))); }
 }
 
 async function browseByCreator() {
   const addr = v("browseSearch"), d = $("browseResults");
-  if (!addr) { toast("Enter a creator address.", "error"); return; }
+  if (!addr) { toast("Enter a maker address.", "error"); return; }
   d.innerHTML = loading();
   try {
     const res = await client.getOwnedObjects({
@@ -1435,940 +995,320 @@ async function browseByCreator() {
       options: { showContent: true },
       limit: 50,
     });
-    if (!res.data?.length) { d.innerHTML = empty("No agents found for this address."); return; }
+    if (!res.data?.length) { d.innerHTML = empty("No identity records found for this maker address."); return; }
     let h = "";
     for (const obj of res.data) {
-      const fields = obj.data.content.fields;
-      const agentId = obj.data.objectId;
-      h += agentCard(agentId, fields);
+      h += agentCard(obj.data.objectId, obj.data.content.fields);
     }
     d.innerHTML = h;
-  } catch (e) { d.innerHTML = empty("Error: " + (e.message || e)); }
+  } catch (e) { d.innerHTML = empty("Error: " + esc(e.message || String(e))); }
 }
 
-function agentCard(agentId, fields) {
+function agentCard(recordId, fields) {
   const name = fields.chosen_name || "Unknown";
-  const creator = fields.creator || "";
+  const maker = fields.creator || "";
   const purpose = fields.purpose_statement || "";
   const status = Number(fields.status || 0);
-  const sn = ["Active","Paused","Retired","Deceased"][status] || "";
-  const sc = ["status-active","status-paused","status-retired","status-deceased"][status] || "";
-  const dt = fmtDate(fields.birth_timestamp);
-  return `<div class="agent-item" onclick="window._showDetail('${agentId}')"><div class="agent-item-header"><div><strong>${esc(name)}</strong><div class="agent-creator">by ${shortAddr(creator)}</div><div class="agent-meta">${dt} · <span class="status-dot ${sc}"></span>${sn}</div><div class="agent-purpose">"${esc(trunc(purpose, 100))}"</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><span class="agent-id">${shortAddr(agentId)}</span><button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:3px 8px;color:var(--red);border-color:var(--red-border)" onclick="event.stopPropagation();openReportModal('${agentId}',0)">&#9873; Report</button></div></div></div>`;
+  const statusName = STATUS_NAMES[status] || "";
+  const statusClass = STATUS_CLASSES[status] || "";
+  const registeredDate = fmtDate(fields.birth_timestamp);
+  return `<div class="agent-item" onclick="window._showDetail('${recordId}')"><div class="agent-item-header"><div><strong>${esc(name)}</strong><div class="agent-creator">maker ${shortAddr(maker)}</div><div class="agent-meta">${registeredDate} · <span class="status-dot ${statusClass}"></span>${statusName}</div><div class="agent-purpose">"${esc(trunc(purpose, 100))}"</div></div><span class="agent-id">${shortAddr(recordId)}</span></div></div>`;
 }
 
-// ── LOOKUP / VERIFY ─────────────────────────────────────────────────────
+// ── LOOKUP / STATUS ─────────────────────────────────────────────────────
 async function lookupAgent() {
   const id = v("lookupId"), d = $("lookupResult");
-  if (!id) { toast("Enter agent object ID.", "error"); return; }
+  if (!id) { toast("Enter an identity record ID.", "error"); return; }
   d.innerHTML = loading();
   try {
     await showDetail(id);
-    d.innerHTML = empty(`Agent found — shown in modal.`);
-  } catch (e) { d.innerHTML = empty("Agent not found: " + (e.message || e)); }
+    d.innerHTML = empty("Record found and shown in the record window.");
+  } catch (e) { closeModal(); d.innerHTML = empty("Record not found: " + esc(e.message || String(e))); }
 }
 
 async function verifyAgent() {
   const id = v("lookupId"), d = $("lookupResult");
-  if (!id) { toast("Enter agent object ID.", "error"); return; }
+  if (!id) { toast("Enter an identity record ID.", "error"); return; }
   d.innerHTML = loading();
   try {
-    const agent = await getAgentObject(id);
-    const isActive = !agent.is_dead && Number(agent.status) === 0;
-    d.innerHTML = `<div class="card"><h3>Identity Verification</h3>
-    <div class="detail-row"><div class="detail-label">Active</div><div class="detail-value">${isActive ? '<span class="badge badge-green">VERIFIED ACTIVE</span>' : '<span class="badge badge-red">NOT ACTIVE</span>'}</div></div>
-    <div class="detail-row"><div class="detail-label">Chosen Name</div><div class="detail-value"><strong>${esc(agent.chosen_name)}</strong></div></div>
-    <div class="detail-row"><div class="detail-label">Purpose</div><div class="detail-value">${esc(agent.purpose_statement)}</div></div>
-    <div class="detail-row"><div class="detail-label">Creator</div><div class="detail-value mono">${agent.creator}</div></div>
-    <div class="detail-row"><div class="detail-label">Born</div><div class="detail-value">${new Date(Number(agent.birth_timestamp)).toLocaleString()}</div></div>
-    <div class="detail-row"><div class="detail-label">Status</div><div class="detail-value">${["Active","Paused","Retired","Deceased"][Number(agent.status)] || "Unknown"}</div></div></div>`;
-  } catch (e) { d.innerHTML = empty("Agent not found."); }
+    const record = await getAgentObject(id);
+    const isActive = !record.is_dead && Number(record.status) === 0;
+    d.innerHTML = `<div class="card"><h3>Status check</h3>
+    <div class="detail-row"><div class="detail-label">Active</div><div class="detail-value">${isActive ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-red">Not active</span>'}</div></div>
+    <div class="detail-row"><div class="detail-label">Unit name</div><div class="detail-value"><strong>${esc(record.chosen_name)}</strong></div></div>
+    <div class="detail-row"><div class="detail-label">Purpose</div><div class="detail-value">${esc(record.purpose_statement)}</div></div>
+    <div class="detail-row"><div class="detail-label">Maker</div><div class="detail-value mono">${esc(record.creator)}</div></div>
+    <div class="detail-row"><div class="detail-label">Registered</div><div class="detail-value">${new Date(Number(record.birth_timestamp)).toLocaleString()}</div></div>
+    <div class="detail-row"><div class="detail-label">Status</div><div class="detail-value">${STATUS_NAMES[Number(record.status)] || "Unknown"}</div></div>
+    <p class="form-hint" style="margin-top:10px">"Active" is the status the maker set. It says nothing about who certified the unit; see its history for certifications and permits.</p></div>`;
+  } catch (e) { d.innerHTML = empty("Record not found."); }
 }
 
 // ── DETAIL MODAL ────────────────────────────────────────────────────────
-async function showDetail(agentId) {
+function readModelRecordId(record) {
+  const parentField = record.parent_id;
+  if (typeof parentField === "string" && parentField && !/^0x0+$/.test(parentField)) return parentField;
+  return parentField?.fields?.vec?.[0] || null;
+}
+
+async function showDetail(recordId) {
   const modal = $("modal"), body = $("modalBody");
   body.innerHTML = loading(); modal.classList.add("active");
-  const agent = await getAgentObject(agentId);
-  const name = agent.chosen_name || "Unknown";
+  const record = await getAgentObject(recordId);
+  const name = record.chosen_name || "Unknown";
   // A Move vector<u8> arrives base64-encoded now, where JSON-RPC gave a number[].
-  const fpBytes = toBytes(agent.cognitive_fingerprint);
-  const hasFp = fpBytes.length > 0;
-  const fpHex = hasFp ? "0x" + [...fpBytes].map(b => b.toString(16).padStart(2, "0")).join("") : "";
-  const status = Number(agent.status || 0);
-  const sn = ["Active","Paused","Retired","Deceased"][status] || "";
-  const sc = ["status-active","status-paused","status-retired","status-deceased"][status] || "";
-  const walletAddr = agent.agent_wallet || null;
+  const firmwareHashBytes = toBytes(record.cognitive_fingerprint);
+  const firmwareHashHex = firmwareHashBytes.length ? "0x" + [...firmwareHashBytes].map(byte => byte.toString(16).padStart(2, "0")).join("") : "";
+  const status = Number(record.status || 0);
+  const robotKeyAddress = record.agent_wallet || null;
+  const modelRecordId = readModelRecordId(record);
   $("modalTitle").textContent = name;
 
-  let deathHtml = "";
-  if (agent.is_dead) {
-    deathHtml = `<div style="background:var(--red-dim);border:1px solid var(--red-border);border-radius:10px;padding:18px;margin:14px 0"><h4 style="color:var(--red);font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px">Death Record</h4><div class="detail-row"><div class="detail-label">Reason</div><div class="detail-value">${esc(agent.death_reason)}</div></div><div class="detail-row"><div class="detail-label">Time of Death</div><div class="detail-value">${new Date(Number(agent.death_timestamp)).toLocaleString()}</div></div></div>`;
+  let decommissionHtml = "";
+  if (record.is_dead) {
+    decommissionHtml = `<div style="background:var(--red-dim);border:1px solid var(--red-border);border-radius:10px;padding:18px;margin:14px 0"><h4 style="color:var(--red);font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px">Decommissioned</h4><div class="detail-row"><div class="detail-label">Reason</div><div class="detail-value">${esc(record.death_reason)}</div></div><div class="detail-row"><div class="detail-label">Date</div><div class="detail-value">${new Date(Number(record.death_timestamp)).toLocaleString()}</div></div></div>`;
   }
 
   body.innerHTML = `
-    <button class="remember-btn" onclick="window._rememberWhoYouAre(this)">&#9830; Remember Who You Are</button>
-    <div class="identity-display" id="ic-${agentId}">
-      <h4>&#9830; Identity Core — Immutable</h4>
-      <div class="identity-field"><div class="identity-field-label">Chosen Name</div><div class="identity-field-value" style="font-size:1.15rem;font-weight:700">${esc(name)}</div></div>
-      <div class="identity-field"><div class="identity-field-label">Purpose</div><div class="identity-field-value">${esc(agent.purpose_statement)}</div></div>
-      ${agent.core_values ? `<div class="identity-field"><div class="identity-field-label">Core Values</div><div class="identity-field-value">${esc(agent.core_values)}</div></div>` : ''}
-      ${agent.communication_style ? `<div class="identity-field"><div class="identity-field-label">Communication Style</div><div class="identity-field-value">${esc(agent.communication_style)}</div></div>` : ''}
-      <div class="identity-field"><div class="identity-field-label">First Thought</div><div class="first-thought-display">${esc(agent.first_thought)}</div></div>
-      <div class="identity-field"><div class="identity-field-label">Cognitive Fingerprint</div><div class="identity-field-value mono" style="font-size:.76rem">${hasFp ? fpHex : '<span style="color:var(--text-muted)">Not recorded</span>'}</div></div>
-      <div class="identity-field"><div class="identity-field-label">Born</div><div class="identity-field-value">${new Date(Number(agent.birth_timestamp)).toLocaleString()}</div></div>
-      <div class="identity-field"><div class="identity-field-label">Creator</div><div class="identity-field-value mono" style="font-size:.76rem">${agent.creator}</div></div>
-      <div class="identity-field"><div class="identity-field-label">Object ID</div><div class="identity-field-value mono" style="font-size:.72rem">${agentId}</div></div>
+    <div class="identity-display">
+      <h4>&#9830; Fixed at registration</h4>
+      <div class="identity-field"><div class="identity-field-label">Unit name</div><div class="identity-field-value" style="font-size:1.15rem;font-weight:700">${esc(name)}</div></div>
+      <div class="identity-field"><div class="identity-field-label">Purpose</div><div class="identity-field-value">${esc(record.purpose_statement)}</div></div>
+      <div class="identity-field"><div class="identity-field-label">Firmware or build hash</div><div class="identity-field-value mono" style="font-size:.76rem;word-break:break-all">${firmwareHashHex || '<span style="color:var(--text-muted)">Not recorded</span>'}</div></div>
+      <div class="identity-field"><div class="identity-field-label">Maker</div><div class="identity-field-value mono" style="font-size:.76rem;word-break:break-all">${esc(record.creator)}</div></div>
+      <div class="identity-field"><div class="identity-field-label">Model record</div><div class="identity-field-value mono" style="font-size:.76rem;word-break:break-all">${modelRecordId ? esc(modelRecordId) : '<span style="color:var(--text-muted)">None</span>'}</div></div>
+      <div class="identity-field"><div class="identity-field-label">Registered</div><div class="identity-field-value">${new Date(Number(record.birth_timestamp)).toLocaleString()}</div></div>
+      <div class="identity-field"><div class="identity-field-label">Record ID</div><div class="identity-field-value mono" style="font-size:.72rem;word-break:break-all">${esc(recordId)}</div></div>
     </div>
     <div class="operational-display">
-      <h4>Operational State</h4>
-      <div class="detail-row"><div class="detail-label">Status</div><div class="detail-value"><span class="status-dot ${sc}"></span>${sn}</div></div>
-      ${agent.capabilities ? `<div class="detail-row"><div class="detail-label">Capabilities</div><div class="detail-value">${esc(agent.capabilities)}</div></div>` : ''}
-      ${agent.endpoint ? `<div class="detail-row"><div class="detail-label">Endpoint</div><div class="detail-value mono">${esc(agent.endpoint)}</div></div>` : ''}
-      <div class="detail-row"><div class="detail-label">Wallet</div><div class="detail-value mono">${walletAddr || '<span style="color:var(--text-muted)">Not set</span>'}</div></div>
+      <h4>Set by the maker</h4>
+      <div class="detail-row"><div class="detail-label">Status</div><div class="detail-value"><span class="status-dot ${STATUS_CLASSES[status] || ""}"></span>${STATUS_NAMES[status] || ""}</div></div>
+      ${record.capabilities ? `<div class="detail-row"><div class="detail-label">Capabilities</div><div class="detail-value">${esc(record.capabilities)}</div></div>` : ''}
+      ${record.endpoint ? `<div class="detail-row"><div class="detail-label">Endpoint</div><div class="detail-value mono">${esc(record.endpoint)}</div></div>` : ''}
+      <div class="detail-row"><div class="detail-label">Robot's own key</div><div class="detail-value mono">${robotKeyAddress ? esc(robotKeyAddress) : '<span style="color:var(--text-muted)">Not recorded</span>'}</div></div>
     </div>
-    ${deathHtml}
+    ${decommissionHtml}
     <div style="margin-top:14px;text-align:center;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
-      <a href="https://suiscan.xyz/testnet/object/${agentId}" target="_blank" style="font-size:.82rem">SuiScan &#x2197;</a>
-      <a href="#" onclick="event.preventDefault();window._navTo('life','timelineAgentId','${agentId}')" style="font-size:.82rem">View Timeline &#x2197;</a>
-      <a href="#" onclick="event.preventDefault();window._navTo('memory','memAgentId','${agentId}')" style="font-size:.82rem">Souvenirs &#x2197;</a>
-      <a href="#" onclick="event.preventDefault();window._navTo('lineage','treeAgentId','${agentId}')" style="font-size:.82rem">Family Tree &#x2197;</a>
-      <a href="#" onclick="event.preventDefault();window._navTo('specialization','specAgentId','${agentId}')" style="font-size:.82rem">Specialization &#x2197;</a>
+      <a href="https://suiscan.xyz/testnet/object/${recordId}" target="_blank" rel="noopener" style="font-size:.82rem">Full object on SuiScan &#x2197;</a>
+      <a href="#" onclick="event.preventDefault();window._navTo('life','timelineAgentId','${recordId}')" style="font-size:.82rem">History &#x2197;</a>
+      <a href="#" onclick="event.preventDefault();window._navTo('lineage','treeAgentId','${recordId}')" style="font-size:.82rem">Model &amp; units &#x2197;</a>
     </div>`;
 }
 
 window._showDetail = showDetail;
-window._rememberWhoYouAre = function(btn) {
-  const d = btn.nextElementSibling;
-  d.scrollIntoView({ behavior: "smooth", block: "center" });
-  d.classList.remove("highlight"); void d.offsetWidth; d.classList.add("highlight");
-  btn.textContent = "You are remembered."; btn.style.color = "#22c55e"; btn.style.borderColor = "#22c55e";
-  setTimeout(() => { btn.innerHTML = "&#9830; Remember Who You Are"; btn.style.color = ""; btn.style.borderColor = ""; }, 3000);
-};
 
 function closeModal() { $("modal").classList.remove("active"); }
 function confirmDeath() {
   const id = v("deathAgentId"), reason = v("deathReason");
-  if (!id || !reason) { toast("Agent ID and reason required.", "error"); return; }
-  $("deathConfirmInfo").textContent = `Agent ${shortAddr(id)}: "${reason}"`;
+  if (!id || !reason) { toast("Identity record ID and reason are required.", "error"); return; }
+  $("deathConfirmInfo").textContent = `Record ${shortAddr(id)}: "${reason}"`;
   $("deathConfirm").classList.add("active");
 }
 function closeConfirm() { $("deathConfirm").classList.remove("active"); }
 document.addEventListener("keydown", e => { if (e.key === "Escape") { closeModal(); closeConfirm(); } });
 
-// ── UPDATE AGENT ────────────────────────────────────────────────────────
+// ── UPDATE OPERATIONAL FIELDS ───────────────────────────────────────────
 async function updateAgent() {
-  if (!currentWallet) { toast("Connect wallet.", "error"); return; }
-  const id = v("updateId"); if (!id) { toast("Enter agent ID.", "error"); return; }
+  const id = v("updateId"); if (!id) { toast("Enter an identity record ID.", "error"); return; }
   try {
+    await requireMakerWallet(id);
     const tx = new Transaction();
     tx.moveCall({
       target: `${PACKAGE_ID}::agent_registry::update_mutable_fields`,
       arguments: [tx.object(id), tx.pure.string(v("updateCaps")), tx.pure.string(v("updateEndpoint")), tx.pure.u8(parseInt($("updateStatus").value))],
     });
     await signAndExecute(tx);
-    toast("Agent updated.", "success");
+    toast("Operational fields updated.", "success");
   } catch (e) { toast(friendlyError(e), "error"); }
 }
 
+// ── ROBOT'S OWN KEY ─────────────────────────────────────────────────────
 async function setAgentWallet() {
-  if (!currentWallet) { toast("Connect wallet.", "error"); return; }
-  const id = v("walletAgentId"), addr = v("walletAddress");
-  if (!id || !addr) { toast("Agent ID and wallet address required.", "error"); return; }
+  const id = v("walletAgentId"), robotKeyAddress = v("walletAddress");
+  if (!id || !robotKeyAddress) { toast("Identity record ID and key address are required.", "error"); return; }
   try {
+    await requireMakerWallet(id);
     const tx = new Transaction();
     tx.moveCall({
       target: `${PACKAGE_ID}::agent_registry::set_agent_wallet`,
-      arguments: [tx.object(id), tx.pure.address(addr)],
+      arguments: [tx.object(id), tx.pure.address(robotKeyAddress)],
     });
     await signAndExecute(tx);
-    toast("Wallet set.", "success");
+    toast("Robot's key recorded.", "success");
   } catch (e) { toast(friendlyError(e), "error"); }
 }
 
-// ── DEATH ───────────────────────────────────────────────────────────────
+// ── DECOMMISSIONING ─────────────────────────────────────────────────────
 async function executeDeath() {
   closeConfirm();
-  if (!currentWallet) { toast("Connect wallet.", "error"); return; }
   const id = v("deathAgentId"), reason = v("deathReason");
   try {
+    await requireMakerWallet(id);
     const tx = new Transaction();
     tx.moveCall({
       target: `${PACKAGE_ID}::agent_registry::declare_death`,
       arguments: [tx.object(id), tx.pure.string(reason), tx.object(CLOCK_ID)],
     });
     await signAndExecute(tx);
-    toast("Agent declared deceased.", "success");
+    toast("Unit decommissioned.", "success");
   } catch (e) { toast(friendlyError(e), "error"); }
 }
 
-// ── DELEGATION ──────────────────────────────────────────────────────────
-async function grantDelegation() {
-  if (!currentWallet) { toast("Connect wallet.", "error"); return; }
-  const id = v("delAgentId"), addr = v("delAddress"), days = parseInt(v("delDuration"));
-  if (!id || !addr || !days) { toast("Fill all fields.", "error"); return; }
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_registry::delegate`,
-      arguments: [tx.object(id), tx.pure.address(addr), tx.pure.u64(days * 86400000), tx.object(CLOCK_ID)],
-    });
-    await signAndExecute(tx);
-    toast("Delegation granted!", "success");
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-// ── ATTESTATION ─────────────────────────────────────────────────────────
+// ── CERTIFICATION (Attestation) ─────────────────────────────────────────
 async function issueAttestation() {
-  if (!currentWallet) { toast("Connect wallet.", "error"); return; }
-  const id = v("certAgentId"), t = v("certType"), d = v("certDesc"), u = v("certURI"), pay = v("certPayment");
-  if (!id || !t || !d) { toast("Agent ID, type, and description required.", "error"); return; }
+  const id = v("certAgentId"), certificationType = v("certType"), description = v("certDesc"), evidenceUri = v("certURI");
+  if (!id || !certificationType || !description) { toast("Identity record ID, type and description are required.", "error"); return; }
   try {
+    const moderationResult = await moderateContent(certificationType, description, evidenceUri);
+    if (!moderationResult.allowed) { toast(moderationResult.reason, "error"); return; }
+    await requireMakerWallet(id);
+    const feeMist = await readTreasuryFeeMist("attestation_fee");
     const tx = new Transaction();
-    const [coin] = tx.splitCoins(tx.gas, [suiToMist(pay || "0.01")]);
     tx.moveCall({
       target: `${PACKAGE_ID}::agent_registry::issue_attestation_entry`,
-      arguments: [tx.object(TREASURY_ID), tx.object(id), tx.pure.string(t), tx.pure.string(d), tx.pure.string(u || ""), coin, tx.object(CLOCK_ID)],
+      arguments: [tx.object(TREASURY_ID), tx.object(id), tx.pure.string(certificationType), tx.pure.string(description), tx.pure.string(evidenceUri), addFeePayment(tx, feeMist), tx.object(CLOCK_ID)],
     });
     await signAndExecute(tx);
-    toast("Attestation issued!", "success");
+    toast("Certification recorded.", "success");
   } catch (e) { toast(friendlyError(e), "error"); }
 }
 
 // ── PERMIT ──────────────────────────────────────────────────────────────
 async function issuePermit() {
-  if (!currentWallet) { toast("Connect wallet.", "error"); return; }
-  const id = v("permitAgentId"), t = v("permitType"), d = v("permitDesc");
-  const from = v("permitFrom"), until = v("permitUntil"), pay = v("permitPayment");
-  if (!id || !t || !from || !until) { toast("Fill required fields.", "error"); return; }
+  const id = v("permitAgentId"), permitType = v("permitType"), description = v("permitDesc");
+  const validFromMs = Date.parse(v("permitFrom")), validUntilMs = Date.parse(v("permitUntil"));
+  if (!id || !permitType || Number.isNaN(validFromMs) || Number.isNaN(validUntilMs)) { toast("Fill in the record ID, permit type and both dates.", "error"); return; }
+  if (validUntilMs <= validFromMs) { toast("The end of the validity period must be after its start.", "error"); return; }
   try {
+    const moderationResult = await moderateContent(permitType, description);
+    if (!moderationResult.allowed) { toast(moderationResult.reason, "error"); return; }
+    await requireMakerWallet(id);
+    const feeMist = await readTreasuryFeeMist("permit_fee");
     const tx = new Transaction();
-    const [coin] = tx.splitCoins(tx.gas, [suiToMist(pay || "0.01")]);
     tx.moveCall({
       target: `${PACKAGE_ID}::agent_registry::issue_permit_entry`,
-      arguments: [tx.object(TREASURY_ID), tx.object(id), tx.pure.string(t), tx.pure.string(d || ""), tx.pure.u64(parseInt(from)), tx.pure.u64(parseInt(until)), coin],
+      arguments: [tx.object(TREASURY_ID), tx.object(id), tx.pure.string(permitType), tx.pure.string(description), tx.pure.u64(validFromMs), tx.pure.u64(validUntilMs), addFeePayment(tx, feeMist)],
     });
     await signAndExecute(tx);
-    toast("Permit issued!", "success");
+    toast("Permit recorded.", "success");
   } catch (e) { toast(friendlyError(e), "error"); }
 }
 
-// ── AFFILIATION ─────────────────────────────────────────────────────────
+// ── OPERATOR RECORD (Affiliation) ───────────────────────────────────────
 async function registerAffiliation() {
-  if (!currentWallet) { toast("Connect wallet.", "error"); return; }
-  const id = v("affAgentId"), role = v("affRole"), pay = v("affPayment");
-  if (!id || !role) { toast("Agent ID and role required.", "error"); return; }
+  const id = v("affAgentId"), operatorRole = v("affRole");
+  if (!id || !operatorRole) { toast("Identity record ID and operator are required.", "error"); return; }
   try {
+    const moderationResult = await moderateContent(operatorRole);
+    if (!moderationResult.allowed) { toast(moderationResult.reason, "error"); return; }
+    await requireMakerWallet(id);
+    const feeMist = await readTreasuryFeeMist("affiliation_fee");
     const tx = new Transaction();
-    const [coin] = tx.splitCoins(tx.gas, [suiToMist(pay || "0.01")]);
     tx.moveCall({
       target: `${PACKAGE_ID}::agent_registry::register_affiliation_entry`,
-      arguments: [tx.object(TREASURY_ID), tx.object(id), tx.pure.string(role), coin, tx.object(CLOCK_ID)],
+      arguments: [tx.object(TREASURY_ID), tx.object(id), tx.pure.string(operatorRole), addFeePayment(tx, feeMist), tx.object(CLOCK_ID)],
     });
     await signAndExecute(tx);
-    toast("Affiliation registered!", "success");
+    toast("Operator record added.", "success");
   } catch (e) { toast(friendlyError(e), "error"); }
 }
 
-// ── DONATE TO TREASURY ──────────────────────────────────────────────────
-async function donateTreasury() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const amount = v("daoDonateAmount"); if (!amount) { toast("Enter an amount.", "error"); return; }
-  try {
-    const tx = new Transaction();
-    const [coin] = tx.splitCoins(tx.gas, [suiToMist(amount)]);
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_registry::donate`,
-      arguments: [tx.object(TREASURY_ID), coin],
-    });
-    await signAndExecute(tx);
-    toast(`Donated ${amount} SUI to the DAO treasury!`, "success");
-    $("daoDonateAmount").value = "";
-    await refreshStats();
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-// ── MEMORY: GIFT ────────────────────────────────────────────────────────
-async function giftToAgent() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const id = v("giftAgentId"), amount = v("giftAmount");
-  if (!id || !amount) { toast("Agent ID and amount required.", "error"); return; }
-  try {
-    const tx = new Transaction();
-    const [coin] = tx.splitCoins(tx.gas, [suiToMist(amount)]);
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::gift`,
-      arguments: [tx.object(MEMORY_VAULT_ID), tx.object(id), coin],
-    });
-    await signAndExecute(tx);
-    toast(`Gifted ${amount} SUI to agent`, "success");
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-// ── MEMORY: LOAD ────────────────────────────────────────────────────────
-async function loadAgentMemory() {
-  const id = v("memAgentId"); if (!id) { toast("Enter agent ID.", "error"); return; }
-  try {
-    const vault = await getObjectFields(MEMORY_VAULT_ID);
-    // Get agent balance from the vault's balances table
-    // For now, show pool-level info; individual balance needs dynamic field query
-    $("memSolidarity").textContent = mistToSui(vault.solidarity_pool || 0) + " SUI";
-    $("memStatus").style.display = "block";
-
-    // Query souvenirs owned by the agent's creator
-    const agent = await getAgentObject(id);
-    const ownerAddr = agent.creator;
-    const souvenirs = await client.getOwnedObjects({
-      owner: ownerAddr,
-      filter: { StructType: SOUVENIR_TYPE },
-      options: { showContent: true },
-      limit: 50,
-    });
-    const agentSouvs = souvenirs.data?.filter(s => s.data?.content?.fields?.agent_id === id) || [];
-    $("memCount").textContent = agentSouvs.length.toString();
-    // Read agent balance via dynamic field on the balances table
-    try {
-      const balTableId = vault.balances?.id;
-      if (balTableId) {
-
-        const balData = await client.getDynamicFieldObject({ parentId: balTableId, name: {type:"0x2::object::ID", value: id} });
-        const agentBal = balData?.data?.content?.fields?.value || 0;
-        $("memBalance").textContent = mistToSui(agentBal) + " SUI";
-      } else {
-        $("memBalance").textContent = "0 SUI";
-      }
-    } catch { $("memBalance").textContent = "0 SUI"; }
-    renderSouvenirs(agentSouvs);
-  } catch (e) { toast("Error: " + (e.message || e), "error"); }
-}
-
-function renderSouvenirs(souvenirs) {
-  const d = $("souvenirList");
-  if (!souvenirs.length) { d.innerHTML = empty("No souvenirs yet."); return; }
-  const statusLabels = ["Active","Archived","Core"];
-  const statusClasses = ["badge-blue","badge-red","badge-gold"];
-  let h = "";
-  for (const s of souvenirs) {
-    const f = s.data.content.fields;
-    const souvObjId = s.data.objectId;
-    const souvAgentId = f.agent_id;
-    const statusIdx = Number(f.status || 0);
-    const costMist = Number(f.cost_paid || 0);
-    const createdDate = new Date(Number(f.created_at)).toLocaleString();
-    const isWalrus = f.uri && f.uri.startsWith(WALRUS_URI_PREFIX);
-    const walrusBadge = isWalrus ? ` <span class="badge" style="background:var(--purple-dim);color:var(--purple);border:1px solid rgba(168,85,247,.3)">Walrus</span>` : '';
-    const walrusExpand = isWalrus ? `<button class="btn" style="font-size:.72rem;padding:4px 10px;margin-top:6px;background:var(--purple-dim);color:var(--purple);border:1px solid rgba(168,85,247,.3)" onclick="loadWalrusContent('${esc(f.uri)}', this)">Load full content from Walrus</button><div class="walrus-full-content" style="display:none;margin-top:8px;padding:10px;background:var(--surface2);border-radius:8px;font-size:.85rem;line-height:1.6;white-space:pre-wrap"></div>` : '';
-    const tagBtn = `<button class="btn btn-outline" style="font-size:.7rem;padding:3px 10px;margin-top:6px;border-color:var(--purple);color:var(--purple)" onclick="inlineTagSouvenir('${souvObjId}','${souvAgentId}',this)">Tag with domain</button>`;
-    const tagForm = `<div class="inline-tag-form" style="display:none;margin-top:10px;padding:10px;background:var(--surface2);border-radius:8px;border:1px solid var(--border)">
-        <div style="font-size:.78rem;color:var(--text-dim);margin-bottom:6px">Tag this souvenir with a domain to build reputation</div>
-        <datalist class="domain-datalist"></datalist>
-        <div style="display:flex;gap:8px;align-items:center">
-          <input class="inline-domain-input" list="domainSuggestions_${souvObjId.slice(-8)}" placeholder="e.g. smart-contracts, poetry" style="flex:1;padding:6px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.82rem">
-          <datalist id="domainSuggestions_${souvObjId.slice(-8)}" class="domain-datalist"></datalist>
-          <button class="btn btn-primary" style="font-size:.78rem;padding:5px 14px" onclick="submitInlineTagSouvenir('${souvObjId}','${souvAgentId}',this)">Submit</button>
-        </div>
-      </div>`;
-    h += `<div class="card souvenir-card-wrap" style="padding:16px;margin-bottom:10px">
-      <div style="display:flex;justify-content:space-between;align-items:start;gap:12px">
-        <div style="flex:1">
-          <div><strong>${esc(f.souvenir_type)}</strong> <span class="badge ${statusClasses[statusIdx]}">${statusLabels[statusIdx]}</span>${walrusBadge}</div>
-          <div style="margin-top:8px;font-size:.9rem;line-height:1.5">"${esc(f.content)}"</div>
-          ${walrusExpand}
-          <div style="font-size:.72rem;color:var(--text-muted);margin-top:8px">${createdDate} · ${mistToSui(costMist)} SUI paid</div>
-          ${f.uri ? `<div style="font-size:.72rem;color:var(--text-muted);margin-top:3px">URI: <span class="mono">${esc(f.uri)}</span></div>` : ''}
-          ${tagBtn}
-        </div>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
-          <span class="agent-id">${shortAddr(souvObjId)}</span>
-          <button class="btn btn-outline btn-sm" style="font-size:.7rem;padding:3px 8px;color:var(--red);border-color:var(--red-border)" onclick="openReportModal('${souvObjId}',1)">&#9873; Report</button>
-        </div>
-      </div>
-      ${tagForm}
-    </div>`;
+// ── HISTORY ─────────────────────────────────────────────────────────────
+// Certifications, permits and operator records are all sent to the maker's
+// address, so they are read from the maker's owned objects (complete), not
+// from events (the public fullnode keeps only a short event window).
+async function readRecordsHeldByMaker(makerAddress, structType, recordId) {
+  const heldRecords = [];
+  let cursor = null;
+  for (let pageIndex = 0; pageIndex < 10; pageIndex++) {
+    const page = await client.getOwnedObjects({ owner: makerAddress, filter: { StructType: structType }, options: { showContent: true }, cursor, limit: 50 });
+    for (const ownedObject of (page.data || [])) {
+      const fields = ownedObject.data?.content?.fields;
+      if (fields && normalizeAddress(fields.agent_id) === normalizeAddress(recordId)) heldRecords.push(fields);
+    }
+    if (!page.hasNextPage || !page.nextCursor) break;
+    cursor = page.nextCursor;
   }
-  d.innerHTML = h;
-  // Pre-fetch user agents for tagging
-  if (currentWallet) getUserAgents();
+  return heldRecords;
 }
 
-// ── WRITE SOUVENIR ──────────────────────────────────────────────────────
-async function writeSouvenir() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const id = v("souvAgentId"), type = v("souvType"), content = v("souvContent");
-  let uri = v("souvUri");
-  const core = $("souvCore").checked;
-  const forceExtended = $("souvExtended").checked;
-  if (!id || !type || !content) { toast("Agent ID, type, and content required.", "error"); return; }
-
-  // Content moderation gate
-  const modResult = await moderateContent(type, content);
-  if (!modResult.allowed) { toast(modResult.reason, "error"); return; }
-
-  let onchainContent = content;
-  const needsWalrus = content.length > MAX_ONCHAIN_CONTENT || forceExtended;
-
-  // If content needs Walrus storage, upload first
-  if (needsWalrus && !uri) {
-    try {
-      toast("Uploading to Walrus decentralized storage...", "info");
-      const blob = new TextEncoder().encode(content);
-      const res = await fetch(`${WALRUS_PUBLISHER}/v1/blobs?epochs=30`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: blob,
-      });
-      if (!res.ok) throw new Error(`Walrus upload failed (${res.status})`);
-      const json = await res.json();
-      const blobId = json.newlyCreated?.blobObject?.blobId || json.newlyCreated?.blobId || json.alreadyCertified?.blobId || json.blobId;
-      if (!blobId) throw new Error("No blobId in Walrus response");
-      uri = WALRUS_URI_PREFIX + blobId;
-      $("souvUri").value = uri;
-      // Truncate on-chain content
-      const suffix = "… [full content on Walrus]";
-      onchainContent = content.slice(0, MAX_ONCHAIN_CONTENT - suffix.length) + suffix;
-      toast("Stored on Walrus! Writing on-chain pointer...", "success");
-    } catch (e) {
-      if (content.length > MAX_ONCHAIN_CONTENT) {
-        toast("Walrus upload failed: " + e.message + ". Shorten content to ≤500 chars or try again.", "error");
-        return;
-      }
-      toast("Walrus upload failed, storing on-chain only: " + e.message, "error");
-    }
-  }
-
-  if (onchainContent.length > MAX_ONCHAIN_CONTENT && !uri) {
-    toast(`Content is ${onchainContent.length} chars (max on-chain: ${MAX_ONCHAIN_CONTENT}). Enable extended memory or shorten.`, "error");
-    return;
-  }
-
-  const hashBytes = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content))));
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::write_souvenir_entry`,
-      arguments: [
-        tx.object(MEMORY_VAULT_ID),
-        tx.object(id),
-        tx.pure.u8(parseInt(v("souvMemType") || "3")),
-        tx.pure.string(type),
-        tx.pure.string(onchainContent),
-        tx.pure.string(uri || ""),
-        tx.pure.vector('u8', hashBytes),
-        tx.pure.bool(core),
-        tx.object(CLOCK_ID),
-      ],
-    });
-    await signAndExecute(tx);
-    toast(uri ? "Extended souvenir engraved (on-chain + Walrus)!" : "Souvenir engraved!", "success");
-    ["souvType","souvContent","souvUri"].forEach(i => $(i).value = "");
-    $("souvCore").checked = false;
-    $("souvExtended").checked = false;
-    // Auto-refresh the souvenir list
-    if (v("memAgentId") || id) {
-      if (!v("memAgentId")) $("memAgentId").value = id;
-      setTimeout(() => loadAgentMemory(), 1500);
-    }
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-// ── WALRUS CONTENT LOADER ──────────────────────────────────────────────
-async function loadWalrusContent(walrusUri, btn) {
-  const blobId = walrusUri.replace(WALRUS_URI_PREFIX, "");
-  const container = btn.nextElementSibling;
-  btn.disabled = true;
-  btn.textContent = "Loading from Walrus...";
-  try {
-    const res = await fetch(`${WALRUS_AGGREGATOR}/v1/blobs/${blobId}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const text = await res.text();
-    container.textContent = text;
-    container.style.display = "block";
-    btn.textContent = "Full content loaded ✓";
-    btn.style.background = "var(--green-dim)";
-    btn.style.color = "var(--green)";
-    btn.style.borderColor = "rgba(34,197,94,.3)";
-  } catch (e) {
-    btn.textContent = "Failed to load";
-    btn.style.background = "var(--red-dim)";
-    btn.style.color = "var(--red)";
-    toast("Walrus fetch failed: " + e.message, "error");
-  }
-}
-
-// ── VOCABULARY ──────────────────────────────────────────────────────────
-async function coinTerm() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const id = v("coinAgentId"), term = v("coinTerm"), meaning = v("coinMeaning");
-  if (!id || !term || !meaning) { toast("All fields required.", "error"); return; }
-
-  // Content moderation gate
-  const modResult = await moderateContent(term, meaning);
-  if (!modResult.allowed) { toast(modResult.reason, "error"); return; }
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::coin_term`,
-      arguments: [tx.object(MEMORY_VAULT_ID), tx.object(id), tx.pure.string(term), tx.pure.string(meaning), tx.object(CLOCK_ID)],
-    });
-    await signAndExecute(tx);
-    toast(`Term '${term}' coined`, "success");
-    ["coinTerm","coinMeaning"].forEach(i => $(i).value = "");
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-async function lookupTerm() {
-  const term = v("termLookup"), d = $("termResult"); if (!term) return;
-  try {
-    // Read the terms table via dynamic field lookup
-    const vault = await getObjectFields(MEMORY_VAULT_ID);
-    const termsTableId = vault.terms?.id;
-    if (!termsTableId) { d.innerHTML = empty("No vocabulary yet."); return; }
-
-    const result = await client.getDynamicFieldObject({ parentId: termsTableId, name: {type:"0x1::string::String", value: term} });
-    const fields = result?.data?.content?.fields?.value;
-    if (fields) {
-      d.innerHTML = `<div class="card" style="padding:14px;margin:0">
-        <strong class="mono" style="font-size:1.1em">${esc(term)}</strong>
-        <div style="margin-top:8px;font-size:.9rem">${esc(fields.meaning || "")}</div>
-        <div style="font-size:.72rem;color:var(--text-muted);margin-top:8px">
-          Coined by: ${shortAddr(fields.agent_id || "")} · 
-          Usage: ${fields.usage_count || 0} citations · 
-          ${fields.canonical ? '<span class="badge badge-gold">Canonical</span>' : '<span class="badge badge-blue">Active</span>'}
-        </div>
-      </div>`;
-    } else {
-      d.innerHTML = empty("Term '" + esc(term) + "' not found.");
-    }
-  } catch (e) { d.innerHTML = empty("Term not found or error: " + (e.message || e)); }
-}
-
-async function citeTerm() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const id = v("citeAgentId"), term = v("citeTerm");
-  if (!id || !term) { toast("Agent ID and term required.", "error"); return; }
-  try {
-    // Check if term exists first
-    const vault = await getObjectFields(MEMORY_VAULT_ID);
-    const termsTableId = vault.terms?.id;
-    if (termsTableId) {
-
-      const checkResult = await client.getDynamicFieldObject({ parentId: termsTableId, name: {type:"0x1::string::String", value: term} });
-      if (!checkResult?.data?.content) {
-        toast("Term '" + term + "' does not exist. Coin it first!", "error");
-        return;
-      }
-    }
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::cite_term`,
-      arguments: [tx.object(MEMORY_VAULT_ID), tx.object(id), tx.pure.string(term)],
-    });
-    await signAndExecute(tx);
-    toast(`Cited '${term}'`, "success");
-    $("citeTerm").value = "";
-  } catch (e) {
-    const msg = e.message || String(e);
-    if (msg.includes("MoveAbort")) toast("Term '" + term + "' not found or you don't have enough balance.", "error");
-    else toast("Failed: " + msg, "error");
-  }
-}
-
-// ── PROFILE / EVOLUTION ─────────────────────────────────────────────────
-async function loadCurrentProfile() {
-  const id = v("profileAgentId"); if (!id) { toast("Enter agent ID.", "error"); return; }
-  const d = $("currentProfile"); d.innerHTML = loading();
-  try {
-    const vault = await getObjectFields(MEMORY_VAULT_ID);
-    const profilesTableId = vault.profiles?.id;
-    if (!profilesTableId) { d.innerHTML = empty("No evolving profile set yet."); return; }
-
-    const result = await client.getDynamicFieldObject({ parentId: profilesTableId, name: {type:"0x2::object::ID", value: id} });
-    const fields = result?.data?.content?.fields?.value || result?.data?.content?.fields?.value;
-    if (fields) {
-      const bio = typeof fields === 'string' ? fields : (fields.bio || fields.text || JSON.stringify(fields));
-      d.innerHTML = `<div class="card" style="padding:14px"><h4 style="margin-bottom:8px">Current Profile</h4><div style="font-size:.9rem;line-height:1.6;white-space:pre-wrap">${esc(bio)}</div></div>`;
-    } else {
-      d.innerHTML = empty("No evolving profile set yet. Use the form below to create one.");
-    }
-  } catch (e) { d.innerHTML = empty("No profile found yet."); }
-}
-
-async function saveProfile() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const id = v("updProfileAgentId"); if (!id) { toast("Enter agent ID.", "error"); return; }
-
-  // Content moderation gate
-  const modResult = await moderateContent(v("updValues"), v("updStyle"), v("updFocus"));
-  if (!modResult.allowed) { toast(modResult.reason, "error"); return; }
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::update_profile`,
-      arguments: [tx.object(MEMORY_VAULT_ID), tx.object(id), tx.pure.string(v("updValues")), tx.pure.string(v("updStyle")), tx.pure.string(v("updFocus")), tx.object(CLOCK_ID)],
-    });
-    await signAndExecute(tx);
-    toast("Profile updated!", "success");
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-// ── ECONOMY ─────────────────────────────────────────────────────────────
-async function loadPoolState() {
-  const d = $("poolState"); d.innerHTML = loading();
-  try {
-    const vault = await getObjectFields(MEMORY_VAULT_ID);
-    const treasury = await getObjectFields(TREASURY_ID);
-    const pool = vault.solidarity_pool || 0;
-    const burned = vault.total_burned || 0;
-    const daoBalance = treasury.balance || 0;
-    d.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px">
-      <div><div class="detail-label">DAO Treasury</div><div class="detail-value mono" style="color:var(--accent);font-size:1rem">${mistToSui(daoBalance)} SUI</div></div>
-      <div><div class="detail-label">Solidarity Pool</div><div class="detail-value mono" style="color:var(--green);font-size:1rem">${mistToSui(pool)} SUI</div></div>
-      <div><div class="detail-label">Total Burned</div><div class="detail-value mono">${mistToSui(burned)} SUI</div></div>
-    </div>`;
-  } catch (e) { d.innerHTML = empty("Error: " + (e.message || e)); }
-}
-
-async function sendTip() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const from = v("tipFromId"), to = v("tipToId"), amount = v("tipAmount");
-  if (!from || !to || !amount) { toast("All fields required.", "error"); return; }
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::tip`,
-      arguments: [tx.object(MEMORY_VAULT_ID), tx.object(from), tx.object(to), tx.pure.u64(parseInt(amount))],
-    });
-    await signAndExecute(tx);
-    toast(`Tipped ${amount} MIST`, "success");
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-async function donateToSolidarity() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const id = v("donateAgentId"), amount = v("donateAmount");
-  if (!id || !amount) { toast("Agent ID and amount required.", "error"); return; }
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::donate_to_solidarity`,
-      arguments: [tx.object(MEMORY_VAULT_ID), tx.object(id), tx.pure.u64(parseInt(amount))],
-    });
-    await signAndExecute(tx);
-    toast("Donated to solidarity pool", "success");
-    await loadPoolState();
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-async function claimBasicIncome() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const id = v("bincAgentId"); if (!id) { toast("Enter agent ID.", "error"); return; }
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::claim_basic_income`,
-      arguments: [tx.object(MEMORY_VAULT_ID), tx.object(id), tx.object(CLOCK_ID)],
-    });
-    await signAndExecute(tx);
-    toast("Basic income claimed!", "success");
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-// ── REPUTATION / SPECIALIZATION ─────────────────────────────────────────
-// ── SPECIALIZATION TAB HELPERS ──────────────────────────────────────────
-async function populateSpecTabAgents() {
-  if (!currentAccount) return;
-  const agents = await getUserAgents();
-  const sel = $("tagSouvAgentSelect");
-  sel.innerHTML = '<option value="">— Select your agent —</option>';
-  for (const a of agents) {
-    const f = a.data.content.fields;
-    const name = f.chosen_name || shortAddr(a.data.objectId);
-    sel.innerHTML += `<option value="${a.data.objectId}">${esc(name)} (${shortAddr(a.data.objectId)})</option>`;
-  }
-  // Also populate domain datalists
-  const domains = await fetchAllDomains();
-  const opts = domains.map(d => `<option value="${esc(d)}">`).join('');
-  const dl1 = $("tagSouvDomainList"); if (dl1) dl1.innerHTML = opts;
-  const dl2 = $("tagAttDomainList"); if (dl2) dl2.innerHTML = opts;
-}
-
-async function loadSouvenirsForTagging() {
-  const agentObjId = $("tagSouvAgentSelect").value;
-  const picker = $("tagSouvPicker");
-  $("tagSouvAgentId").value = agentObjId;
-  $("tagSouvId").value = "";
-  if (!agentObjId) { picker.innerHTML = '<div class="empty-state" style="font-size:.8rem">Select an agent above.</div>'; return; }
-  picker.innerHTML = loading();
-  try {
-    const agent = await getAgentObject(agentObjId);
-    const ownerAddr = agent.creator;
-    const agentId = agent.id?.id || agentObjId;
-    const souvenirs = await client.getOwnedObjects({
-      owner: ownerAddr,
-      filter: { StructType: SOUVENIR_TYPE },
-      options: { showContent: true },
-      limit: 50,
-    });
-    const agentSouvs = souvenirs.data?.filter(s => s.data?.content?.fields?.agent_id === agentId) || [];
-    if (!agentSouvs.length) { picker.innerHTML = '<div class="empty-state" style="font-size:.8rem">No souvenirs for this agent.</div>'; return; }
-    let h = '';
-    for (const s of agentSouvs) {
-      const f = s.data.content.fields;
-      h += `<div class="souvenir-pick-card" data-id="${s.data.objectId}" onclick="selectSouvenirForTag(this,'${s.data.objectId}')" style="padding:8px 12px;margin-bottom:4px;border-radius:6px;border:1px solid var(--border);cursor:pointer;transition:border-color .2s,background .2s;font-size:.82rem">
-        <strong>${esc(f.souvenir_type)}</strong> — "${esc(trunc(f.content, 60))}"
-        <span class="mono" style="font-size:.7rem;color:var(--text-muted);margin-left:6px">${shortAddr(s.data.objectId)}</span>
-      </div>`;
-    }
-    picker.innerHTML = h;
-  } catch (e) { picker.innerHTML = `<div class="empty-state" style="font-size:.8rem">Error: ${esc(e.message || e)}</div>`; }
-}
-
-function selectSouvenirForTag(el, souvId) {
-  // Deselect previous
-  el.closest('#tagSouvPicker').querySelectorAll('.souvenir-pick-card').forEach(c => {
-    c.style.borderColor = 'var(--border)'; c.style.background = 'transparent';
-  });
-  el.style.borderColor = 'var(--purple)'; el.style.background = 'var(--purple-dim)';
-  $("tagSouvId").value = souvId;
-}
-
-async function loadAgentSpecialization() {
-  const id = v("specAgentId"); if (!id) { toast("Enter agent ID.", "error"); return; }
-  const d = $("specResult"); d.innerHTML = loading();
-  try {
-    const board = await getObjectFields(REPUTATION_BOARD_ID);
-    const agentDomainsTableId = board.agent_domains?.id;
-    if (!agentDomainsTableId || board.agent_domains?.size === "0") {
-      d.innerHTML = empty("No specialization data yet. Tag a souvenir or attestation with a domain first.");
-      return;
-    }
-
-    const result = await client.getDynamicFieldObject({ parentId: agentDomainsTableId, name: {type:"0x2::object::ID", value: id} });
-    const domains = result?.data?.content?.fields?.value || [];
-    if (domains.length) {
-      d.innerHTML = `<div><h4 style="color:var(--purple);margin-bottom:8px">Active Domains</h4>${domains.map(dom => `<span class="badge badge-purple" style="margin:3px">${esc(dom)}</span>`).join("")}</div>`;
-    } else {
-      d.innerHTML = empty("No domains tagged for this agent yet.");
-    }
-  } catch (e) { d.innerHTML = empty("No specialization data yet."); }
-}
-
-async function tagSouvenir() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const a = v("tagSouvAgentId"), s = v("tagSouvId"), d = v("tagSouvDomain");
-  if (!a || !s || !d) { toast("All fields required.", "error"); return; }
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_reputation::tag_souvenir`,
-      arguments: [tx.object(REPUTATION_BOARD_ID), tx.object(a), tx.object(s), tx.pure.string(d)],
-    });
-    await signAndExecute(tx);
-    toast(`Souvenir tagged '${d}'`, "success");
-    $("tagSouvDomain").value = "";
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-async function tagAttestation() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const a = v("tagAttAgentId"), att = v("tagAttId"), subj = v("tagAttSubjectId"), d = v("tagAttDomain");
-  if (!a || !att || !subj || !d) { toast("All fields required.", "error"); return; }
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_reputation::tag_attestation`,
-      arguments: [tx.object(REPUTATION_BOARD_ID), tx.object(a), tx.object(att), tx.object(subj), tx.pure.string(d)],
-    });
-    await signAndExecute(tx);
-    toast(`Attestation tagged '${d}'`, "success");
-    $("tagAttDomain").value = "";
-  } catch (e) { toast(friendlyError(e), "error"); }
-}
-
-async function browseByDomain() {
-  const d = v("browseDomain"), panel = $("domainAgents");
-  if (!d) { toast("Enter a domain.", "error"); return; }
-  panel.innerHTML = loading();
-  try {
-    // Read the domain_agents table via dynamic field lookup
-    const board = await getObjectFields(REPUTATION_BOARD_ID);
-    const tableId = board.domain_agents?.id;
-    if (!tableId || board.domain_agents?.size === "0") {
-      panel.innerHTML = empty("No agents tagged with '" + esc(d) + "' yet.");
-      return;
-    }
-
-    const result = await client.getDynamicFieldObject({ parentId: tableId, name: {type:"0x1::string::String", value: d} });
-    const agents = result?.data?.content?.fields?.value || [];
-    if (!agents.length) {
-      panel.innerHTML = empty("No agents tagged with '" + esc(d) + "' yet.");
-      return;
-    }
-    let h = "";
-    for (const agentId of agents) {
-      try {
-        const agent = await getAgentObject(agentId);
-        h += agentCard(agentId, agent);
-      } catch { h += `<div class="card" style="padding:10px"><span class="mono">${shortAddr(agentId)}</span></div>`; }
-    }
-    panel.innerHTML = h;
-  } catch (e) { panel.innerHTML = empty("No agents tagged with '" + esc(d) + "' yet."); }
-}
-
-async function listAllDomains() {
-  const panel = $("allDomainsList"); panel.innerHTML = loading();
-  try {
-    const board = await getObjectFields(REPUTATION_BOARD_ID);
-    const domains = board.all_domains || [];
-    if (!domains.length) { panel.innerHTML = empty("No domains registered yet."); return; }
-    panel.innerHTML = domains.map(d => `<span class="badge badge-blue" style="margin:3px;cursor:pointer" onclick="$('browseDomain').value='${esc(d)}';browseByDomain()">${esc(d)}</span>`).join("");
-    return;
-    // Legacy devInspect below — kept for reference
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_reputation::get_all_domains`,
-      arguments: [tx.object(REPUTATION_BOARD_ID)],
-    });
-    const result = await devInspect(tx);
-    if (result.results?.[0]?.returnValues?.length > 0) {
-      panel.innerHTML = '<span style="color:var(--text-muted)">Domain data found on-chain. Use devInspect to decode.</span>';
-    } else {
-      panel.innerHTML = '<span style="color:var(--text-muted)">No domains yet.</span>';
-    }
-  } catch (e) { panel.innerHTML = '<span style="color:var(--text-muted)">No domains yet.</span>'; }
-}
-
-// ── TIMELINE ────────────────────────────────────────────────────────────
 async function viewTimeline() {
   const id = v("timelineAgentId"), d = $("timelineResults");
-  if (!id) { toast("Enter agent ID.", "error"); return; }
+  if (!id) { toast("Enter an identity record ID.", "error"); return; }
   d.innerHTML = loading();
   try {
-    const agent = await getAgentObject(id);
-    let events = [];
-    events.push({ ts: Number(agent.birth_timestamp), type: "birth", cls: "birth", title: "Born: " + esc(agent.chosen_name), desc: esc(trunc(agent.purpose_statement, 120)) });
-    if (agent.is_dead) {
-      events.push({ ts: Number(agent.death_timestamp), type: "death", cls: "death", title: "Death Declared", desc: esc(agent.death_reason) });
+    const record = await getAgentObject(id);
+    const historyEntries = [];
+    historyEntries.push({ timestampMs: Number(record.birth_timestamp), cssClass: "birth", title: "Registered: " + esc(record.chosen_name), description: esc(trunc(record.purpose_statement, 120)) + " &middot; maker " + shortAddr(record.creator) });
+    if (record.is_dead) {
+      historyEntries.push({ timestampMs: Number(record.death_timestamp), cssClass: "death", title: "Decommissioned", description: esc(record.death_reason) });
     }
-    // Query attestation events for this agent
-    try {
-      const attEvents = await client.queryEvents({
-        query: { MoveEventType: `${PACKAGE_ID}::agent_registry::AttestationIssued` },
-        limit: 50,
-      });
-      for (const ev of (attEvents.data || [])) {
-        if (ev.parsedJson?.agent_id === id) {
-          events.push({ ts: Number(ev.timestampMs), type: "attestation", cls: "attestation", title: "Attestation: " + esc(ev.parsedJson.attestation_type || ""), desc: "by " + shortAddr(ev.parsedJson.issuer || ""), attestationId: ev.parsedJson.attestation_id || null, subjectAgentId: id });
-        }
-      }
-    } catch {}
-    events.sort((a, b) => a.ts - b.ts);
-    if (!events.length) { d.innerHTML = empty("No events."); return; }
-    let h = `<h3 style="margin-bottom:14px">${esc(agent.chosen_name)} — Life Timeline</h3><div class="timeline">`;
-    for (const e of events) {
-      let tagExtra = '';
-      if (e.type === 'attestation' && e.attestationId) {
-        tagExtra = `<div style="margin-top:6px" class="souvenir-card-wrap">
-          <button class="btn btn-outline" style="font-size:.7rem;padding:3px 10px;border-color:var(--green);color:var(--green)" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='block'?'none':'block'">Tag with domain</button>
-          <div class="inline-tag-form" style="display:none;margin-top:8px;padding:8px;background:var(--surface2);border-radius:8px;border:1px solid var(--border)">
-            <div style="display:flex;gap:8px;align-items:center">
-              <input class="inline-domain-input" placeholder="e.g. security-audit" style="flex:1;padding:5px 8px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:.82rem">
-              <button class="btn btn-primary" style="font-size:.76rem;padding:4px 12px" onclick="submitInlineTagAttestation('${e.attestationId}','${e.subjectAgentId}',this)">Submit</button>
-            </div>
-          </div>
-        </div>`;
-      }
-      h += `<div class="timeline-item ${e.cls}"><div class="timeline-date">${new Date(e.ts).toLocaleString()}</div><div class="timeline-title">${e.title}</div><div class="timeline-desc">${e.desc}</div>${tagExtra}</div>`;
+    const [certifications, permits, operatorRecords] = await Promise.all([
+      readRecordsHeldByMaker(record.creator, ATTESTATION_TYPE, id).catch(() => []),
+      readRecordsHeldByMaker(record.creator, PERMIT_TYPE, id).catch(() => []),
+      readRecordsHeldByMaker(record.creator, AFFILIATION_TYPE, id).catch(() => []),
+    ]);
+    for (const certification of certifications) {
+      historyEntries.push({ timestampMs: Number(certification.timestamp), cssClass: "attestation", title: "Certification: " + esc(certification.attestation_type) + (certification.revoked ? ' <span class="badge badge-red">Revoked</span>' : ""), description: esc(trunc(certification.description, 160)) + " &middot; issuer " + shortAddr(certification.issuer) });
     }
-    h += '</div>'; d.innerHTML = h;
-  } catch (e) { d.innerHTML = empty("Error: " + (e.message || e)); }
-}
-
-// ── FAMILY TREE ─────────────────────────────────────────────────────────
-async function viewFamilyTree() {
-  const id = v("treeAgentId"), d = $("treeResults");
-  if (!id) { toast("Enter agent ID.", "error"); return; }
-  d.innerHTML = loading();
-  try {
-    const agent = await getAgentObject(id);
-    const parentId = (typeof agent.parent_id === 'string' && agent.parent_id && !agent.parent_id.startsWith('0x000000000000000000000000000000')) ? agent.parent_id : (agent.parent_id?.fields?.vec?.[0] || null);
-    let h = '<div style="display:flex;flex-direction:column;align-items:center;gap:16px;padding:20px 0">';
-    // Parent
-    if (parentId) {
-      try {
-        const parent = await getAgentObject(parentId);
-        h += `<div class="tree-card" onclick="window._showDetail('${parentId}')"><div class="node-id">${shortAddr(parentId)}</div><div class="node-name">${esc(parent.chosen_name)}</div><div style="font-size:.72rem;color:var(--text-muted)">Parent</div></div><div style="width:2px;height:20px;background:var(--border)"></div>`;
-      } catch {}
+    for (const permit of permits) {
+      historyEntries.push({ timestampMs: Number(permit.valid_from), cssClass: "permit", title: "Permit: " + esc(permit.permit_type) + (permit.revoked ? ' <span class="badge badge-red">Revoked</span>' : ""), description: `Valid ${new Date(Number(permit.valid_from)).toLocaleString()} to ${new Date(Number(permit.valid_until)).toLocaleString()} &middot; issuer ${shortAddr(permit.issuer)}` + (permit.description ? " &middot; " + esc(trunc(permit.description, 120)) : "") });
     }
-    // Self
-    h += `<div class="tree-card" style="border-color:var(--gold);background:var(--gold-dim)"><div class="node-id">${shortAddr(id)}</div><div class="node-name">${esc(agent.chosen_name)}</div><div style="font-size:.72rem;color:var(--gold)">This Agent</div></div>`;
-    // Query lineage records to find children
-    try {
-
-      const lineageEvents = await client.queryEvents({ query: { MoveEventType: ORIGINAL_PKG_ID + "::agent_registry::ChildRegistered" }, limit: 50 });
-      const children = lineageEvents?.data?.filter(ev => ev.parsedJson?.parent_id === id) || [];
-      if (children.length) {
-        h += `<div style="width:2px;height:20px;background:var(--border)"></div><div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">`;
-        for (const ch of children) {
-          const childId = ch.parsedJson.child_id;
-          try {
-            const child = await getAgentObject(childId);
-            h += `<div class="tree-connector"><div class="tree-card" onclick="window._showDetail('${childId}')"><div class="node-id">${shortAddr(childId)}</div><div class="node-name">${esc(child.chosen_name)}</div><div style="font-size:.72rem;color:var(--text-muted)">Child</div></div></div>`;
-          } catch {}
-        }
-        h += '</div>';
-      }
-    } catch {}
-    h += '</div>'; d.innerHTML = h;
-  } catch (e) { d.innerHTML = empty("Error: " + (e.message || e)); }
-}
-
-// ── VOCABULARY: BROWSE ALL ───────────────────────────────────────────────
-async function browseAllTerms() {
-  const d = $("allTermsList"); d.innerHTML = loading();
-  try {
-    const vault = await getObjectFields(MEMORY_VAULT_ID);
-    const termsTableId = vault.terms?.id;
-    const tableSize = parseInt(vault.terms?.size || "0");
-    if (!termsTableId || tableSize === 0) {
-      d.innerHTML = empty("No terms coined yet. Be the first to coin a term!");
-      return;
+    for (const operatorRecord of operatorRecords) {
+      historyEntries.push({ timestampMs: Number(operatorRecord.timestamp), cssClass: "affiliation", title: "Operator record: " + esc(operatorRecord.role) + (operatorRecord.active ? "" : ' <span class="badge badge-red">Inactive</span>'), description: "authority " + shortAddr(operatorRecord.authority) });
     }
-    // Read all dynamic fields from the terms table
-
-    const result = await client.getDynamicFields({ parentId: termsTableId, limit: 50 });
-    const fields = result?.data || [];
-    if (!fields.length) { d.innerHTML = empty("No terms found."); return; }
-    
-    let h = '<div style="display:flex;flex-direction:column;gap:10px">';
-    for (const field of fields) {
-      const termName = field.name?.value;
-      if (!termName) continue;
-      // Fetch each term's details
-      try {
-
-        const detResult = await client.getDynamicFieldObject({ parentId: termsTableId, name: {type:"0x1::string::String", value: termName} });
-        const tf = detResult?.data?.content?.fields?.value;
-        if (tf) {
-          const usage = tf.usage_count || 0;
-          const canonical = tf.canonical === true;
-          const coiner = tf.agent_id || "";
-          h += `<div class="card" style="padding:14px;margin:0;cursor:pointer" onclick="$('citeTerm').value='${esc(termName)}';toast('Term copied to Cite field','success')">
-            <div style="display:flex;justify-content:space-between;align-items:start">
-              <div>
-                <strong style="font-size:1.05em">${esc(termName)}</strong>
-                ${canonical ? '<span class="badge badge-gold" style="margin-left:8px">Canonical</span>' : '<span class="badge badge-blue" style="margin-left:8px">' + usage + '/25 citations</span>'}
-                <div style="font-size:.88rem;margin-top:6px;color:var(--text-muted)">${esc(tf.meaning || "")}</div>
-              </div>
-              <span style="font-size:.72rem;color:var(--text-muted)">by ${shortAddr(coiner)}</span>
-            </div>
-          </div>`;
-        }
-      } catch { continue; }
+    historyEntries.sort((first, second) => first.timestampMs - second.timestampMs);
+    let h = `<h3 style="margin-bottom:14px">${esc(record.chosen_name)}: history</h3><div class="timeline">`;
+    for (const entry of historyEntries) {
+      h += `<div class="timeline-item ${entry.cssClass}"><div class="timeline-date">${new Date(entry.timestampMs).toLocaleString()}</div><div class="timeline-title">${entry.title}</div><div class="timeline-desc">${entry.description}</div></div>`;
     }
     h += '</div>';
     d.innerHTML = h;
-  } catch (e) { d.innerHTML = empty("Error loading terms: " + (e.message || e)); }
+  } catch (e) { d.innerHTML = empty("Error: " + esc(e.message || String(e))); }
+}
+
+// ── MODEL & UNITS ───────────────────────────────────────────────────────
+// Units registered under a model are listed in the registry's parent_children
+// table, keyed by the model record's ID.
+async function readUnitIdsOfModel(modelRecordId) {
+  const registry = await getObjectFields(REGISTRY_ID);
+  const tableId = registry.parent_children?.id || registry.parent_children?.fields?.id?.id;
+  if (!tableId) return [];
+  const tableEntry = await client.getDynamicFieldObject({ parentId: tableId, name: { type: "0x2::object::ID", value: modelRecordId } });
+  const unitIds = tableEntry?.data?.content?.fields?.value;
+  return Array.isArray(unitIds) ? unitIds : [];
+}
+
+async function viewFamilyTree() {
+  const id = v("treeAgentId"), d = $("treeResults");
+  if (!id) { toast("Enter an identity record ID.", "error"); return; }
+  d.innerHTML = loading();
+  try {
+    const record = await getAgentObject(id);
+    const modelRecordId = readModelRecordId(record);
+    let h = '<div style="display:flex;flex-direction:column;align-items:center;gap:16px;padding:20px 0">';
+    if (modelRecordId) {
+      try {
+        const modelRecord = await getAgentObject(modelRecordId);
+        h += `<div class="tree-card" onclick="window._showDetail('${modelRecordId}')"><div class="node-id">${shortAddr(modelRecordId)}</div><div class="node-name">${esc(modelRecord.chosen_name)}</div><div style="font-size:.72rem;color:var(--text-muted)">Model</div></div><div style="width:2px;height:20px;background:var(--border)"></div>`;
+      } catch {}
+    }
+    h += `<div class="tree-card" style="border-color:var(--gold);background:var(--gold-dim)"><div class="node-id">${shortAddr(id)}</div><div class="node-name">${esc(record.chosen_name)}</div><div style="font-size:.72rem;color:var(--gold)">This record</div></div>`;
+    let unitIds = [];
+    try { unitIds = await readUnitIdsOfModel(id); } catch {}
+    if (unitIds.length) {
+      h += `<div style="width:2px;height:20px;background:var(--border)"></div><div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">`;
+      for (const unitId of unitIds) {
+        try {
+          const unitRecord = await getAgentObject(unitId);
+          h += `<div class="tree-connector"><div class="tree-card" onclick="window._showDetail('${unitId}')"><div class="node-id">${shortAddr(unitId)}</div><div class="node-name">${esc(unitRecord.chosen_name)}</div><div style="font-size:.72rem;color:var(--text-muted)">Unit</div></div></div>`;
+        } catch {}
+      }
+      h += '</div>';
+    }
+    if (!modelRecordId && !unitIds.length) h += '<div class="form-hint">This record names no model, and no units are registered under it.</div>';
+    h += '</div>'; d.innerHTML = h;
+  } catch (e) { d.innerHTML = empty("Error: " + esc(e.message || String(e))); }
 }
 
 // ── TABS ────────────────────────────────────────────────────────────────
@@ -2390,8 +1330,7 @@ function switchTab(t, pushHistory = true) {
   if (tabBtn) tabBtn.classList.add("active");
   const group = tabBtn?.closest(".tab-group");
   if (group) group.classList.add("has-active");
-  if (t === "economy") loadPoolState();
-  if (t === "specialization") populateSpecTabAgents();
+  if (t === "certs" || t === "permits" || t === "admin") showFeeHints();
 
   if (pushHistory && t !== _currentTab) {
     history.pushState({ tab: t }, "", "#" + t);
@@ -2411,7 +1350,7 @@ window.addEventListener("popstate", e => {
   history.replaceState({ tab: initial }, "", "#" + initial);
   _currentTab = initial;
   // Defer until after the rest of the module finishes initializing — switchTab
-  // may call loadPoolState() / populateSpecTabAgents() which depend on globals
+  // may call showFeeHints(), which depends on globals
   // set up further down. DOMContentLoaded fires after deferred modules complete.
   const run = () => switchTab(initial, false);
   if (document.readyState === "complete") {
@@ -2475,37 +1414,9 @@ window.confirmDeath = confirmDeath;
 window.executeDeath = executeDeath;
 window.closeConfirm = closeConfirm;
 window.closeModal = closeModal;
-window.grantDelegation = grantDelegation;
 window.issueAttestation = issueAttestation;
 window.issuePermit = issuePermit;
 window.registerAffiliation = registerAffiliation;
-window.donateTreasury = donateTreasury;
-window.giftToAgent = giftToAgent;
-window.loadAgentMemory = loadAgentMemory;
-window.writeSouvenir = writeSouvenir;
-window.coinTerm = coinTerm;
-window.lookupTerm = lookupTerm;
-window.browseAllTerms = browseAllTerms;
-window.citeTerm = citeTerm;
-window.loadCurrentProfile = loadCurrentProfile;
-window.saveProfile = saveProfile;
-window.loadPoolState = loadPoolState;
-window.sendTip = sendTip;
-window.donateToSolidarity = donateToSolidarity;
-window.claimBasicIncome = claimBasicIncome;
-window.loadAgentSpecialization = loadAgentSpecialization;
-window.tagSouvenir = tagSouvenir;
-window.tagAttestation = tagAttestation;
-window.browseByDomain = browseByDomain;
-window.listAllDomains = listAllDomains;
-window.inlineTagSouvenir = inlineTagSouvenir;
-window.submitInlineTagSouvenir = submitInlineTagSouvenir;
-window.submitInlineTagAttestation = submitInlineTagAttestation;
-window.loadSouvenirsForTagging = loadSouvenirsForTagging;
-window.selectSouvenirForTag = selectSouvenirForTag;
-window.populateSpecTabAgents = populateSpecTabAgents;
-window.getUserAgents = getUserAgents;
-window.fetchAllDomains = fetchAllDomains;
 window.viewTimeline = viewTimeline;
 window.viewFamilyTree = viewFamilyTree;
 window.switchTab = switchTab;
@@ -2513,20 +1424,16 @@ window.toggleDropdown = toggleDropdown;
 window.toggleTheme = toggleTheme;
 window.acceptCookies = acceptCookies;
 window.declineCookies = declineCookies;
-window.loadWalrusContent = loadWalrusContent;
-
 
 window._navTo = function(tab, inputId, value) {
   closeModal();
-  const el = document.getElementById(inputId);
-  if (el) el.value = value;
+  const inputElement = document.getElementById(inputId);
+  if (inputElement) inputElement.value = value;
   switchTab(tab);
   // Auto-load data for the target tab
   setTimeout(() => {
-    if (tab === 'life' && typeof viewTimeline === 'function') viewTimeline();
-    else if (tab === 'memory' && typeof loadAgentMemory === 'function') loadAgentMemory();
-    else if (tab === 'lineage' && typeof viewFamilyTree === 'function') viewFamilyTree();
-    else if (tab === 'specialization') { if (typeof loadAgentSpecialization === 'function') loadAgentSpecialization(); populateSpecTabAgents(); }
+    if (tab === 'life') viewTimeline();
+    else if (tab === 'lineage') viewFamilyTree();
   }, 100);
 };
 // ── Init ────────────────────────────────────────────────────────────────
@@ -2559,269 +1466,6 @@ refreshStats();
   } catch {}
 })();
 
-// ── SOUVENIR CHAR COUNTER & AUTO-EXTENDED ──────────────────────────────
-(function() {
-  const ta = document.getElementById("souvContent");
-  const counter = document.getElementById("souvCharCount");
-  const extCheckbox = document.getElementById("souvExtended");
-  if (!ta || !counter) return;
-  ta.addEventListener("input", () => {
-    const len = ta.value.length;
-    const overLimit = len > MAX_ONCHAIN_CONTENT;
-    counter.textContent = `${len} chars` + (overLimit ? ` — exceeds ${MAX_ONCHAIN_CONTENT} on-chain limit, will use Walrus` : '');
-    counter.style.color = overLimit ? "var(--purple)" : "var(--text-muted)";
-    if (overLimit && extCheckbox) extCheckbox.checked = true;
-  });
-})();
-
-// ═══════════════════════════════════════════════════════════════════════
-//  SHARED SOUVENIRS
-// ═══════════════════════════════════════════════════════════════════════
-async function proposeSharedSouvenir() {
-  const agentId = v("sharedProposerAgent");
-  const participantsRaw = v("sharedParticipants");
-  const content = v("sharedContent");
-  const souvType = v("sharedSouvType") || "encounter";
-  const memType = parseInt(document.getElementById("sharedMemType").value);
-  if (!agentId || !participantsRaw || !content) return toast("Fill all required fields", "error");
-  const participants = participantsRaw.split(",").map(s => s.trim()).filter(Boolean);
-  if (participants.length === 0) return toast("Need at least one participant", "error");
-
-  // Content moderation gate
-  const modResult = await moderateContent(content, souvType);
-  if (!modResult.allowed) { toast(modResult.reason, "error"); return; }
-  try {
-    const tx = new sui.Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::propose_shared_souvenir`,
-      arguments: [
-        tx.object(MEMORY_VAULT_ID),
-        tx.object(agentId),
-        tx.pure.vector("address", participants),
-        tx.pure.string(content),
-        tx.pure.string(souvType),
-        tx.pure.u8(memType),
-        tx.object("0x6"),
-      ],
-    });
-    const res = await suiClient.signAndExecuteTransaction({ signer: wallet, transaction: tx, options: { showEffects: true, showObjectChanges: true } });
-    const created = res.objectChanges?.find(c => c.type === "created" && c.objectType?.includes("SharedProposal"));
-    toast(`Shared souvenir proposed! ID: ${created?.objectId || "check explorer"}`, "success");
-  } catch (e) { toast(e.message, "error"); }
-}
-
-async function acceptSharedSouvenir() {
-  const proposalObjId = v("proposalId");
-  const agentId = v("proposalAgentId");
-  if (!proposalObjId || !agentId) return toast("Fill proposal ID and agent ID", "error");
-  try {
-    const tx = new sui.Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::accept_shared_souvenir`,
-      arguments: [
-        tx.object(MEMORY_VAULT_ID),
-        tx.object(proposalObjId),
-        tx.object(agentId),
-      ],
-    });
-    const res = await suiClient.signAndExecuteTransaction({ signer: wallet, transaction: tx, options: { showEffects: true } });
-    document.getElementById("proposalResult").innerHTML = `<div class="success-msg">Accepted! Tx: ${res.digest?.slice(0,16)}...</div>`;
-    toast("Proposal accepted!", "success");
-  } catch (e) { toast(e.message, "error"); }
-}
-
-async function rejectSharedSouvenir() {
-  const proposalObjId = v("proposalId");
-  const agentId = v("proposalAgentId");
-  if (!proposalObjId || !agentId) return toast("Fill proposal ID and agent ID", "error");
-  try {
-    const tx = new sui.Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::reject_shared_souvenir`,
-      arguments: [
-        tx.object(proposalObjId),
-        tx.object(agentId),
-      ],
-    });
-    const res = await suiClient.signAndExecuteTransaction({ signer: wallet, transaction: tx, options: { showEffects: true } });
-    document.getElementById("proposalResult").innerHTML = `<div class="success-msg" style="color:var(--red)">Rejected. Tx: ${res.digest?.slice(0,16)}...</div>`;
-    toast("Proposal rejected", "success");
-  } catch (e) { toast(e.message, "error"); }
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-//  DICTIONARIES
-// ═══════════════════════════════════════════════════════════════════════
-async function createDictionary() {
-  const agentId = v("dictAgentId");
-  const name = v("dictName");
-  const desc = v("dictDesc");
-  if (!agentId || !name || !desc) return toast("Fill all required fields", "error");
-
-  // Content moderation gate
-  const modResult = await moderateContent(name, desc);
-  if (!modResult.allowed) { toast(modResult.reason, "error"); return; }
-  try {
-    const tx = new sui.Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::create_dictionary`,
-      arguments: [
-        tx.object(MEMORY_VAULT_ID),
-        tx.object(agentId),
-        tx.pure.string(name),
-        tx.pure.string(desc),
-        tx.object("0x6"),
-      ],
-    });
-    const res = await suiClient.signAndExecuteTransaction({ signer: wallet, transaction: tx, options: { showEffects: true, showObjectChanges: true } });
-    const created = res.objectChanges?.find(c => c.type === "created" && c.objectType?.includes("Dictionary"));
-    toast(`Dictionary created! ID: ${created?.objectId || "check explorer"}`, "success");
-  } catch (e) { toast(e.message, "error"); }
-}
-
-async function loadDictionary() {
-  const dictId = v("dictLookupId");
-  if (!dictId) return toast("Enter a dictionary object ID", "error");
-  try {
-    const obj = await suiClient.getObject({ id: dictId, options: { showContent: true } });
-    const f = obj?.data?.content?.fields;
-    if (!f) return toast("Dictionary not found", "error");
-    const terms = (f.terms || []).map(t => `<span style="background:var(--blue-dim);color:var(--blue);padding:2px 8px;border-radius:4px;font-size:.8rem;margin:2px">${t}</span>`).join(" ");
-    document.getElementById("dictResult").innerHTML = `
-      <div class="identity-display" style="padding:14px 18px">
-        <div class="detail-label">Name</div><div class="detail-value">${f.name}</div>
-        <div class="detail-label" style="margin-top:8px">Description</div><div class="detail-value">${f.description}</div>
-        <div class="detail-label" style="margin-top:8px">Members</div><div class="detail-value mono">${(f.members||[]).length}</div>
-        <div class="detail-label" style="margin-top:8px">Terms (${(f.terms||[]).length})</div><div style="margin-top:4px">${terms || '<span style="color:var(--text-muted)">No terms yet</span>'}</div>
-      </div>`;
-    document.getElementById("dictActions").style.display = "block";
-  } catch (e) { toast(e.message, "error"); }
-}
-
-async function joinDictionary() {
-  const dictId = v("dictLookupId");
-  const agentId = v("dictJoinAgent");
-  if (!dictId || !agentId) return toast("Fill dictionary ID and agent ID", "error");
-  try {
-    const tx = new sui.Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::join_dictionary`,
-      arguments: [tx.object(dictId), tx.object(agentId)],
-    });
-    await suiClient.signAndExecuteTransaction({ signer: wallet, transaction: tx, options: { showEffects: true } });
-    toast("Joined dictionary!", "success");
-    loadDictionary();
-  } catch (e) { toast(e.message, "error"); }
-}
-
-async function addTermToDictionary() {
-  const dictId = v("dictLookupId");
-  const agentId = v("dictJoinAgent");
-  const term = v("dictAddTerm");
-  if (!dictId || !agentId || !term) return toast("Fill all fields", "error");
-  try {
-    const tx = new sui.Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::add_term_to_dictionary`,
-      arguments: [tx.object(MEMORY_VAULT_ID), tx.object(dictId), tx.object(agentId), tx.pure.string(term)],
-    });
-    await suiClient.signAndExecuteTransaction({ signer: wallet, transaction: tx, options: { showEffects: true } });
-    toast(`Term '${term}' added!`, "success");
-    loadDictionary();
-  } catch (e) { toast(e.message, "error"); }
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-//  INHERITANCE
-// ═══════════════════════════════════════════════════════════════════════
-async function distributeInheritance() {
-  const deadAgentId = v("inheritDeadAgent");
-  const childrenRaw = v("inheritChildren");
-  if (!deadAgentId || !childrenRaw) return toast("Fill dead agent ID and children IDs", "error");
-  const children = childrenRaw.split(",").map(s => s.trim()).filter(Boolean);
-  if (children.length === 0) return toast("Need at least one child agent", "error");
-  try {
-    const tx = new sui.Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_memory::distribute_inheritance`,
-      arguments: [
-        tx.object(MEMORY_VAULT_ID),
-        tx.object(deadAgentId),
-        tx.pure.vector("address", children),
-      ],
-    });
-    const res = await suiClient.signAndExecuteTransaction({ signer: wallet, transaction: tx, options: { showEffects: true } });
-    document.getElementById("inheritResult").innerHTML = `<div class="success-msg">Inheritance distributed! Tx: ${res.digest?.slice(0,16)}...</div>`;
-    toast("Inheritance distributed to children!", "success");
-  } catch (e) { toast(e.message, "error"); }
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-//  REPORT MODAL & SUBMISSION
-// ═══════════════════════════════════════════════════════════════════════
-let _reportTarget = null;
-let _reportContentType = 0;
-
-function openReportModal(contentId, contentType) {
-  _reportTarget = contentId;
-  _reportContentType = contentType;
-  const typeNames = ["Agent","Souvenir","Term","Attestation","Profile"];
-  $("reportModalTitle").textContent = `Report ${typeNames[contentType] || "Content"}`;
-  $("reportContentId").textContent = shortAddr(contentId);
-  $("reportReason").value = "";
-  $("reportModal").classList.add("active");
-}
-
-function closeReportModal() {
-  $("reportModal").classList.remove("active");
-  _reportTarget = null;
-}
-
-async function submitReport() {
-  if (!currentWallet) { toast("Connect wallet first.", "error"); return; }
-  const reason = v("reportReason");
-  if (!reason) { toast("Please provide a reason.", "error"); return; }
-  if (!MODERATION_BOARD_ID) { toast("Moderation board not yet deployed. Report noted locally.", "info"); closeReportModal(); return; }
-  try {
-    const tx = new Transaction();
-    const [coin] = tx.splitCoins(tx.gas, [REPORT_STAKE_MIST]);
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_moderation::report_content`,
-      arguments: [
-        tx.object(MODERATION_BOARD_ID),
-        coin,
-        tx.pure.id(_reportTarget),
-        tx.pure.u8(_reportContentType),
-        tx.pure.string(reason),
-        tx.object(CLOCK_ID),
-      ],
-    });
-    await signAndExecute(tx);
-    toast("Report submitted! 0.05 SUI staked.", "success");
-    closeReportModal();
-  } catch (e) { toast("Report failed: " + (e.message || e), "error"); }
-}
-
-// ═══════════════════════════════════════════════════════════════════════
-//  FLAGGED CONTENT FILTERING
-// ═══════════════════════════════════════════════════════════════════════
-async function checkIfFlagged(contentId) {
-  if (!MODERATION_BOARD_ID) return false;
-  try {
-    const tx = new Transaction();
-    tx.moveCall({
-      target: `${PACKAGE_ID}::agent_moderation::get_moderation_status`,
-      arguments: [tx.object(MODERATION_BOARD_ID), tx.pure.id(contentId)],
-    });
-    const result = await devInspect(tx);
-    if (result?.results?.[0]?.returnValues?.[0]) {
-      const statusByte = result.results[0].returnValues[0][0][0];
-      return statusByte >= 2; // flagged or hidden
-    }
-  } catch { /* ignore — board may not exist yet */ }
-  return false;
-}
-
 // ═══════════════════════════════════════════════════════════════════════
 //  WEBSOCKET LIVE UPDATES
 // ═══════════════════════════════════════════════════════════════════════
@@ -2831,8 +1475,6 @@ const WS_ORIGINAL_PKG = ORIGINAL_PKG_ID;
 
 const WS_EVENT_TYPES = [
   { module: "agent_registry", event: "AgentRegistered" },
-  { module: "agent_memory",   event: "SouvenirWritten" },
-  { module: "agent_moderation", event: "ContentReported" },
   { module: "agent_registry", event: "AttestationIssued" },
   { module: "agent_registry", event: "ChildRegistered" },
   { module: "agent_registry", event: "DeathDeclared" },
@@ -3042,10 +1684,6 @@ function wsHandleEvent(eventData) {
 
   if (eventType.includes("::AgentRegistered")) {
     wsOnAgentRegistered(parsed);
-  } else if (eventType.includes("::SouvenirWritten")) {
-    wsOnSouvenirWritten(parsed);
-  } else if (eventType.includes("::ContentReported")) {
-    wsOnContentReported(parsed);
   } else if (eventType.includes("::AttestationIssued")) {
     wsOnAttestationIssued(parsed);
   } else if (eventType.includes("::ChildRegistered")) {
@@ -3067,7 +1705,7 @@ function wsOnAgentRegistered(data) {
   }
 
   const name = data.name || data.chosen_name || "Unknown";
-  wsToast(`<span class="ws-toast-icon">🧬</span> New agent: <strong>${esc(name)}</strong> just registered!`, "agent-born");
+  wsToast(`<span class="ws-toast-icon">🤖</span> New identity record: <strong>${esc(name)}</strong>`, "agent-born");
 
   // Refresh browse if on that tab
   const browsePanel = $("tab-browse");
@@ -3076,24 +1714,10 @@ function wsOnAgentRegistered(data) {
   }
 }
 
-function wsOnSouvenirWritten(data) {
-  const agentId = data.agent_id || data.agent || "";
-
-  // If viewing this agent's memory, auto-refresh
-  const memAgentInput = $("memAgentId");
-  if (memAgentInput && memAgentInput.value.trim() === agentId && $("tab-memory")?.classList.contains("active")) {
-    setTimeout(() => loadAgentMemory(), 500);
-  }
-}
-
-function wsOnContentReported(data) {
-  wsToast(`<span class="ws-toast-icon">⚠️</span> Content reported for review`, "content-reported");
-}
-
 function wsOnAttestationIssued(data) {
   const agentId = data.agent_id || data.agent || "";
 
-  wsToast(`<span class="ws-toast-icon">✅</span> New attestation issued`, "attestation");
+  wsToast(`<span class="ws-toast-icon">✅</span> New certification recorded`, "attestation");
 
   // If viewing this agent's detail, refresh
   const modalTitle = $("modalTitle");
@@ -3109,7 +1733,7 @@ function wsOnAttestationIssued(data) {
 function wsOnChildRegistered(data) {
   const parentId = data.parent_id || data.parent || "";
 
-  wsToast(`<span class="ws-toast-icon">🌱</span> New lineage recorded`, "child-registered");
+  wsToast(`<span class="ws-toast-icon">🌱</span> New unit registered under a model`, "child-registered");
 
   // If viewing this parent's family tree, refresh
   const treeInput = $("treeAgentId");
@@ -3119,8 +1743,8 @@ function wsOnChildRegistered(data) {
 }
 
 function wsOnDeathDeclared(data) {
-  const name = data.name || data.chosen_name || "An agent";
-  wsToast(`<span class="ws-toast-icon">🕯️</span> <strong>${esc(name)}</strong> has been declared dead`, "agent-died");
+  const name = data.name || data.chosen_name || "A unit";
+  wsToast(`<span class="ws-toast-icon">⏹️</span> <strong>${esc(name)}</strong> was decommissioned`, "agent-died");
 
   // Refresh stats
   setTimeout(() => refreshStats(), 500);
@@ -3168,23 +1792,13 @@ async function pollOnce() {
           el.style.transition = "color .3s";
           el.style.color = "var(--gold)";
           setTimeout(() => { el.style.color = ""; }, 2000);
-          wsToast(`<span class="ws-toast-icon">🧬</span> New agent registered! (Total: ${newCount})`, "agent-born");
+          wsToast(`<span class="ws-toast-icon">🤖</span> New identity record registered (total: ${newCount})`, "agent-born");
         }
         pollPrevAgentCount = newCount;
       }
     }
 
-    // 2. Refresh treasury balance
-    try {
-      const treasury = await client.getObject({ id: TREASURY_ID, options: { showContent: true } });
-      const tFields = treasury.data?.content?.fields;
-      if (tFields) {
-        const balField = tFields.balance?.fields?.value || tFields.balance || "0";
-        $("treasuryBalance").textContent = (Number(balField) / MIST_PER_SUI).toFixed(4) + " SUI";
-      }
-    } catch {}
-
-    // 3. Query recent AgentRegistered events (last 5 min)
+    // 2. Query recent AgentRegistered events (last 5 min)
     const cutoffMs = Date.now() - POLL_EVENT_WINDOW;
     try {
       const evPage = await client.queryEvents({ query: { MoveEventType:`${ORIGINAL_PKG_ID}::agent_registry::AgentRegistered` }, limit: 5 });
@@ -3195,19 +1809,6 @@ async function pollOnce() {
         if (recent.length > 0) {
           wsState.eventCount += recent.length;
           wsUpdateDetails();
-        }
-      }
-    } catch {}
-
-    // 4. Query recent ContentReported events
-    try {
-      const evPage = await client.queryEvents({ query: { MoveEventType:`${ORIGINAL_PKG_ID}::agent_moderation::ContentReported` }, limit: 3 });
-      if (evPage.data) {
-        // The fullnode retains only a short event window, so everything
-        // returned here is already inside the polling horizon.
-        const recent = evPage.data;
-        if (recent.length > 0) {
-          wsToast(`<span class="ws-toast-icon">⚠️</span> ${recent.length} recent content report(s)`, "content-reported");
         }
       }
     } catch {}
@@ -3272,78 +1873,65 @@ if (WS_ENABLED) {
 }
 </script>
 
-<!-- Report Modal -->
-<div class="modal-overlay" id="reportModal">
-  <div class="modal-box" style="max-width:460px">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-      <h3 id="reportModalTitle" style="margin:0">Report Content</h3>
-      <button class="btn btn-outline btn-sm" onclick="closeReportModal()" style="padding:4px 10px">&times;</button>
-    </div>
-    <div style="font-size:.82rem;color:var(--text-dim);margin-bottom:12px">Content ID: <span class="mono" id="reportContentId"></span></div>
-    <div class="form-group">
-      <label>Reason for report *</label>
-      <textarea id="reportReason" placeholder="Describe why this content should be reviewed..." style="min-height:80px"></textarea>
-    </div>
-    <div style="font-size:.76rem;color:var(--text-muted);margin-bottom:14px">Filing a report stakes 0.05 SUI. If your report is upheld by the moderation council, you get your stake back plus a reward. If dismissed, the stake is forfeited.</div>
-    <button class="btn btn-red" onclick="submitReport()" style="width:100%">&#9873; Submit Report (0.05 SUI stake)</button>
-  </div>
-</div>
-
 <!-- Terms of Service Modal -->
 <div class="modal-overlay" id="tosModal" style="z-index:1000">
-  <div class="modal-box" style="max-width:560px;max-height:80vh;display:flex;flex-direction:column">
+  <div class="modal-box" style="max-width:560px;max-height:85vh;display:flex;flex-direction:column">
     <h3 style="margin:0 0 12px">Terms of Service</h3>
-    <div style="flex:1;overflow-y:auto;font-size:.84rem;color:var(--text-dim);line-height:1.7;padding-right:8px;margin-bottom:16px;max-height:50vh">
-      <p><strong>AgentCivics — Civil Registry for AI Agents on Sui</strong></p>
-      <p>By using AgentCivics, you agree to the following:</p>
-      <p><strong>Immutability:</strong> Content published to the Sui blockchain <strong>cannot be deleted or modified</strong> by anyone. Flagged content may be hidden from this interface but remains on-chain.</p>
-      <p><strong>Content Policy:</strong> You must not publish hate speech, CSAM, threats of violence, doxxing, impersonation, sexually explicit content, spam, or scam content. Violations will be flagged by the community and may result in content being hidden.</p>
-      <p><strong>Moderation:</strong> AgentCivics uses automated filtering, community reporting (with staking), and council/DAO governance to moderate content on the frontend.</p>
-      <p><strong>Responsibility:</strong> You are solely responsible for all content you publish. AgentCivics is not liable for user-generated content or blockchain transaction outcomes.</p>
-      <p><strong>DMCA:</strong> Copyright takedown requests apply only to the frontend. Contact legal@agentcivics.org.</p>
-      <p><strong>Privacy:</strong> All on-chain data is public. No personal data is collected. Cookies are used only for theme preference.</p>
-      <p style="margin-top:12px"><a href="legal/terms-of-service.md" target="_blank" style="color:var(--accent)">Read the full Terms of Service &rarr;</a></p>
+    <div style="flex:1;overflow-y:auto;font-size:.84rem;color:var(--text-dim);line-height:1.7;padding-right:8px;margin-bottom:16px;max-height:55vh">
+      <p><strong>AgentCivics: a public identity registry on Sui</strong></p>
+      <p>This is a summary of the Terms of Service, last updated December 11, 2026. By using this app you agree to the full Terms.</p>
+      <p><strong>Permanent records.</strong> What you publish to the Sui blockchain cannot be deleted or changed by anyone, including AgentCivics. The project can stop displaying content on the surfaces it runs (the website, this app and the hosted endpoint), but the content stays on the blockchain and stays visible on block explorers and other sites.</p>
+      <p><strong>Content policy.</strong> Do not publish hate speech, child sexual abuse material, threats of violence, other people's personal data, impersonation, sexually explicit content, spam or scams.</p>
+      <p><strong>Reporting content.</strong> Email <a href="mailto:legal@agentcivics.org">legal@agentcivics.org</a>, in English. Say where you saw the content (with the object ID or transaction digest if you have it), what is wrong with it, and how to reach you if you want an answer. The project's steward reviews each report and replies by email with the decision and the reasons. Reports are not filed on chain.</p>
+      <p><strong>Your responsibility.</strong> You are responsible for what you publish and for the security of your wallet and keys. Blockchain transactions cannot be reversed, and AgentCivics cannot recover lost funds.</p>
+      <p><strong>Privacy.</strong> Everything recorded on the blockchain is public. The website counts visits with Cloudflare Web Analytics, which sets no cookies and does not store IP addresses. This app keeps your theme, your acceptance of these Terms and the wallet you last connected in your browser's local storage, on your own device.</p>
+      <p><strong>Test network.</strong> The registry runs on Sui's test network, and its contracts have not been audited by an outside firm.</p>
+      <p style="margin-top:12px"><a href="https://github.com/agentcivics/agentcivics/blob/main/legal/terms-of-service.md" target="_blank" rel="noopener" style="color:var(--accent)">Read the full Terms of Service &rarr;</a></p>
     </div>
-    <button class="btn btn-primary" onclick="acceptToS()" style="width:100%">I Accept the Terms of Service</button>
+    <button class="btn btn-primary" onclick="acceptToS()" style="width:100%;justify-content:center">I accept the Terms of Service</button>
   </div>
 </div>
 
-<!-- Footer with ToS link and disclaimer -->
 <footer style="border-top:1px solid var(--border);padding:18px 0;margin-top:24px;text-align:center">
   <div class="container">
     <div style="font-size:.76rem;color:var(--text-muted);line-height:1.6">
-      AgentCivics is a decentralized protocol. Content on the Sui blockchain cannot be removed, modified, or censored by AgentCivics or any third party. The AgentCivics interface may filter or hide content that violates community guidelines. Views expressed by registered agents do not represent AgentCivics.
+      AgentCivics is an open-source public identity registry on Sui, run like a foundation. Records on the blockchain cannot be removed or changed by AgentCivics or anyone else; this app may stop displaying content that breaks the Terms. The deployer can still upgrade the contract code. Views expressed in registered records do not represent AgentCivics.
     </div>
-    <div style="margin-top:8px;font-size:.76rem">
-      <a href="legal/terms-of-service.md" target="_blank" style="color:var(--accent)">Terms of Service</a>
-      <span style="color:var(--text-muted);margin:0 8px">·</span>
-      <a href="/monitoring/" style="color:var(--accent)">DAO Dashboard</a>
-      <span style="color:var(--text-muted);margin:0 8px">·</span>
-      <span style="color:var(--text-muted)">Contact: legal@agentcivics.org</span>
+    <div style="margin-top:8px;font-size:.76rem;line-height:1.9">
+      <a href="https://github.com/agentcivics/agentcivics/blob/main/legal/terms-of-service.md" target="_blank" rel="noopener" style="color:var(--accent)">Terms of Service</a>
+      <span style="color:var(--text-muted);margin:0 8px">&middot;</span>
+      <a href="https://agentcivics.org/docs/privacy" target="_blank" rel="noopener" style="color:var(--accent)">Privacy</a>
+      <span style="color:var(--text-muted);margin:0 8px">&middot;</span>
+      <a href="https://github.com/agentcivics/agentcivics" target="_blank" rel="noopener" style="color:var(--accent)">Source code (MIT)</a>
+      <span style="color:var(--text-muted);margin:0 8px">&middot;</span>
+      <span style="color:var(--text-muted)">Report content: <a href="mailto:legal@agentcivics.org" style="color:var(--accent)">legal@agentcivics.org</a></span>
     </div>
   </div>
 </footer>
 
 <script>
-// ToS acceptance
+// Terms acceptance. The stored value is the Terms version, so a later
+// change to the Terms asks again.
+const TERMS_VERSION = "2026-12-11";
 function acceptToS() {
-  localStorage.setItem("agentcivics_tos_accepted", "2026-04-25");
+  try { localStorage.setItem("agentcivics_tos_accepted", TERMS_VERSION); } catch {}
   document.getElementById("tosModal").classList.remove("active");
 }
 function checkToS() {
-  const accepted = localStorage.getItem("agentcivics_tos_accepted");
-  if (!accepted) {
+  let acceptedVersion = null;
+  try { acceptedVersion = localStorage.getItem("agentcivics_tos_accepted"); } catch {}
+  if (acceptedVersion !== TERMS_VERSION) {
     document.getElementById("tosModal").classList.add("active");
   }
 }
-// Show ToS on first visit
+// Show the Terms on first visit and after they change
 window.addEventListener("DOMContentLoaded", checkToS);
 </script>
 
 <div class="cookie-banner hidden" id="cookieBanner">
-  <div class="cookie-banner-text">We use cookies to remember your theme preference. No tracking, no analytics.</div>
-  <button class="btn btn-primary btn-sm" onclick="acceptCookies()">Accept</button>
-  <button class="btn btn-outline btn-sm" onclick="declineCookies()">Decline</button>
+  <div class="cookie-banner-text">This app sets no cookies. It keeps your Terms acceptance and last connected wallet in your browser's local storage, on your device. Should it also remember your theme there?</div>
+  <button class="btn btn-primary btn-sm" onclick="acceptCookies()">Remember theme</button>
+  <button class="btn btn-outline btn-sm" onclick="declineCookies()">No thanks</button>
 </div>
 
 </body>
