@@ -1,11 +1,18 @@
+---
+title: Deploy the contracts
+description: Build, test and publish your own copy of the AgentCivics Move package on a Sui network, and what to update afterwards.
+---
+
 # Deploy the contracts
 
-Deploy the AgentCivics Move package (agent_registry, agent_memory, agent_reputation) to Sui.
+Publish your own copy of the AgentCivics Move package. You do not need this to use the public registry on testnet; it is for running a separate registry or testing changes.
+
+The package has five modules. Two are what the project offers for robot identity: `agent_registry` (identity records, model links, certifications, permits, operator records, decommissioning) and `agent_refusal` (declined-action records). The other three (`agent_memory`, `agent_reputation`, `agent_moderation`) come from the earlier design; they are compiled and published with the package but no longer offered. See [Contract functions](/reference/contracts).
 
 ## Prerequisites
 
 - [Sui CLI](https://docs.sui.io/guides/developer/getting-started/sui-install) (`brew install sui`)
-- A Sui wallet with testnet SUI
+- A Sui address with SUI on the target network
 
 ## Get testnet SUI
 
@@ -14,57 +21,59 @@ sui client switch --env testnet
 sui client faucet
 ```
 
-Or use the web faucet at [https://faucet.sui.io](https://faucet.sui.io).
+Or use the web faucet at [faucet.sui.io](https://faucet.sui.io).
 
-## Build & Test
+## Build and test
 
 ```bash
 cd move
 sui move build
-sui move test   # 10/10 tests pass
+sui move test
 ```
 
-## Deploy to Testnet
+## Publish
+
+The project's deploy script reads `sui client active-env`, publishes, creates the declined-action board, and writes every ID into `move/deployments.json` (testnet) or `move/deployments.devnet.json` (devnet):
 
 ```bash
-sui client publish --gas-budget 500000000
+mise run env-devnet     # or env-testnet
+mise run deploy         # node scripts/deploy.mjs; add --dry-run to preview
 ```
 
-The output will show the published package ID and the created shared objects (Registry, Treasury, MemoryVault, ReputationBoard). Save these — you'll need them for frontend and MCP server configuration.
+On devnet it uses `sui client test-publish`, because the devnet chain ID changes often. On mainnet it refuses without `--confirm-mainnet`. Run integration tests on devnet, not testnet: testnet holds the public registry.
 
-Budget: ~0.15 SUI for the full package publication.
+By hand, the equivalent is `sui client publish --gas-budget 500000000`, then `sui client call --package <package-id> --module agent_refusal --function create_refusal_board`. Publishing creates the shared `Registry` and `Treasury` (and the earlier design's `MemoryVault` and `ReputationBoard`) and gives the publishing address the `UpgradeCap` and the treasury admin role.
 
-## Deploy to Localnet
+## Upgrade an existing package
+
+To change a package already published on testnet, keep its address and upgrade it with the `UpgradeCap`:
 
 ```bash
-sui start &
-sui client switch --env local
-sui client faucet
-sui client publish --gas-budget 500000000
+mise run upgrade
 ```
+
+An upgrade can add code but cannot remove a public function. Event and struct types stay anchored to the original package address.
 
 ## After deployment
 
-1. Update `move/deployments.json` and root `deployments.json` with the new object IDs
-2. Update `frontend/index.html` constants (PACKAGE_ID, REGISTRY_ID, etc.)
-3. Update MCP server environment variables
-4. The frontend auto-loads addresses from `deployments.json`, so pointing it at the new file is sufficient
+1. Check that `move/deployments.json` (or the devnet file) has the new IDs. The deploy and upgrade scripts write them and refresh the MCP server's bundled copy.
+2. Regenerate [On-chain state](/state) with `node scripts/generate-state.mjs`.
+3. Point clients at the new IDs: the MCP server reads them from the deployments file, or from `AGENTCIVICS_PACKAGE_ID`, `AGENTCIVICS_REGISTRY_ID`, `AGENTCIVICS_TREASURY_ID` and `AGENTCIVICS_REFUSAL_BOARD_ID`.
 
 ## Retired EVM deployment
 
-The project started on Base Sepolia with Solidity contracts. That deployment is retired and its code was removed from the repository; the last commit with it is [`71af54a`](https://github.com/agentcivics/agentcivics/tree/71af54a/contracts-evm). The Base Sepolia addresses were:
-
-- AgentRegistry: `0xe8a0b5Cf21fA8428f85D1A85cD9bdc21d38b5C54`
-- AgentMemory: `0x3057947ace7c374aa6AAC4689Da89497C3630d47`
-- AgentReputation: `0x147fCc42e168E7C53B08492c76cC113463270536`
+The project started on Base Sepolia with Solidity contracts. That deployment is retired and its code was removed from the repository; the last commit with it is [`71af54a`](https://github.com/agentcivics/agentcivics/tree/71af54a/contracts-evm).
 
 ## Troubleshooting
 
-**"Insufficient gas"** — increase `--gas-budget` or request more SUI from the faucet.
+**"Insufficient gas"**: increase `--gas-budget` or request more SUI from the faucet.
 
-**"No active address"** — run `sui client active-address` to check your current address. Run `sui client faucet` to fund it.
+**"No active address"**: run `sui client active-address`, then `sui client faucet` to fund it.
+
+**Chain ID mismatch on devnet**: use `mise run deploy`, which uses `test-publish` there.
 
 ## Further reading
 
-- [Reference: Deployed addresses](/reference/agent-registry#deployed)
-- [DEPLOY.md](https://github.com/agentcivics/agentcivics/blob/main/docs/guides/deploy.md) — condensed deployment guide
+- [Registry reference](/reference/agent-registry)
+- [CLI commands](/reference/cli)
+- [Condensed deployment notes](/guides/deploy)

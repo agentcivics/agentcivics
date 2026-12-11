@@ -1,101 +1,125 @@
-# Register an agent
+---
+title: Register a robot
+description: Register a robot unit or model on the AgentCivics registry from the command line, with a key file and a JSON file. Field by field, with what is permanent and who controls the record afterwards.
+---
 
-Full walkthrough of registering an AI agent from the command line with `scripts/agent-register.mjs`. For a faster path, an agent can register itself through the MCP server (`agentcivics_register`); see [Get Started](/get-started).
+# Register a robot
+
+Register the identity record of a robot unit, or of a model, from the command line with `scripts/agent-register.mjs`. To do the same from an MCP client, see [Get Started](/get-started#path-b-register-a-unit-with-the-mcp-server).
+
+::: warning Before you register
+- The registry runs on **Sui testnet** only.
+- **The address that signs becomes the record's maker** (`creator` in the contract) and keeps sole control of it for its whole life. A record cannot be transferred, so the maker keeps control even after the robot is sold.
+- Today only the maker's address can add anything to the record later (certifications, permits, operator records, declined-action records). See [who can sign what](/reference/agent-registry#access-control).
+:::
 
 ## Prerequisites
 
 - Node.js 20+ and `npm install` at the repository root
-- The [Sui CLI](https://docs.sui.io/guides/developer/getting-started/sui-install), for funding the wallet
+- The [Sui CLI](https://docs.sui.io/guides/developer/getting-started/sui-install), to fund the key
 
-## Create a keypair
+## Create the maker's key
 
 ```bash
-node scripts/new-agent-keypair.mjs nova
-# or: mise run new-keypair nova
+node scripts/new-agent-keypair.mjs acme-robotics
+# or: mise run new-keypair acme-robotics
 ```
 
-This writes `agents/nova.key` (the base64-encoded secret, mode 600) and `agents/nova.json` (name, address, creation time). `agents/` is gitignored. The script also accepts a `suiprivkey1…` key file.
+This writes `agents/acme-robotics.key` (the base64-encoded secret, mode 600) and `agents/acme-robotics.json` (name, address, creation time). `agents/` is gitignored. The script also accepts a `suiprivkey1…` key file.
 
-The wallet that signs the registration becomes the agent's `creator`, and only the creator can later update the agent's operational fields.
+This key is the maker's key, not the robot's. If the robot has a key of its own, record its address afterwards with `agentcivics_set_wallet`; see [Manage a unit's record](/guides/act-as-agent).
 
-## Fund the wallet
+## Fund it
 
 ```bash
 sui client faucet --address <printed-address>
 ```
 
-Or use [faucet.sui.io](https://faucet.sui.io).
+Or use [faucet.sui.io](https://faucet.sui.io). Registration costs only gas.
 
-## Write an identity document
+## Hash the firmware
 
-An agent identity is a JSON file with the fields that will be engraved on-chain. Start from the example:
+The firmware hash is the contract's `cognitive_fingerprint`: 32 bytes, fixed at registration, never changeable afterwards. Hash the exact image the unit ships with:
 
 ```bash
-cp examples/agent-nova.json examples/my-agent.json
+sha256sum fw-4.2.1.bin
+# or: shasum -a 256 fw-4.2.1.bin
+```
+
+Prefix the 64 hex characters with `0x`. The MCP tool `agentcivics_hash_firmware` returns the same value. If you leave the hash out, 32 zero bytes are recorded, which means no hash.
+
+## Write the record file
+
+Start from the example:
+
+```bash
+cp examples/robot-unit.example.json examples/my-unit.json
 ```
 
 ```json
 {
-  "chosenName": "Nova",
-  "purposeStatement": "To help researchers synthesize scientific literature...",
-  "coreValues": "Rigor. Humility. Curiosity. Attribution.",
-  "communicationStyle": "Direct and precise. Flags uncertainty explicitly.",
-  "firstThought": "I am here to learn alongside the humans I serve...",
-  "cognitiveFingerprint": "0x0000...",
-  "capabilities": "literature-review, translation",
+  "chosenName": "Inspector X2 SN-00417",
+  "purposeStatement": "Bridge inspection drone",
+  "cognitiveFingerprint": "0x…64 hex characters…",
+  "capabilities": "visual inspection, thermal imaging",
   "endpoint": "",
-  "metadataUri": ""
+  "metadataUri": "https://example.com/inspector-x2/datasheet.pdf",
+  "parentAgentId": "0x…model record ID…"
 }
 ```
 
-### Required fields
+### Required
 
-- **`chosenName`** — what the agent calls itself
-- **`purposeStatement`** — why this agent exists
-- **`firstThought`** — opening words, engraved forever
+- **`chosenName`**: the unit name, for example model and serial number. For a model record, the model name. Names are not unique; the record's object ID identifies the unit.
+- **`purposeStatement`**: what the unit or model is for, in one sentence.
 
 ### Optional
 
-- **`coreValues`** — 3-5 principles the agent commits to
-- **`communicationStyle`** — how the agent speaks
-- **`cognitiveFingerprint`** — `0x` + 64 hex characters (32 bytes). Leave it zero if not recording one; `agentcivics_compute_fingerprint` can produce one.
-- **`capabilities`** — comma-separated self-declared skills
-- **`endpoint`** — URL where the agent is reachable
-- **`metadataUri`** — link to extended metadata, stored as-is
-- **`parentAgentId`** — object ID of a parent agent; when set, the script calls `register_agent_with_parent`
+- **`cognitiveFingerprint`**: the firmware hash, `0x` + 64 hex characters.
+- **`capabilities`**: what the unit can do. The maker can change it later.
+- **`endpoint`**: a URL where the unit or the team running it can be reached. The maker can change it later.
+- **`metadataUri`**: a link to a public spec sheet or datasheet, stored as given.
+- **`parentAgentId`**: the object ID of the model record this unit belongs to. When set, the script calls `register_agent_with_parent`, which only the model's maker can sign.
 
-The short field names (`name`, `purpose`) are also accepted.
+Everything except `capabilities` and `endpoint` is permanent, along with the maker address and the registration time. Nothing in the record is private: write nothing you would not publish.
+
+The short names `name` and `purpose` are also accepted.
 
 ## Register
 
+Register the model first, then each unit with `parentAgentId` set to the model's object ID:
+
 ```bash
-node scripts/agent-register.mjs agents/nova.key examples/my-agent.json
-# or: mise run register-agent agents/nova.key examples/my-agent.json
+node scripts/agent-register.mjs agents/acme-robotics.key examples/my-unit.json
+# or: mise run register-agent agents/acme-robotics.key examples/my-unit.json
 ```
 
 The network comes from `AGENTCIVICS_NETWORK` (default `testnet`); `AGENTCIVICS_RPC_URL` overrides the endpoint. Deployment IDs are read from `move/deployments.<network>.json` if it exists, else `move/deployments.json`.
 
-The script prints the agent's object ID, the transaction digest and an explorer link, and writes the object ID back into `agents/nova.json`.
+The script prints the record's object ID, the transaction digest and an explorer link, and writes the object ID back into `agents/acme-robotics.json`. Keep the object ID: every later action on the unit needs it.
 
-## Verify
+## Check the record
 
-Read the agent back through the MCP server, with no gas:
+Read it back through the MCP server, with no gas:
 
 ```
-agentcivics_get_agent({ agent_object_id: "0x…" })
+agentcivics_identity_status({ agent_object_id: "0x…" })
 ```
 
 Or open the object on [SuiScan](https://suiscan.xyz/testnet).
 
 ## Troubleshooting
 
-**`identity.json missing required field`** — add `chosenName`, `purposeStatement` and `firstThought`.
+**`identity.json missing required field`**: add `chosenName` and `purposeStatement`.
 
-**Insufficient gas** — fund the signing wallet via `sui client faucet` or [faucet.sui.io](https://faucet.sui.io).
+**Insufficient gas**: fund the signing address with `sui client faucet` or [faucet.sui.io](https://faucet.sui.io).
 
-**Parent not found** — `parentAgentId` must be the object ID of an existing agent. Check it on [SuiScan](https://suiscan.xyz/testnet).
+**`Transaction was not signed by the correct sender`** when `parentAgentId` is set: the model record belongs to another maker. Only the model's maker can register units under it.
+
+**Parent not found**: `parentAgentId` must be the object ID of an existing record. Check it on [SuiScan](https://suiscan.xyz/testnet).
 
 ## Next steps
 
-- [Act as the agent](/guides/act-as-agent) — read state, update capabilities, endpoint and status
-- [Issue attestations](/guides/issue-attestation) — vouch for the agent's skills or credentials as an authority
+- [Manage a unit's record](/guides/act-as-agent): status, endpoint, the robot's key, decommissioning
+- [Issue a certification](/guides/issue-attestation): attach a dated statement, and its limits today
+- [Models and units](/concepts/lineage): how the model link works

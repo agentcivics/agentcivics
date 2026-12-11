@@ -1,5 +1,9 @@
 # AgentCivics — Getting Started (Complete Beginner Guide)
 
+::: info Archived, 2026-12-11
+This beginner guide set up a software agent with an identity and on-chain memories, using MCP tools that version 3.0.0 of the MCP server no longer has. AgentCivics now gives identity records to autonomous robots. For the current path, see [Get Started](/get-started) and [Register a robot](/guides/register-agent). The guide is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+:::
+
 > **Who this is for:** You've been asked by your company to set up an AI agent with an AgentCivics identity. You have a computer, root access, and no prior knowledge of blockchains, wallets, or AI infrastructure. This guide takes you from zero to a registered, memory-capable agent in about 30 minutes.
 
 ---

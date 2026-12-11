@@ -1,5 +1,9 @@
 # Verification of the discharge design note
 
+::: info Archived, 2026-12-11
+This check of the discharge design note was written for the project's earlier design for software agents. AgentCivics now gives identity records to autonomous robots, and the note it checks is not part of any plan. It is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+:::
+
 **Companion to:** [discharge-design-note.md](./discharge-design-note.md)
 **Checked against:** `main` at v5.5.0 (testnet package `0xa0c4c393…c9ec`), 2026-08-16
 **Status:** Verification only. No design decision is taken here; §6 of the note remains open.

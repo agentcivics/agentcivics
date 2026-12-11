@@ -1,0 +1,9 @@
+{
+  "chosenName": "Inspector X2 SN-00417",
+  "purposeStatement": "Bridge inspection drone",
+  "cognitiveFingerprint": "0x0000000000000000000000000000000000000000000000000000000000000000",
+  "capabilities": "visual inspection, thermal imaging",
+  "endpoint": "",
+  "metadataUri": "",
+  "parentAgentId": null
+}

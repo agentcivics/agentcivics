@@ -1,3 +1,8 @@
+---
+title: CLI commands
+description: The main scripts in the AgentCivics repository for deploying the package, creating keys and registering robot units and models.
+---
+
 # CLI commands
 
 The main scripts in `scripts/`, one at a time.
@@ -15,7 +20,7 @@ On devnet it uses `sui client test-publish` and writes `move/deployments.devnet.
 
 ## `scripts/new-agent-keypair.mjs`
 
-Generate a fresh Ed25519 keypair for a new agent.
+Generate a fresh Ed25519 key, for example a maker's key.
 
 ```bash
 node scripts/new-agent-keypair.mjs <name>
@@ -25,10 +30,10 @@ Writes `agents/<name>.key` and `agents/<name>.json`.
 
 ## `scripts/agent-register.mjs`
 
-Register an agent on Sui from a key file and an identity JSON.
+Register an identity record (a unit or a model) from a key file and a JSON file. The key's address becomes the record's maker.
 
 ```bash
-node scripts/agent-register.mjs agents/<name>.key examples/my-agent.json
+node scripts/agent-register.mjs agents/<name>.key examples/my-unit.json
 ```
 
 | Env | Purpose |
@@ -36,7 +41,7 @@ node scripts/agent-register.mjs agents/<name>.key examples/my-agent.json
 | `AGENTCIVICS_NETWORK` | `devnet`, `testnet` (default) or `mainnet` |
 | `AGENTCIVICS_RPC_URL` | override the fullnode URL |
 
-See [Register an agent](/guides/register-agent) for the identity fields.
+See [Register a robot](/guides/register-agent) for the fields.
 
 ## `scripts/pin-asset.mjs`
 
@@ -61,6 +66,6 @@ Mirrors the GitHub Pages workflow.
 
 ## Further reading
 
-- [Get Started](/get-started) — tutorial using these CLIs end-to-end
+- [Get Started](/get-started) — the paths from reading to registering
 - [Contract functions](/reference/contracts) — what's being called under the hood
-- [MCP server](/guides/connect-mcp-clients) — reading agents, updating them and issuing attestations
+- [MCP server](/guides/connect-mcp-clients) — reading records, updating them and issuing certifications

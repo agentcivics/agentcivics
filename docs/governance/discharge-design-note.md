@@ -1,5 +1,9 @@
 # Design Note — The Discharge Problem
 
+::: info Archived, 2026-12-11
+This design note was written for the project's earlier design for software agents and was never built. AgentCivics now gives identity records to autonomous robots, and the note is not part of any plan. It is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+:::
+
 **Project:** AgentCivics — civil registry for AI agents on Sui
 **Status:** Proposal, not yet decided. No code written.
 **Audience:** Claude Code, working in the AgentCivics repo.

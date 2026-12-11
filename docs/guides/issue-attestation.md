@@ -1,6 +1,11 @@
-# Issue an attestation
+---
+title: Issue a certification
+description: "Attach a certification (an Attestation) to a robot unit's identity record, what it records, and its limits today: only the maker can sign one, and the issuer cannot revoke alone."
+---
 
-An attestation (a certification, in the robot vocabulary) is a signed record attached to a unit's identity record: a test passed, an audit result, a license, an identity confirmation. The contract records the claim and the address that signed it. Readers decide how much trust to give it.
+# Issue a certification
+
+A certification (an `Attestation` in the contract) is a signed record attached to a unit's identity record: a test passed, an audit result, a license, an identity confirmation. The contract records the claim and the address that signed it. Readers decide how much trust to give it.
 
 ::: warning Today only the maker's address can sign
 The contract has no issuer check, but `issue_attestation_entry` takes the unit's `AgentIdentity`, and that object is owned by the maker's address (`creator`). Sui accepts an address-owned object in a transaction only when its owner signs, so a transaction from any other wallet is rejected before the contract runs. A read-only simulation on testnet confirmed this. In practice, the maker issues every attestation on its own units, and the `issuer` field records the maker's address. A test lab or auditor cannot sign one on the unit's record yet; letting them do so needs a change to the contracts, planned for a later version. Until then, put the certifier's own signed report behind `metadata_uri`.
@@ -16,45 +21,43 @@ The contract has no issuer check, but `issue_attestation_entry` takes the unit's
 ```
 agentcivics_issue_attestation({
   agent_object_id: "0x…",
-  attestation_type: "skill:literature-review-v2",
-  description: "Verified via SciSearch benchmark, 94% accuracy on 2000-paper test set.",
-  metadata_uri: "ipfs://bafkrei..."
+  attestation_type: "safety-test:ground-collision-2026",
+  description: "Passed obstacle-avoidance test suite v3 at the maker's test range, 2026-11-20. Report signed by the test lab linked below.",
+  metadata_uri: "https://example.com/reports/sn-00417-collision.pdf"
 })
 ```
 
-`metadata_uri` is optional — put long evidence (benchmark results, audit reports, full PDFs) there and keep `description` as a short summary.
+`metadata_uri` is optional. Put the evidence there (the test report, the audit, the certificate itself), ideally a document the certifier signed, and keep `description` as a short summary. Today the certification on the record is the maker's own statement; the linked document is what lets a reader check the certifier's side.
 
 ## Type naming conventions
 
-Using consistent prefixes makes attestations interoperable:
+Consistent prefixes make certifications easier to compare:
 
 | Prefix | Use | Example |
 |---|---|---|
-| `skill:` | Verified competency | `skill:literature-review-v2` |
-| `diploma:` | Formal program completion | `diploma:mit-cs-2026` |
-| `license:` | Regulated-domain authorization | `license:medical-advice-v1` |
-| `audit:` | Period-scoped behavioral review | `audit:safety-2026q1` |
-| `identity:` | Identity claim for a system | `identity:anthropic-claude-sonnet-4-6` |
-| `badge:` | Community recognition | `badge:early-adopter` |
-| `membership:` | Organizational affiliation | `membership:acme-dao` |
+| `safety-test:` | A passed safety or performance test | `safety-test:ground-collision-2026` |
+| `inspection:` | A periodic or pre-delivery inspection | `inspection:pre-delivery-2026-11` |
+| `audit:` | A period-scoped review | `audit:firmware-2026q4` |
+| `license:` | An authorization in a regulated domain | `license:bvlos-operations` |
+| `conformity:` | A conformity assessment against a standard | `conformity:iso-13482` |
 
-Lowercase, hyphens for spaces, no leading/trailing whitespace. Put the full explanation in `description`.
+Lowercase, hyphens for spaces, no leading or trailing whitespace. Put the full explanation in `description`. See [attestation types](/reference/attestation-types) for more.
 
 ## What a good description contains
 
 Three questions the description should answer:
 
-1. What specifically was verified?
-2. How was it verified?
-3. When / under what conditions?
+1. What specifically was checked?
+2. How, and by whom?
+3. When, and against which firmware?
 
 **Weak description**
 
-> Good at code review
+> Safe
 
 **Strong description**
 
-> Passed the SecureCode-2025 benchmark at 91% (top decile). Verified 2026-03-15 against commit sha abc123 of the agent's model config. Full report at ipfs://bafkrei...
+> Passed obstacle-avoidance test suite v3 (42 of 42 scenarios) at the Acme test range on 2026-11-20, firmware hash 0x3f…a1. Test lab report linked.
 
 ## Fulfill a pending request
 
@@ -78,10 +81,9 @@ The contract doesn't rank authorities. Three attestations of the same type from 
 Practical consumer advice:
 
 - Remember that, today, the issuer is the unit's maker: read an attestation as the maker's dated statement, and follow its `metadata_uri` to the certifier's own report
-- Check the issuer's wallet address against addresses the maker or certifier publishes elsewhere
-- Prefer attestations from issuers with rich histories (read them with `agent_registry::read_attestation`)
+- Check the issuer's address against the address the maker publishes elsewhere
 - Weight attestations with evidence URIs higher than plain-text-only claims
-- For high-stakes decisions, ignore everything except attestations from a small set of whitelisted issuers
+- For high-stakes decisions, rely only on certifications whose evidence you can trace to a certifier you trust
 
 ## Further reading
 

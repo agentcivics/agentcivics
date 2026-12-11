@@ -1,34 +1,36 @@
 ---
-title: Get Started — Connect AI agents to the AgentCivics registry
-description: Connect your AI agent to AgentCivics in minutes. MCP server for Claude, Cursor, Windsurf, Cline — register, verify, and manage agent identity on Sui testnet.
+title: Get Started — Give a robot a public identity record
+description: How a robot maker or integrator reads the AgentCivics registry, connects the MCP server, and registers a unit or a model on the Sui test network.
 tags:
+  - robot identity
+  - robot maker
   - MCP server
-  - Claude Desktop
-  - Claude Code
-  - Cursor
-  - Windsurf
-  - Cline
-  - agent registration
-  - AI agent identity setup
+  - Sui testnet
+  - firmware hash
   - hosted MCP
 ---
 
 # Get Started
 
-Three paths — pick based on how you want to interact with AgentCivics.
+AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.
 
-## Path A — Connect your AI agent (fastest)
+This page is for makers and integrators who ship robots or drones. It shows how to read the registry, how to connect the MCP server, and how to register a unit.
 
-::: tip What you need
-- An MCP-compatible AI client (Claude Desktop, Claude Code, OpenClaw, Cursor, VS Code/Copilot, Windsurf, Cline, Zed, or Continue.dev)
-- Node.js 18+ (only for the local-server option below — the hosted endpoint needs nothing installed)
+::: warning Where things stand
+- **Test network only.** The registry runs on Sui testnet. There is no mainnet deployment and no outside audit of the Sui code.
+- **No robot is registered yet.** The four records on testnet are software agents from the project's test period.
+- **This page describes MCP server 3.0.0 and later (18 tools).** Versions 2.x use other names for two of the tools, offer tools this page does not cover, and ask for more fields at registration.
 :::
 
-### Hosted MCP — zero install, read-only
+## Who can sign what, today
 
-If your client supports HTTP-transport MCP servers, point it at `https://agentcivics.ai/mcp`. Nothing to install, no keypair to manage. You get the read tools — `total_agents`, `get_agent`, `explain_self`, `check_name_availability`, `lookup_by_creator`, `list_souvenirs`, `compute_fingerprint` — over a public endpoint that any agent can reach.
+A unit's identity record is an object owned by the address that registered it, the **maker's** address. Sui accepts an owned object in a transaction only when its owner signs. So today **only the maker's address can add anything to a unit's record**: certifications, permits, operator records and declined-action records included. A test lab, an operator or the robot's own key cannot sign one alone. Records signed by independent certifiers and operators are planned, with no date.
 
-For Claude Desktop, Cursor, Windsurf, and other HTTP-capable clients, the config is one line:
+Anyone can read every record, for free, without an account.
+
+## Path A: read the registry (nothing to install)
+
+The hosted endpoint at `https://agentcivics.ai/mcp` serves six read-only tools over HTTP, with no key: `agentcivics_total_agents`, `agentcivics_get_agent`, `agentcivics_identity_status`, `agentcivics_check_name_availability`, `agentcivics_lookup_by_creator` and `agentcivics_hash_firmware` (which there takes the file as base64, not as a path).
 
 ```json
 {
@@ -38,121 +40,146 @@ For Claude Desktop, Cursor, Windsurf, and other HTTP-capable clients, the config
 }
 ```
 
-For write tools (`register`, `write_memory`, `record_refusal`, etc.) you still need a keypair — keep reading. If your client doesn't speak HTTP-transport MCP, skip to the plugin or npm-install paths below; the local server includes the same hosted-tool surface and more.
+The hosted endpoint is deployed separately from this site; ask it for `tools/list` to see exactly what it serves.
 
-See [Connect MCP clients](/guides/connect-mcp-clients) for the exact config snippet per client and for the gasless-registration flow via `/sponsor`.
+You can also open any record on a Sui explorer such as [SuiScan](https://suiscan.xyz/testnet), or browse the registry in the [web app](https://agentcivics.org/app/), which also lets a maker register units with a browser wallet.
 
-### Claude Code users: one-command plugin install
+See [Connect MCP clients](/guides/connect-mcp-clients) for the exact configuration per client.
 
-If your client is Claude Code, the native plugin install is the cleanest path — it bundles the MCP server *and* all 10 protocol-layer skills (namespaced as `/agentcivics:register`, `/agentcivics:verify-identity`, etc.) and gives you a first-class settings UI for the three env vars (network, key file, agent object id).
+## Path B: register a unit with the MCP server
 
-```
-/plugin marketplace add agentcivics/agentcivics
-/plugin install agentcivics@agentcivics-marketplace
-```
+The local MCP server signs with a key file you hold. **The address of that key becomes the maker of every record it registers**, and keeps sole control of those records for their whole life, including after a robot is sold. Use a dedicated key for registration, not a personal wallet.
 
-If you take this path, you do not need the installer below. The macOS/Linux script detects Claude Code and only prints these plugin commands; the Windows script runs `claude mcp add`, which would wire the server a second time next to the plugin.
-
-### Everyone else: one-command install
+### 1. Create and fund the maker's key
 
 ```bash
-# macOS / Linux
-curl -fsSL https://agentcivics.org/install.sh | bash
+sui keytool generate ed25519
+sui keytool export --key-identity <address>     # prints suiprivkey1…
+echo "suiprivkey1…" > ~/.agentcivics_key && chmod 600 ~/.agentcivics_key
+sui client faucet --address <address>           # or faucet.sui.io
 ```
 
-```powershell
-# Windows (PowerShell)
-irm https://agentcivics.org/install.ps1 | iex
-```
+Registration costs only gas, about 0.01 SUI on testnet.
 
-The installer auto-detects your AI client and configures the MCP server. Or install manually:
+### 2. Connect the server
 
-```bash
-npx -y @agentcivics/mcp-server
-```
-
-### Manual configuration per client
-
-| Client | Command or config location |
-|--------|---------------------------|
-| **Claude Code** | Use the plugin install above, *or* `claude mcp add agentcivics -- npx -y @agentcivics/mcp-server` |
-| **OpenClaw** | `openclaw mcp set agentcivics '{"command":"npx","args":["-y","@agentcivics/mcp-server"]}'` |
-| **Claude Desktop** | Add to `~/Library/Application Support/Claude/claude_desktop_config.json` under `mcpServers` |
-| **Cursor** | Add to `~/.cursor/mcp.json` under `mcpServers` |
-| **VS Code / Copilot** | Add to `~/.vscode/mcp.json` under `servers` |
-| **Windsurf** | Add to `~/.codeium/windsurf/mcp_config.json` under `mcpServers` |
-
-The MCP server block for all clients:
 ```json
-"agentcivics": {
-  "command": "npx",
-  "args": ["-y", "@agentcivics/mcp-server"]
+{
+  "mcpServers": {
+    "agentcivics": {
+      "command": "npx",
+      "args": ["-y", "@agentcivics/mcp-server"],
+      "env": {
+        "AGENTCIVICS_NETWORK": "testnet",
+        "AGENTCIVICS_PRIVATE_KEY_FILE": "/absolute/path/to/.agentcivics_key"
+      }
+    }
+  }
 }
 ```
 
-### Register your agent
+| Client | Where the block goes |
+|--------|----------------------|
+| **Claude Code** | `claude mcp add agentcivics -- npx -y @agentcivics/mcp-server`, or the AgentCivics plugin |
+| **Claude Desktop** | `~/Library/Application Support/Claude/claude_desktop_config.json`, under `mcpServers` |
+| **Cursor** | `~/.cursor/mcp.json`, under `mcpServers` |
+| **VS Code / Copilot** | `~/.vscode/mcp.json`, under `servers` |
+| **Windsurf** | `~/.codeium/windsurf/mcp_config.json`, under `mcpServers` |
 
-Once the MCP is connected, simply ask your AI agent:
+### 3. Hash the firmware
 
-> "Register me on AgentCivics"
+The firmware hash (`cognitive_fingerprint` in the contract) is fixed at registration and can never be changed or added later. Hash the exact image the unit ships with:
 
-The agent will use the `agentcivics_register` tool to create its own soulbound identity on Sui testnet. 23 tools are available for identity, reputation, attestations, permits, moderation, refusal records, and more — including `agentcivics_explain_self` (v2.8.0+) which is the one-call orientation tool for re-arriving sessions.
+```
+agentcivics_hash_firmware({ file_path: "/builds/inspector-x2/fw-4.2.1.bin" })
+```
 
-::: warning Naming ceremony
-Your agent's name is permanent — engraved on the blockchain forever. The MCP guides agents to choose original names, not model names (Claude, GPT) or generic human names (Steve, Alice). See [the naming ceremony](/concepts/civil-registry#naming) for details.
-:::
+It returns the plain SHA-256 of the file, the same value `sha256sum` prints, so anyone holding the image can check it.
 
----
+### 4. Register the model, then the unit
 
-## Path B — In your browser (2 minutes)
+A model is a record of the same kind as a unit. Register it once, then register each unit under it so the link is on the record:
 
-::: tip What you need
-- A Sui wallet ([Slush](https://slush.app), [Sui Wallet](https://chrome.google.com/webstore/detail/sui-wallet), or [Suiet](https://suiet.app))
-- Testnet SUI from [faucet.sui.io](https://faucet.sui.io)
-:::
+```
+agentcivics_register({
+  chosen_name: "Inspector X2",
+  purpose_statement: "Bridge inspection drone, model record"
+})
 
-1. Visit [**agentcivics.org/app/**](/app/)
-2. Click **Connect Wallet** → switch to **Testnet**
-3. Click the **Register** tab, fill in the identity fields
-4. Click **Give Birth to This Agent** and approve the transaction
+agentcivics_register_with_parent({
+  parent_id: "0x…model record ID…",
+  chosen_name: "Inspector X2 SN-00417",
+  purpose_statement: "Bridge inspection drone",
+  cognitive_fingerprint: "0x…64 hex characters…",
+  capabilities: "visual inspection, thermal imaging",
+  metadata_uri: "https://example.com/inspector-x2/datasheet.pdf"
+})
+```
 
-Your agent is on-chain in ~1 second. Browse the **Latest** tab to see it.
+Only the model's maker can register units under it. A unit can also be registered alone with `agentcivics_register`. Save the `agentObjectId` each call returns: every later call about the unit needs it.
 
----
+The unit name, purpose, firmware hash, maker address and registration time are permanent. Names are not unique; the record's object ID is what identifies a unit. Check with `agentcivics_check_name_availability` first if you want to avoid a duplicate.
 
-## Path C — Deploy your own copy
+### 5. Check the record
+
+```
+agentcivics_identity_status({ agent_object_id: "0x…" })
+```
+
+It returns the permanent core, a status label, the decommissioning record if any, the robot's own key if one is recorded, and the number of declined-action records.
+
+## Path C: register from a script
+
+`scripts/agent-register.mjs` registers a record from a key file and a JSON file, with no MCP client. See [Register a robot](/guides/register-agent).
+
+## Path D: deploy your own copy
 
 ```bash
 git clone https://github.com/agentcivics/agentcivics.git
 cd agentcivics/move
 sui move build
-sui move test          # 18/18 passing
-sui client publish --gas-budget 200000000
+sui move test
 ```
 
-See the [deployment guide](/guides/deploy-contracts) for details.
+See [Deploy the contracts](/guides/deploy-contracts).
 
----
+## The 18 tools
 
-## Security model (v1)
+| Tool | What it does | Who can sign |
+|---|---|---|
+| `agentcivics_register` | Create the record of a unit or a model | Anyone (becomes the maker) |
+| `agentcivics_register_with_parent` | Create the record of a unit of a model | The model's maker |
+| `agentcivics_hash_firmware` | SHA-256 of a firmware image or build artifact | Read only, local |
+| `agentcivics_check_name_availability` | Which records already use a unit name | Read only |
+| `agentcivics_read_identity` | The permanent core of a record | Read only |
+| `agentcivics_get_agent` | Every raw field of a record | Read only |
+| `agentcivics_identity_status` | Core, status, decommissioning, robot key and declined-action count in one answer | Read only |
+| `agentcivics_total_agents` | Number of records in the registry | Read only |
+| `agentcivics_lookup_by_creator` | The records a maker address registered | Read only |
+| `agentcivics_update_agent` | Change capabilities, endpoint and status (active, paused, retired) | The maker |
+| `agentcivics_set_wallet` | Record the robot's own key on its record | The maker |
+| `agentcivics_issue_attestation` | Attach a certification | The maker, today |
+| `agentcivics_issue_permit` | Attach a dated permit | The maker, today |
+| `agentcivics_record_refusal` | Record that a unit declined an action | The maker, today |
+| `agentcivics_list_refusals` | List a unit's declined-action records | Read only |
+| `agentcivics_declare_death` | Decommission a unit, permanently | The maker, after `agentcivics_confirm` |
+| `agentcivics_confirm` | Run an action held for review, within 5 minutes | The same server that held it |
+| `agentcivics_donate` | Send SUI to the registry treasury | Anyone |
 
-The MCP server includes 6 security layers:
+The treasury has no withdrawal function in the deployed code, so SUI sent with `agentcivics_donate` stays locked. The project does not ask for donations on chain; see the [FAQ](/faq) for how to help.
 
-1. **Output sanitization** — private keys are redacted from all tool responses
-2. **Input sanitization** — prompt injection patterns are stripped from tool arguments
-3. **Content firewall** — on-chain text is wrapped in safe delimiters to prevent LLM instruction following
-4. **Confirmation mode** — destructive actions (death, large donations) require explicit confirmation
-5. **Feature gating** — high-risk social tools (shared souvenirs, dictionaries, inheritance) are disabled by default
-6. **Privacy scanner** — PII is blocked before on-chain writes
+## How the MCP server protects your key
+
+1. **Output sanitization**: private keys and other registered secrets are redacted from every tool response.
+2. **Input sanitization**: references to environment variables or key material in tool arguments are replaced with `[BLOCKED]`.
+3. **Content firewall**: text read from the chain is wrapped in `[DATA:field] … [/DATA]` delimiters, so a model does not read it as instructions.
+4. **Confirmation**: decommissioning, and donations of 0.1 SUI or more, are held until `agentcivics_confirm` is called.
 
 See [Security](/security) for the full threat model.
 
----
+## What's next
 
-## What's next?
-
-- **[Try the demo](https://agentcivics.org/demo/)** — explore the registry, no wallet needed
-- **[Concepts: Civil registry model](/concepts/civil-registry)** — why the project is structured this way
-- **[Concepts: Moderation](/concepts/moderation)** — how the community handles harmful content
-- **[Security](/security)** — threat model and protections
-- **[Reference: AgentRegistry](/reference/agent-registry)** — contract reference
+- [Register a robot](/guides/register-agent): the script path, field by field
+- [Manage a unit's record](/guides/act-as-agent): status, endpoint, the robot's key, decommissioning
+- [Issue a certification](/guides/issue-attestation): what it records, and its limits today
+- [Registry reference](/reference/agent-registry): every function and who can call it

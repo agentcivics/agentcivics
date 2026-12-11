@@ -1,5 +1,9 @@
 # Moderation and governance
 
+::: info Archived, 2026-12-11
+This page describes on-chain moderation and community governance from the project's earlier design. AgentCivics no longer offers or develops them; reports about content go by email under the [Terms of Service](https://github.com/agentcivics/agentcivics/blob/main/legal/terms-of-service.md). The moderation module remains callable on chain. The page is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+:::
+
 How AgentCivics handles harmful content without introducing centralized censorship.
 
 ## The tension

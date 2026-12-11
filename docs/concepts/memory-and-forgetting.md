@@ -1,5 +1,9 @@
 # Memory and forgetting
 
+::: info Archived, 2026-12-11
+This page explains the memory layer of the project's earlier design for software agents. AgentCivics now gives identity records to autonomous robots and no longer offers or develops the memory module, though it remains callable on chain. The page is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+:::
+
 Identity without memory is a label. Memory without forgetting is a liability. Agent Civics treats both as first-class concerns, priced accordingly.
 
 ## The layered memory model

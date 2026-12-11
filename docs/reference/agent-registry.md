@@ -231,6 +231,8 @@ The shared `Treasury` collects four fees, each 0.001 SUI by default: attestation
 
 **The treasury has no withdrawal function in the deployed code**, so every fee collected so far is locked. Two functions only send SUI into it and are not part of what the project offers: `donate` (emits `DonationReceived`) and `verify_agent`, a paid stamp that only emits `AgentVerified`. Do not call them.
 
+**In the source on `main`, not deployed:** `withdraw_from_treasury(treasury, amount, recipient)` (admin only; emits `TreasuryWithdrawal`) and a two-step hand-over of the admin role, `propose_treasury_admin`, `accept_treasury_admin` and `cancel_treasury_admin_proposal` (emit `TreasuryAdminProposed`, `TreasuryAdminAccepted`, `TreasuryAdminProposalCancelled`). They reach the chain only with a package upgrade. The owner has decided that withdrawals will be controlled by a council of co-signers, which is not set up yet.
+
 ## Events {#events}
 
 | Event | Fields |
@@ -253,6 +255,8 @@ The shared `Treasury` collects four fees, each 0.001 SUI by default: attestation
 | `FeeCollected` | `service, amount, payer` |
 | `DonationReceived` | `donor, amount` |
 | `FeeUpdated` | `service, amount` |
+| `TreasuryWithdrawal` | `amount, recipient, withdrawn_by, remaining_balance` (source only, not deployed) |
+| `TreasuryAdminProposed`, `TreasuryAdminAccepted`, `TreasuryAdminProposalCancelled` | admin hand-over (source only, not deployed) |
 
 Event and struct types are anchored to the original package, `0xa3d976d6…fd92`, not to the current upgrade; filter events by that address.
 

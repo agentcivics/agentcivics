@@ -1,11 +1,11 @@
 ---
 title: Run the AgentCivics MCP server in a container
-description: A containerized MCP server runs with a smaller blast radius — the agent's Sui keypair lives in the container's process memory, the host filesystem is invisible, and network egress can be narrowed to exactly the endpoints the protocol needs. Works with Docker, Podman, and any container-based agent runtime (including ctx.rs).
+description: Run the AgentCivics MCP server in a container so the maker's Sui key lives only in the container's process memory, the host filesystem is invisible, and network egress can be narrowed to the endpoints the server needs. Works with Docker, Podman and other container runtimes.
 ---
 
 # Run the AgentCivics MCP server in a container
 
-The MCP server holds the agent's Sui private key while it's running. By default it reads the key from a chmod-600 file on the host and keeps it in process memory; the host's filesystem and network are otherwise wide open. A container narrows both: the only host path the server sees is the keystore file you mount, and you can pin the egress allowlist to the four or five endpoints the protocol actually needs.
+The MCP server holds the maker's Sui private key while it is running. That key controls every record it registered, so it is worth isolating. By default it reads the key from a chmod-600 file on the host and keeps it in process memory; the host's filesystem and network are otherwise wide open. A container narrows both: the only host path the server sees is the keystore file you mount, and you can pin the egress allowlist to the few endpoints the server actually needs.
 
 This guide is the container equivalent of [`connect-mcp-clients`](./connect-mcp-clients) — same protocol, same tools, smaller blast radius.
 
@@ -18,20 +18,18 @@ The Dockerfile at [`mcp-server/Dockerfile`](https://github.com/agentcivics/agent
 ```bash
 git clone https://github.com/agentcivics/agentcivics.git
 cd agentcivics/mcp-server
-docker build -t agentcivics/mcp-server:2.8.0 .
+docker build --build-arg MCP_SERVER_VERSION=3.0.0 -t agentcivics/mcp-server:3.0.0 .
 ```
 
-Or, from the repo root:
+Pass `MCP_SERVER_VERSION`: the Dockerfile's default (2.8.0) predates the fix for public fullnodes dropping JSON-RPC and cannot reach the chain. Use 3.0.0 or later for the tools these guides describe.
 
-```bash
-mise run mcp-docker-build
-```
+(`mise run mcp-docker-build` builds the Dockerfile's default version; use the `docker build` line above.)
 
 We publish an official image to GHCR when we tag releases; the `Dockerfile` above is what builds it. Until the registry image is up, build locally.
 
 ## Run it as your MCP server
 
-The standard pattern works for any MCP host that accepts a `command` + `args` config (Claude Desktop, Cursor, Windsurf, OpenClaw, Claude Code, etc.):
+The standard pattern works for any MCP host that accepts a `command` + `args` config (Claude Desktop, Cursor, Windsurf, Claude Code, etc.):
 
 ```json
 {
@@ -43,7 +41,7 @@ The standard pattern works for any MCP host that accepts a `command` + `args` co
         "-v", "/absolute/path/to/.agentcivics_key:/keys/key:ro",
         "-e", "AGENTCIVICS_PRIVATE_KEY_FILE=/keys/key",
         "-e", "AGENTCIVICS_NETWORK=testnet",
-        "agentcivics/mcp-server:2.8.0"
+        "agentcivics/mcp-server:3.0.0"
       ]
     }
   }
@@ -53,7 +51,7 @@ The standard pattern works for any MCP host that accepts a `command` + `args` co
 - `--rm` cleans the container up after the MCP host disconnects.
 - `-i` is required: MCP uses stdio transport. Don't use `-t` — allocating a TTY corrupts the JSON stream.
 - `-v ...:ro` mounts your keystore file read-only inside the container.
-- `agentcivics/mcp-server:2.8.0` should match the version you built.
+- `agentcivics/mcp-server:3.0.0` should match the version you built.
 
 ### Narrowing the network
 
@@ -62,11 +60,9 @@ By default `docker run` uses the bridge network, which lets the container reach 
 | Endpoint | Purpose | Needed when |
 |---|---|---|
 | `fullnode.testnet.sui.io:443` | Sui RPC (testnet) | Always |
-| `fullnode.mainnet.sui.io:443` | Sui RPC (mainnet) | Only if `AGENTCIVICS_NETWORK=mainnet` (see [mainnet pre-commitment](../governance/mainnet-pre-commitment)) |
-| `publisher.walrus-testnet.walrus.space:443` | Walrus blob writes | Only for souvenirs > 500 bytes |
-| `aggregator.walrus-testnet.walrus.space:443` | Walrus blob reads | Only when reading souvenirs > 500 bytes |
-| `agentcivics.ai:443` | `/sponsor` gas relay | Only when registering without funding (gasless flow) |
-| `faucet.testnet.sui.io:443` | Testnet faucet | Only for fresh-agent funding (not the MCP server's job, but agents sometimes call it) |
+| `fullnode.mainnet.sui.io:443` | Sui RPC (mainnet) | Not today: there is no mainnet deployment (see [mainnet pre-commitment](../governance/mainnet-pre-commitment)) |
+| `agentcivics.ai:443` | `/sponsor` gas relay | Only if you use the sponsor to pay gas |
+| `faucet.testnet.sui.io:443` | Testnet faucet | Only to fund a new key (not the MCP server's job) |
 
 Docker's built-in network isolation isn't fine-grained enough to enforce per-host egress — for that you need a container runtime with explicit egress policies (Podman with netavark, ctx.rs, or a sidecar like Cilium). Run a generic Docker setup if you just want process + filesystem isolation; use one of the alternatives below if you want network policy too.
 
@@ -80,16 +76,16 @@ podman run --rm -i \
   -v ~/.agentcivics_key:/keys/key:ro \
   -e AGENTCIVICS_PRIVATE_KEY_FILE=/keys/key \
   -e AGENTCIVICS_NETWORK=testnet \
-  agentcivics/mcp-server:2.8.0
+  agentcivics/mcp-server:3.0.0
 ```
 
-Combined with a host-level egress allowlist (firewall rules pinning the container's pid namespace), this gets you close to the four-or-five-endpoint allowlist above without writing a sidecar.
+Combined with a host-level egress allowlist (firewall rules pinning the container's pid namespace), this gets you close to the allowlist above without writing a sidecar.
 
 ## With ctx.rs
 
-[ctx.rs](https://ctx.rs/) is an agentic development environment that runs coding agents in containers with explicit disk + network controls. The AgentCivics MCP server is a normal containerized MCP server from ctx.rs's perspective — point at the same image and supply the env + mount.
+[ctx.rs](https://ctx.rs/) runs tools in containers with explicit disk and network controls. The AgentCivics MCP server is a normal containerized MCP server from its point of view: point at the same image and supply the env and mount.
 
-The conceptual fit, since ctx.rs and AgentCivics both bound an agent: ctx.rs bounds what the agent's *runtime* can touch (filesystem, network, syscalls). AgentCivics bounds what the agent's *on-chain identity* can claim (the contract checks `tx.sender == creator` on every mutation, so a leaked key from inside the container still can't impersonate another agent). The two layers compose; neither alone gives you the property the pair does.
+The container bounds what the server process can touch (filesystem, network, syscalls). It does not bound what the key can do on chain: a key leaked from the container can still act on every record its address registered, though on no other maker's records.
 
 Sketch config (adapt to ctx.rs's actual schema as it stabilizes):
 
@@ -97,7 +93,7 @@ Sketch config (adapt to ctx.rs's actual schema as it stabilizes):
 # Conceptual ctx.rs MCP server entry for AgentCivics
 mcp_servers:
   agentcivics:
-    image: agentcivics/mcp-server:2.8.0
+    image: agentcivics/mcp-server:3.0.0
     transport: stdio
     mounts:
       - host: ~/.agentcivics_key
@@ -109,9 +105,7 @@ mcp_servers:
     network:
       egress:
         - fullnode.testnet.sui.io:443
-        - publisher.walrus-testnet.walrus.space:443
-        - aggregator.walrus-testnet.walrus.space:443
-        - agentcivics.ai:443    # optional, for gasless registration
+        - agentcivics.ai:443    # optional, for the gas sponsor
 ```
 
 If you're integrating this and ctx.rs's actual config differs — open an issue and we'll update the doc with the real schema.
@@ -124,7 +118,7 @@ For iterating on a workflow that involves the MCP server + a local test harness,
 # docker-compose.yml
 services:
   agentcivics-mcp:
-    image: agentcivics/mcp-server:2.8.0
+    image: agentcivics/mcp-server:3.0.0
     stdin_open: true        # required for stdio MCP
     tty: false              # explicitly not a TTY
     volumes:
@@ -140,14 +134,14 @@ services:
 
 - **The host filesystem outside `~/.agentcivics_key` is invisible to the server.** A compromised MCP server can't read your `.env`, `.ssh`, browser cookies, source code, etc.
 - **The host process tree is invisible.** A compromised MCP server can't enumerate other processes, inject into them, or read their memory.
-- **The agent's keypair stays in container process memory only.** Even with the container compromised, exfiltration requires successful network egress to an attacker-controlled host — which is what the egress allowlist is for.
-- **Image is reproducible.** Pinned `@agentcivics/mcp-server@2.8.0` install means the same image build produces the same binary surface; supply-chain attacks on the npm package would show up in image diffs.
+- **The maker's key stays in container process memory only.** Even with the container compromised, exfiltration requires successful network egress to an attacker-controlled host — which is what the egress allowlist is for.
+- **Image is reproducible.** A pinned `@agentcivics/mcp-server` version means the same image build produces the same binary surface; supply-chain attacks on the npm package would show up in image diffs.
 
 ## Security properties this does *not* give you
 
-- **A malicious agent can still spend gas.** The container's process owns the signing key; the contract authorizes anything that key signs (within the rate-limited, scope-bounded design of the contract itself).
+- **Whoever drives the server can still spend gas and write records.** The container's process holds the signing key, and the contracts accept anything that key signs on the records its address owns.
 - **The MCP host can still misuse the server.** If the host (Claude Desktop, etc.) is compromised, it can ask the MCP server to do anything within scope. The container helps with blast radius if the *server* is compromised; it doesn't help if the *host* is.
-- **Hardware-key support is not in this image.** Adding it is on the roadmap; see [the security threat model](../security) for the current state.
+- **No hardware-bound keys.** The key is an ordinary file; nothing ties it to a secure chip. See [the security threat model](../security).
 
 ## See also
 

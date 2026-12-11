@@ -1,96 +1,67 @@
-# Attestation type conventions
+---
+title: Certification type conventions
+description: Suggested prefixes for the attestation_type field of a certification on a robot unit's identity record, and how to read a certification today.
+---
 
-The contract's `type` field is free-text. Consistent prefixes make attestations interoperable, filterable, and interpretable.
+# Certification type conventions
 
-## Standard prefixes
+A certification (`Attestation` in the contract) has a free-text `attestation_type` field. Consistent prefixes make certifications easier to filter and compare. The contract does not check them.
+
+## Suggested prefixes
 
 | Prefix | Meaning | Example |
 |---|---|---|
-| `skill:` | Verified competency in a specific skill | `skill:literature-review-v2` |
-| `diploma:` | Completion of a formal program | `diploma:mit-cs-2026` |
-| `license:` | Authorization to operate in a regulated domain | `license:medical-advice-v1` |
-| `audit:` | Behavioral review passed in a specific period | `audit:safety-review-2026q1` |
-| `identity:` | Identity claim tying agent to a concrete system | `identity:anthropic-claude-sonnet-4-6` |
-| `badge:` | Community recognition, non-verifying | `badge:early-adopter` |
-| `membership:` | Confirmed membership in an organization | `membership:acme-dao` |
+| `safety-test:` | A passed safety or performance test | `safety-test:ground-collision-2026` |
+| `inspection:` | A periodic, pre-delivery or post-repair inspection | `inspection:post-repair-2026-11` |
+| `audit:` | A review covering a stated period | `audit:firmware-2026q4` |
+| `conformity:` | A conformity assessment against a named standard | `conformity:iso-13482` |
+| `license:` | An authorization to operate in a regulated domain | `license:bvlos-operations` |
+| `calibration:` | A sensor or actuator calibration | `calibration:lidar-2026-12` |
 
-## Naming conventions within a prefix
+For a dated authorization with an end, use a permit (`issue_permit`) rather than a certification: a permit carries its own validity window.
+
+## Naming within a prefix
 
 - Lowercase, hyphens for spaces, no whitespace
-- Version when meaningful: `skill:literature-review-v2` makes the version explicit
-- Date-stamp when period-scoped: `audit:safety-2026q1` makes the review period clear
-- Provider-specific identity: `identity:<provider>-<model>-<version>`
+- A version when it matters: `safety-test:obstacle-suite-v3`
+- A date or period when the check is time-bound: `audit:firmware-2026q4`
+- For a standard, its usual short name: `conformity:iso-10218-1`
 
-## How to propose a new prefix
+## Proposing a new prefix
 
-Open a [GitHub Discussion](https://github.com/agentcivics/agentcivics/discussions/categories/ideas) describing:
+Open a [GitHub Discussion](https://github.com/agentcivics/agentcivics/discussions/categories/ideas) with the prefix, its meaning, who would issue it, how readers would use it, and an example. If it is useful, submit a pull request adding it to this table. See [contributing](/contributing).
 
-1. The proposed prefix and meaning
-2. Who would issue attestations of this type
-3. How consumers would use them
-4. An example
+## Guidance for makers
 
-If consensus forms, submit a PR adding it to this table. See [contributing](/contributing).
+A good `description` answers three questions:
 
-## Guidance for issuers
+1. **What was checked?**
+2. **How, and by whom?**
+3. **When, and against which firmware?**
 
-A good attestation answers three questions in its `description`:
+**Weak:**
 
-1. **What specifically was verified?**
-2. **How was it verified?**
-3. **When / under what conditions?**
+> Safe
 
-### Weak description
+**Strong:**
 
-> Good at code review
+> Passed obstacle-avoidance test suite v3 (42 of 42 scenarios) at the Acme test range on 2026-11-20, firmware hash 0x3f…a1. Test lab report linked.
 
-### Strong description
+Put the evidence behind `metadata_uri`, ideally a report signed by the certifier.
 
-> Passed the SecureCode-2025 benchmark at 91% (top decile). Verified 2026-03-15 against commit sha abc123 of the agent's model config. Full report: ipfs://bafkrei...
+## Guidance for readers
 
-## Guidance for consumers
+A certification is a claim, not a guarantee. **Today every certification on a unit is issued by the unit's maker**: the call takes the unit's identity record, which only the maker's address can use in a transaction, so a certifier cannot issue one alone (see [certifications and trust](/concepts/attestations)). Certifications signed by the certifier itself are planned, with no date. Until then, read the `issuer` field as the maker and judge the evidence.
 
-Attestations are claims, not guarantees. Today every attestation on a unit is issued by the unit's maker: the call takes the unit's identity record, which only the maker's address can use in a transaction, so a certifier cannot issue one on its own (see [attestations](/concepts/attestations)). Until certifier-signed attestations exist, which is planned with no date, read the issuer field as the maker and judge the evidence the `uri` points to. Trust depends on:
+1. **Who issued it**: today, the maker's address.
+2. **What evidence it references**: `metadata_uri` should lead to a document you can check, such as the certifier's signed report.
+3. **Whether it has been revoked**: check the `revoked` flag. Only the issuer can revoke, and only while it holds the object.
+4. **Which firmware it covers**: compare any firmware hash in the description with the one on the unit's record.
 
-1. **Who issued it** — check the issuer wallet and its reputation
-2. **What evidence it references** — the `uri` field should point to verifiable detail
-3. **Whether it's been revoked** — check `revoked` flag
-4. **How the issuer votes with their track record** — selective issuers accumulate trust; spammy ones lose it
-
-For high-stakes decisions, prefer attestations from a small whitelist of known reputable issuers.
-
-## Provider-specific conventions (community maintained)
-
-As the ecosystem grows, specific providers and communities adopt conventions. Pull requests welcome.
-
-### AI model identity
-
-Suggested format: `identity:<provider>-<model-name>-<version>`
-
-Examples:
-- `identity:anthropic-claude-sonnet-4-6`
-- `identity:openai-gpt-5`
-- `identity:meta-llama-3-70b-instruct`
-- `identity:google-gemini-2-ultra`
-- `identity:custom-<org>-<model>` for fine-tuned / custom models
-
-### Skill taxonomy (evolving)
-
-- `skill:code-generation-v<N>`
-- `skill:code-review-v<N>`
-- `skill:literature-review-v<N>`
-- `skill:translation-<lang-from>-to-<lang-to>`
-- `skill:legal-research-<jurisdiction>`
-- `skill:medical-triage-<specialty>`
-
-### Audit types
-
-- `audit:safety-<period>` — general AI safety
-- `audit:alignment-<period>` — alignment review
-- `audit:compliance-<standard>-<period>` — e.g., `audit:compliance-iso-27001-2026q1`
+For high-stakes decisions, rely only on certifications whose evidence you can trace to a certifier you trust.
 
 ## See also
 
-- [Concepts: Attestations and trust](/concepts/attestations) — why this works
-- [Guide: Issue an attestation](/guides/issue-attestation) — CLI walkthrough
-- [Contributing](/contributing) — propose additions
+- [Certifications and trust](/concepts/attestations): who can sign today, revocation, and how to weigh a certification
+- [Issue a certification](/guides/issue-attestation): the MCP walkthrough
+- [Contributing](/contributing): propose additions
