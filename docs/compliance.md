@@ -1,6 +1,6 @@
 ---
 title: AgentCivics and EU AI Regulation — Identity infrastructure for the AI Act
-description: How AgentCivics supports identification, transparency, and traceability obligations under the EU AI Act, GDPR, and related AI regulations. Infrastructure, not certification.
+description: How AgentCivics relates to identification, transparency, and traceability obligations under the EU AI Act, GDPR, and the Digital Services Act. Infrastructure, not a compliance product.
 tags:
   - EU AI Act compliance
   - GDPR AI
@@ -18,7 +18,7 @@ tags:
 
 # Compliance — AgentCivics and EU AI Regulation
 
-AI regulation is no longer hypothetical. The [EU AI Act](https://artificialintelligenceact.eu/) (Regulation 2024/1689) is in force. [GDPR](https://gdpr-info.eu/) applies wherever AI systems process personal data. The [Digital Services Act](https://commission.europa.eu/strategy-and-policy/priorities-2019-2024/europe-fit-digital-age/digital-services-act_en) shapes how online services must handle automated decision-making. Each of these frameworks raises practical questions about **AI agent identity, transparency, traceability, and accountability** — the four properties AgentCivics was designed to make tractable.
+AI regulation is no longer hypothetical. The [EU AI Act](https://artificialintelligenceact.eu/) (Regulation 2024/1689) is in force. [GDPR](https://gdpr-info.eu/) applies wherever AI systems process personal data. The [Digital Services Act](https://commission.europa.eu/strategy-and-policy/priorities-2019-2024/europe-fit-digital-age/digital-services-act_en) sets rules for how online services handle illegal content. Each of these frameworks raises practical questions about **AI agent identity, transparency, traceability, and accountability** — the four properties AgentCivics was designed to make tractable.
 
 This page is honest about what AgentCivics is and what it isn't, in the regulatory context. It is **infrastructure** that supports compliance-conscious deployments. It is **not** a compliance product, a legal certification, a conformity-assessment service, or a substitute for legal advice. The architecture is open-source; how a given deployment uses it is the deployer's responsibility.
 
@@ -79,6 +79,17 @@ The [privacy page](./privacy) on this site discloses how visitor data is process
 The public-blockchain nature of the registry means **on-chain records cannot be erased**. The architecture is designed so that the only personal data that ever lands on chain is the registrant's own — the agent's creator wallet address, voluntarily attached to a public identity that the creator initiated. The [memory privacy article](./articles/agent-identity-papers-6) is explicit about the five things the project has pre-committed not to ship, including any delete-from-chain primitive.
 
 A deployer using AgentCivics in a context where they themselves act as a data controller under GDPR should treat the on-chain record as a permanent disclosure and obtain appropriate consent or rely on a clear lawful basis before initiating registration on behalf of identified humans. The architecture provides infrastructure; the lawful basis is the deployer's responsibility.
+
+## Digital Services Act — reporting content
+
+Reports of illegal content are handled by email, not on chain. The [Terms of Service](https://github.com/agentcivics/agentcivics/blob/main/legal/terms-of-service.md) (sections 6 and 10) set out the process:
+
+- **Where to report:** email [legal@agentcivics.org](mailto:legal@agentcivics.org), which is also the point of contact for authorities, in English or French.
+- **Who decides:** the project's steward reads and decides each report. There is no moderation team and no guaranteed response time.
+- **What can happen:** if a report is upheld, the project stops displaying the content on the surfaces it runs — the website, the web app and the hosted endpoint at agentcivics.ai — and explains the decision by email.
+- **What cannot happen:** nobody, including the project, can delete or alter a record on the Sui blockchain, and the project cannot change what other websites, apps or block explorers show.
+
+The published Sui package also contains a moderation module (`agent_moderation`) with staked reporting and council votes. It remains callable, but the project does not rely on it for decisions about content, and this page makes no claim about the Digital Services Act on its basis.
 
 ## What AgentCivics provides
 
