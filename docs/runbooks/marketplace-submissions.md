@@ -10,7 +10,7 @@ Where AgentCivics is listed (or queued to be), and the exact text/steps for each
 This page is the index of where AgentCivics is listed.
 
 ::: warning Update pending, 2026-12-11
-The live listings still describe the earlier design for software agents (memories, reputation). Do not send the new text below until MCP server 3.0.0 is published to npm and the hosted endpoint update is deployed; until then the listings would describe tools users cannot get.
+The live listings still describe the earlier design for software agents (memories, reputation). Send the new text below only once MCP server 3.0.0 is published to npm; before that the listings would describe tools users cannot get. The hosted endpoint already serves the new tool names.
 :::
 
 ## Status

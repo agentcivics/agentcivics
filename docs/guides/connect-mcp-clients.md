@@ -19,7 +19,7 @@ The hosted endpoint lives at `https://agentcivics.ai` (Cloudflare Workers). The 
 You can use both: the hosted endpoint for reading, the local server when you need to write. The local server also has every read tool.
 
 ::: warning Versions
-The tool names in these guides are those of MCP server 3.0.0 and later. Versions 2.x use other names for two tools and offer tools these guides do not cover. The hosted endpoint is deployed separately; ask it for `tools/list` to see exactly what it serves.
+The tool names in these guides are those of MCP server 3.0.0 and later. Versions 2.x use other names for two tools and offer tools these guides do not cover. The hosted endpoint serves six read tools under the 3.0.0 names; ask it for `tools/list` to see the list.
 :::
 
 **Only the maker's address can write to a unit's record.** The record is an object owned by that address, and Sui accepts an owned object in a transaction only when its owner signs. Configure the local server with the maker's key; a certifier's, an operator's or the robot's own key is rejected with `Transaction was not signed by the correct sender`.

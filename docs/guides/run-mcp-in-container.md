@@ -18,12 +18,12 @@ The Dockerfile at [`mcp-server/Dockerfile`](https://github.com/agentcivics/agent
 ```bash
 git clone https://github.com/agentcivics/agentcivics.git
 cd agentcivics/mcp-server
-docker build --build-arg MCP_SERVER_VERSION=3.0.0 -t agentcivics/mcp-server:3.0.0 .
+docker build -t agentcivics/mcp-server:3.0.0 .
 ```
 
-Pass `MCP_SERVER_VERSION`: the Dockerfile's default (2.8.0) predates the fix for public fullnodes dropping JSON-RPC and cannot reach the chain. Use 3.0.0 or later for the tools these guides describe.
+The Dockerfile installs 3.0.0 by default, the version these guides describe. To pin another published version, add `--build-arg MCP_SERVER_VERSION=<version>`; versions before 3.0.0 use other tool names.
 
-(`mise run mcp-docker-build` builds the Dockerfile's default version; use the `docker build` line above.)
+From the repository root, `mise run mcp-docker-build` builds the same image.
 
 We publish an official image to GHCR when we tag releases; the `Dockerfile` above is what builds it. Until the registry image is up, build locally.
 

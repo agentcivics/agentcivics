@@ -11,7 +11,7 @@ December rewrites. Everything older is kept as written.
 
 Since 2026-12-11 AgentCivics gives public identity records to autonomous robots. The memory,
 reputation and moderation modules are no longer offered (they stay callable on chain), and
-MCP server 3.0.0 has 18 tools (npm publish pending on 2026-12-11).
+MCP server 3.0.0 has 18 tools; 2.12.1 is the last version with the earlier tools.
 
 Ordered by what blocks what, not by size. Anything marked **decision** is not mine to
 pick — it needs Michaël.
@@ -189,8 +189,9 @@ happened on 2026-08-15 and put testnet SUI into a throwaway address.
 
 ### 3.3 — The hosted MCP is read-only by design
 
-`agentcivics.ai/mcp` exposes 7 read tools as deployed; the source on `main` (#107, not yet
-deployed) has 6, under the 3.0.0 names, without the souvenir listing. It is write-free on purpose: no third party's
+`agentcivics.ai/mcp` exposes 6 read tools under the 3.0.0 names (`total_agents`,
+`get_agent`, `identity_status`, `check_name_availability`, `lookup_by_creator`,
+`hash_firmware`); the removed and renamed names answer with a message. It is write-free on purpose: no third party's
 signing key may enter that process. `/sponsor` co-signs *gas* for a transaction the sender
 built and signs itself — it is not a remote signer. It reads the output of `await tx.toJSON()`
 (or full transaction data in base64), not transaction-kind bytes.
@@ -239,33 +240,28 @@ Collected from the MCP 3.0.0 work (#102, #108), the hosted endpoint work (#107),
 signing investigation (#109) and the docs rewrite for robot makers. Owner decisions are
 marked **decision**.
 
-### 5.1 — Publish MCP server 3.0.0 — **decision**
+### 5.1 — MCP server 3.0.0: end-to-end run on devnet
 
-`main` has 3.0.0 (18 tools); npm served 2.12.1 when the guides were rewritten. The guides
-name the 3.0.0 tools and say that versions 2.x use other names; the docs pull request and
-the skills pull request (#111) merge only after the publish. Per the removal plan, run it
-end to end on devnet against a real key before publishing.
+MCP server 3.0.0 (18 tools) is on npm; 2.12.1 is the last version with the earlier tools.
+The removal plan asks for an end-to-end run of the 3.0.0 write tools on devnet against a
+real key; record the result here when it happens.
 
-### 5.2 — Deploy the hosted endpoint update (#107, merged)
+### 5.2 — Hosted endpoint (#107): deployed
 
-The source on `main` offers six read tools under the 3.0.0 names and tells sponsor callers
-to send `await tx.toJSON()`. Until the owner runs `mise run deploy-workers`,
-`agentcivics.ai` still serves the earlier names, a souvenir listing and the old sponsor
-help that asks for transaction-kind bytes. The docs list the six tools and tell readers to
-ask `tools/list`.
+`agentcivics.ai` reports 0.2.0 at `/health` and serves the six read tools under the 3.0.0
+names; the removed and renamed names answer with a message, and the `/sponsor` help asks
+for `await tx.toJSON()`. Nothing left open.
 
-### 5.3 — Dapp (#110, merged)
+### 5.3 — Dapp (#110): live
 
-The web app on `main` has eight screens for robot makers and no longer asks for a first
-thought. It reaches the live site with the next Pages deploy.
+The web app at `/app/` has eight screens for robot makers and no longer asks for a first
+thought. Nothing left open.
 
-### 5.4 — Stale MCP server version in Docker and mise
+### 5.4 — `mise` description of the hosted endpoints
 
-`mcp-server/Dockerfile` defaults `MCP_SERVER_VERSION` to 2.8.0 and `mise.toml`
-(`mcp-docker-build`) tags 2.8.0. That version predates the gRPC fix and cannot reach the
-chain. The container guide tells readers to pass `--build-arg MCP_SERVER_VERSION=3.0.0`.
-Bump both when 3.0.0 is published. The `mise` description of the hosted endpoints also
-says agentcivics.org; they are on agentcivics.ai.
+#111 moved the `mcp-server/Dockerfile` default and the `mise.toml` image tags to 3.0.0.
+Still open: the `mise` description of the hosted endpoints says agentcivics.org; they are
+on agentcivics.ai.
 
 ### 5.5 — Sponsor log uses an unsalted IP hash — **decision**
 
@@ -299,9 +295,8 @@ not built yet. No page asks for on-chain donations.
   with §2.1).
 - `docs/bugs/utf8-byte-length-mismatch.md` and `docs/reports/feature-test-2026-05-02.md`
   describe removed memory tools; they are dated records and were left as they are.
-- `docs/runbooks/marketplace-submissions.md` holds the new listing text; send it only
-  after §5.1 and §5.2.
-- Skills, the installers and the Claude Code plugin manifest are reworded in #111 (open), which
+- `docs/runbooks/marketplace-submissions.md` holds the new listing text, ready to send.
+- Skills, the installers and the Claude Code plugin manifest were reworded in #111, which
   ships four skills: `register`, `verify-identity`, `certifications`, `registry-overview`.
 
 ### 5.9 — `scripts/agent-register.mjs` fills the first-thought field
@@ -310,3 +305,8 @@ The script no longer requires `firstThought`: when the file leaves it out, it se
 `Not provided`, the same text as the MCP server, because the contract still rejects an
 empty value. `examples/robot-unit.example.json` is the new starting file; the two
 software-agent examples are kept for the test-period records.
+
+Checked on 2026-12-11 without sending anything: the script ran unchanged against testnet
+with its client's execute call swapped for a simulate call, from a throwaway key with no
+SUI, on `examples/robot-unit.example.json`. The simulated `register_agent` succeeded and
+created an `AgentIdentity`. A real send on devnet has not been done.

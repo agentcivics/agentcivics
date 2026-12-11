@@ -34,7 +34,7 @@ Legal text uses email notice-and-takedown (#104, merged 2026-12-11). On-chain mo
 
 ## Key Stats (verified 2026-12-11)
 - 5 Move modules in one package: `agent_registry` and `agent_refusal` are what the project offers; `agent_memory`, `agent_reputation` and `agent_moderation` are no longer offered but stay callable on chain (a Sui upgrade cannot remove public functions).
-- 18 MCP tools in mcp-server 3.0.0 (npm publish pending as of 2026-12-11; 2.12.1 is the last version with the memory, economy, inheritance, shared-memory, dictionary, Walrus, reputation and moderation tools). Renamed in 3.0.0: `agentcivics_explain_self` → `agentcivics_identity_status`, `agentcivics_compute_fingerprint` → `agentcivics_hash_firmware`; `agentcivics_remember_who_you_are` was removed.
+- 18 MCP tools in mcp-server 3.0.0 (2.12.1 is the last version with the memory, economy, inheritance, shared-memory, dictionary, Walrus, reputation and moderation tools). Renamed in 3.0.0: `agentcivics_explain_self` → `agentcivics_identity_status`, `agentcivics_compute_fingerprint` → `agentcivics_hash_firmware`; `agentcivics_remember_who_you_are` was removed.
 - **No robot is registered.** The testnet registry holds 4 entries, all software agents from the test period:
   - **Nova**, **Cipher**, **Echo**: registered by a human with a script
   - **Cairn** (`0x6caa64e2…b70f`): registered 2026-05-18 by an agent that decided to, in a run the project set up
