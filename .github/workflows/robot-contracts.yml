@@ -1,30 +1,26 @@
 name: Robot contracts — Move tests and role check
 
 # The robot package (move-robot/) is not deployed anywhere. This workflow
-# builds it, runs its Move unit tests, and runs the role check: every row of
-# the design's "who may sign what" table as real transactions, signed by each
-# role's own key, on a throwaway local network started inside the runner.
-# Nothing here talks to testnet, mainnet or devnet.
+# builds it, runs its Move unit tests, the two upgrade-rule checks, the role
+# check (every row of the design's "who may sign what" table as real
+# transactions, signed by each role's own key) and the end-to-end test of the
+# council's deploy tooling, on throwaway local networks started inside the
+# runner. Nothing here talks to testnet, mainnet or devnet.
+#
+# The job runs on every pull request and every push to main, so that it can
+# be a required check: a path filter on the trigger would leave a required
+# check pending forever on pull requests that touch other files. Its first
+# step decides whether anything the robot package depends on changed; if
+# nothing did, every later step is skipped and the job still reports success.
+# A manual run (workflow_dispatch) always runs everything. scripts/deploy-robot.mjs
+# accepts a push or manual run on the exact commit, whose role-check step
+# succeeded (not skipped), as evidence before a publish or upgrade.
 
 on:
   pull_request:
     branches: [main]
-    paths:
-      - "move-robot/**"
-      - "scripts/test-roles-localnet.mjs"
-      - ".github/workflows/robot-contracts.yml"
-      # They pin the Sui SDK (@mysten/sui) the role check runs on.
-      - "package.json"
-      - "package-lock.json"
   push:
     branches: [main]
-    paths:
-      - "move-robot/**"
-      - "scripts/test-roles-localnet.mjs"
-      - ".github/workflows/robot-contracts.yml"
-      # They pin the Sui SDK (@mysten/sui) the role check runs on.
-      - "package.json"
-      - "package-lock.json"
   workflow_dispatch:
 
 permissions:
@@ -34,7 +30,7 @@ jobs:
   robot-contracts:
     name: Robot package — build, Move tests, role check
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       # The version the role check was written and run against locally.
       SUI_VERSION: testnet-v1.86.0
@@ -43,8 +39,44 @@ jobs:
       SUI_TARBALL_SHA256: 2d9fb460b39a723fab4d188416bc7094b22d59ac035bd27b3467bff446bd1bd9
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The VERSION check compares with the commit recorded as published.
+          fetch-depth: 0
+
+      - name: Did anything the robot package depends on change?
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          robot_paths='^(move-robot/|scripts/(test-roles-localnet|deploy-robot|test-deploy-robot-localnet|check-robot-upgrade-rules)\.mjs$|\.github/workflows/robot-contracts\.yml$|package(-lock)?\.json$)'
+          case "$EVENT_NAME" in
+            pull_request) base="$PULL_REQUEST_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+            *) base="" ;;
+          esac
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "No comparable base (event $EVENT_NAME): running everything."
+            echo "robot=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # --no-renames lists both sides of a rename, so a file moved out of
+          # move-robot/ still counts; core.quotePath=false prints non-ASCII
+          # names as they are, so the pattern can match them.
+          changed="$(git -c core.quotePath=false diff --no-renames --name-only "$base" HEAD | grep -E "$robot_paths" || true)"
+          if [ -n "$changed" ]; then
+            echo "Robot paths changed:"
+            echo "$changed"
+            echo "robot=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No robot path changed since $base: the checks below are skipped and the job reports success."
+            echo "No robot path changed: build, tests, role check and council tooling test were skipped." >> "$GITHUB_STEP_SUMMARY"
+            echo "robot=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Install Sui CLI
+        if: steps.changes.outputs.robot == 'true'
         run: |
           curl -fsSL "https://github.com/MystenLabs/sui/releases/download/${SUI_VERSION}/sui-${SUI_VERSION}-ubuntu-x86_64.tgz" -o sui.tgz
           echo "${SUI_TARBALL_SHA256}  sui.tgz" | sha256sum --check --strict
@@ -57,35 +89,51 @@ jobs:
           sui --version
 
       - name: Build the robot package
+        if: steps.changes.outputs.robot == 'true'
         run: cd move-robot && sui move build --build-env testnet
 
       - name: Run its Move unit tests
+        if: steps.changes.outputs.robot == 'true'
         run: cd move-robot && sui move test --build-env testnet
 
       - name: Setup Node
+        if: steps.changes.outputs.robot == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
       - name: Install root dependencies (@mysten/sui)
+        if: steps.changes.outputs.robot == 'true'
         run: npm ci --no-audit --no-fund
 
+      - name: Upgrade rules (frozen upgrade functions, VERSION above the last published)
+        if: steps.changes.outputs.robot == 'true'
+        run: node scripts/check-robot-upgrade-rules.mjs
+
       - name: Role check on a throwaway local network
+        if: steps.changes.outputs.robot == 'true'
         run: |
           node scripts/test-roles-localnet.mjs \
             --results role-check-results.json \
             --markdown role-check-results.md
 
-      - name: Show the role-check table in the run summary
-        if: always()
-        run: test -f role-check-results.md && cat role-check-results.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Council tooling end to end on throwaway local networks
+        if: steps.changes.outputs.robot == 'true'
+        run: node scripts/test-deploy-robot-localnet.mjs --markdown council-tooling-results.md
 
-      - name: Keep the role-check results
-        if: always()
+      - name: Show the result tables in the run summary
+        if: always() && steps.changes.outputs.robot == 'true'
+        run: |
+          if [ -f role-check-results.md ]; then { echo "## Role check"; cat role-check-results.md; echo; } >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f council-tooling-results.md ]; then { echo "## Council tooling"; cat council-tooling-results.md; } >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Keep the result tables
+        if: always() && steps.changes.outputs.robot == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: role-check-results
+          name: robot-check-results
           path: |
             role-check-results.json
             role-check-results.md
+            council-tooling-results.md
           if-no-files-found: ignore

@@ -164,26 +164,72 @@ be made. See [`move-robot/README.md`](https://github.com/agentcivics/agentcivics
 
 The package's `UpgradeCap` sits inside its `Config`, where only the current
 admin can use it. The review that proposed this holder said to keep it on
-three conditions. **None of them is done yet:**
+three conditions.
 
-1. **Deploy script and council runbook.** Publish, then deposit the cap in
-   the council's very next transaction. Before anything else, check that
-   `Config` holds this package's cap. Never use the loose cap for anything
-   but the deposit. Keep the old package's cap out of reach until the
-   deposit is confirmed, so the two cannot be mixed up.
-2. **Freeze the upgrade path.** Add a check that fails if a later version
-   changes `authorize_upgrade`, `commit_upgrade`, `assert_admin` or
-   `accept_admin`. Every published version keeps the first two callable, so
-   a mistake there is permanent.
-3. **Before mainnet, weigh the Sui documentation's pattern:** a separate,
-   immutable policy package that wraps the cap in the publish transaction.
-   It closes the gap between publish and deposit, and an upgrade could no
-   longer change the policy.
+**Done in the council-tooling pull request** (still nothing deployed):
 
-Also open: the robot job (`Robot package — build, Move tests, role check`)
-is not yet a required check on `main`. Adding it is a branch-protection
-setting. Because the job has a path filter, a required check would also
-need a skip job for pull requests that do not touch those paths.
+1. **Deploy script and council procedure.** `scripts/deploy-robot.mjs`
+   prepares, checks, signs (through `sui keytool`, with each member's own
+   key) and executes every step for a council whose members sign on
+   separate machines: publish, deposit, verify, upgrade, migrate, admin
+   hand-over, fees. Before signing, each member's machine rebuilds the
+   transaction from that member's own data and refuses any difference. The
+   deposit refuses any key but the one the publish created. Every later step
+   is refused until verify passes. For a hand-over, each member types the next
+   council's address as its members read it out. The procedure for the members is
+   [the robot package council procedure](./runbooks/robot-package-council.md).
+2. **A net under the upgrade path.** Before signing an upgrade, each council
+   member reads the diff of `config.move`; that reading is the control.
+   `scripts/check-robot-upgrade-rules.mjs` is a net under it, and a check that
+   reads source text cannot be complete. It fails if one of ten pinned
+   functions changes (the three callable in every version, the three that
+   write the admin or the pending admin, and the four they rely on) or
+   `migrate` loses its opening; if any other function writes the admin, the
+   pending admin, the version or the upgrade key; if a callable function that
+   takes `Config` other than as `&Config` does not open with the version guard
+   and the admin check; if `config.move` has a macro, a `use fun` or another
+   name for `Config`, or an attribute holds a string; if the functions the
+   compiler publishes in `config` (names, visibility, entry, exact source bytes)
+   differ from the ones it read; and if an upgrade does not raise `VERSION`
+   above the last published version. CI and the deploy tool both run it.
+3. **Gas.** Every step pays gas with every coin the council holds, so
+   executing any step makes every envelope prepared before it stale, even one
+   that was fully signed and dropped. Past 200 coins, a `merge-coins` step
+   brings the count down. Anyone can delay the council by sending it a coin
+   between a prepare and a sign.
+
+`scripts/test-deploy-robot-localnet.mjs` runs the whole procedure on two
+throwaway local networks in CI, and rehearses the public-network gates there
+with a stand-in for GitHub. An independent review of the tooling was answered
+in the same pull request.
+
+The robot job reports on every pull request to `main`. It skips its checks when
+no file it depends on changed (renames and non-ASCII names included). Whether
+to make it a required check is still open (below).
+
+**Still open:**
+
+- **Optional, not done: make delaying the council cost more.** Today any coin
+  of 1 MIST sent to the council between a prepare and a sign forces a new
+  prepare. Paying gas only with the council's coins of at least a small
+  threshold (for example 0.01 SUI), and ignoring smaller ones, would keep
+  abandoned envelopes stale (they only ever paid with coins above the
+  threshold, and the next step spends all of those) while making each
+  delaying coin cost its sender the threshold. Dust would be swept by
+  `merge-coins` now and then. Suggested by the third review; not built.
+
+- **A rehearsal on devnet** (design §13, row 2). Not run, and the owner has
+  not been asked about it yet. It would show, before testnet, that a
+  public network accepts the tool's chain-bound transactions (a
+  `ValidDuring` expiration), and that the GitHub checks work for every member.
+- **The robot job as a required check on `main`.** That is a
+  branch-protection setting, which the owner makes. The job's name is
+  `Robot package — build, Move tests, role check`.
+- **Who sits on the council**, how many members, and the threshold.
+- **Before mainnet, weigh the Sui documentation's pattern** (the review's
+  third condition): a separate, immutable policy package that wraps the cap
+  in the publish transaction. It closes the gap between publish and
+  deposit, and an upgrade could no longer change the policy.
 
 ---
 

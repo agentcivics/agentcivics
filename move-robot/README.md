@@ -220,9 +220,53 @@ A full run takes about two minutes on a laptop.
 `config::authorize_upgrade` and `config::commit_upgrade` skip the version
 guard on purpose: the admin can always upgrade through any published
 version, even if a later version had a bug that made its own functions
-unusable. A deploy script must build the upgrade as one transaction:
-`config::authorize_upgrade` (admin), the `Upgrade` command with the
-returned ticket, then `config::commit_upgrade` with the receipt. Plain
+unusable. An upgrade is one transaction: `config::authorize_upgrade`
+(admin), the `Upgrade` command with the returned ticket, then
+`config::commit_upgrade` with the receipt. Plain
 `sui client upgrade --upgrade-capability` does not work, because the cap is
 inside `Config`. Every upgrade must also raise `VERSION` in `config.move`;
 then the admin runs `migrate`.
+
+`scripts/deploy-robot.mjs` builds these transactions for a council whose
+members sign on separate machines: publish, deposit, verify, upgrade,
+migrate, the admin hand-over and the fees. The procedure for the council's
+members is [docs/runbooks/robot-package-council.md](../docs/runbooks/robot-package-council.md).
+
+Before signing an upgrade, every council member reads the diff of
+`sources/config.move` against the published commit. That reading is what
+decides whether the new version lets anyone but the council change the
+admin, the pending admin, the version or the upgrade key. A check that
+reads source text cannot be complete; the one below is a net under the
+council's reading, not a replacement for it. It runs in CI and in the tool
+(`node scripts/check-robot-upgrade-rules.mjs`):
+
+- Ten functions are pinned (comments and spacing aside):
+  `authorize_upgrade`, `commit_upgrade` and `deposit_upgrade_cap`, which
+  stay callable in every published version; `accept_admin`,
+  `propose_admin` and `cancel_admin_handover`, which write the admin and
+  the pending admin; and `assert_admin`, `assert_current_version`, `now`
+  and `this_package_address`, which they rely on. `migrate` must keep its
+  opening (the admin check, then the version comparison). Changing a pin
+  means changing that script in the same pull request.
+- In `config.move`, only `accept_admin` writes the admin, only the three
+  hand-over functions write the pending admin, only `migrate` writes the
+  version, and only the deposit, `authorize_upgrade` and `commit_upgrade`
+  touch the upgrade key other than to read it. Every other function that
+  can be called from outside the module and takes `Config` other than as
+  `&Config` (in any spelling) must open with the version guard, then the
+  admin check. Functions that take only `&Config` are read-only accessors
+  and are not checked. Macros, `use fun` and other names for `Config` are
+  refused in `config.move`, and strings inside attributes anywhere in the
+  package.
+- The script builds the package and compares the functions the compiler
+  publishes in `config` (name, visibility, entry, and the exact source
+  bytes each is compiled from) with the ones it read as published; any
+  difference fails, and so does missing debug information.
+- `VERSION` must be declared once and be above the last published version,
+  read from `move-robot/deployments.<network>.json` (a council member
+  commits that file after a publish or an upgrade). Nothing is published
+  yet, so today this check passes and says so.
+
+`node scripts/test-deploy-robot-localnet.mjs` runs the whole council
+procedure on two throwaway local networks (ports 9520/9521 and 9530/9531),
+with three members per council signing through the tool's own commands.
