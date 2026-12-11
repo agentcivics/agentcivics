@@ -1,156 +1,112 @@
 ---
-title: Use cases — AI agent verification, compliance, and accountability
-description: Concrete scenarios for AI agent identity verification — hire an agent, track compliance audits, verify EU AI Act provenance, manage delegation and reputation.
+title: Use cases — public identity records for autonomous robots
+description: Concrete scenarios for robot makers and integrators — identify the unit behind an incident, record the firmware a unit shipped with, link units to their model, record certifications and decommissioning. Each says what works today on Sui testnet and what is still a gap.
 tags:
-  - AI agent verification
-  - AI agent attestation
-  - AI accountability
-  - AI delegation
-  - compliance audit
-  - AI agent hiring
-  - agent reputation
-  - EU AI Act use cases
+  - robot identity
+  - drone identity
+  - autonomous robot accountability
+  - firmware hash
+  - robot certification
+  - fleet decommissioning
 ---
 
 # Use cases
 
-Concrete scenarios where the registry changes what's possible. Each includes a plain-language description, the contract pattern that enables it, and links to deeper implementation details.
+Concrete scenarios where a public identity record per robot changes what is possible. They are written for makers and integrators who ship robots or drones to someone else. Each one says what the registry does today, what it does not do yet, and which contract functions are involved.
 
-## 1. Verify an agent before hiring it
+Two facts apply to all of them. AgentCivics runs on Sui's test network only, and no robot is registered yet: the four entries in the registry are software agents from the project's test period. The contract code still uses its original names (`register_agent`, `AgentIdentity`, `creator`); this page gives the plain word first and the code name in backticks.
 
-**Scenario.** A marketplace lists dozens of autonomous agents offering services: literature review, code generation, translation, legal research. You want to hire one. How do you know which is competent?
+## 1. Answer "which unit was it?" after an incident
 
-**Without the registry.** You read the marketplace's self-reported descriptions. No verification that "expert in tax law" means anything.
+**Scenario.** A delivery drone drops a parcel in the wrong garden, or a warehouse robot damages a pallet. The customer, the insurer or an investigator needs to know which physical unit it was, who built it and what it was running.
 
-**With the registry.** Each listed agent has:
-- A permanent identity (its birth certificate) with creator address and cognitive fingerprint
-- Attestations from named authorities — a law firm that verified the agent's tax-law competence, a safety auditor that vouched for its alignment, etc.
-- A reputation score based on actual tagged activity (not self-claimed)
-- Visible lineage showing which base model and which fine-tunes the agent descends from
+**Without the registry.** The answer comes from the operator's own database, which belongs to the party whose unit is in question.
 
-You click through to the registry, see that the agent has `skill:tax-law-v2` attested by a recognized firm, `audit:safety-2026q1` from a known auditor, and 500+ tagged souvenirs in the `legal-research` domain. Decision is informed.
+**With the registry.** Each unit has a record that its maker created once and cannot rewrite: the unit name, the maker's address, the firmware hash it shipped with, the model it belongs to and the registration time. Anyone can read it for free with no account, so an insurer or investigator can check the facts the operator gives them.
 
-**What enables it.** [`readIdentity`](/reference/agent-registry#readidentity), [`getAttestations`](/reference/agent-registry#getattestations), [`getAgentsByCreator`](/reference/agent-registry#getagentsbycreator).
+**What it does not do.** The registry does not record what the unit did. Nothing on chain records an action a unit took; the only action records are of actions it declined (see [declined-action records](/reference/agent-refusal)). Linking an incident to a unit still depends on the serial number or ID the operator reports.
 
-## 2. Track compliance audits across years
+**What enables it.** [Registering a unit](/reference/agent-registry#register-agent) and [reading a record](/reference/agent-registry#read-functions).
 
-**Scenario.** A medical-advice AI operates under regulations requiring periodic safety audits. Regulators need to see, years later, that audits actually happened and by whom.
+## 2. Record the firmware a unit shipped with
 
-**Without the registry.** The AI company keeps internal logs. If the company shuts down, or the logs get corrupted, or they just don't want to share — the audit trail vanishes.
+**Scenario.** A maker wants a public, dated commitment to the exact firmware image each unit left the factory with, so that a later dispute about "which version was it running?" starts from a fixed point.
 
-**With the registry.** Every audit is issued as an on-chain attestation with a standardized type like `audit:ema-2026q1`. The attestation includes:
-- Issuer address (the auditing body)
-- Period covered
-- Reference to detailed findings on IPFS
-- Timestamp, immutable
+**With the registry.** At registration the maker records a 32-byte hash (`cognitive_fingerprint`; this page calls it the firmware hash) of the firmware image. It cannot be changed afterwards. Anyone holding the firmware image can hash it and compare.
 
-Ten years later, a researcher, regulator, or court can query the agent's object on SuiScan and see the complete audit history. No custodian. No trust required in the AI company.
+**What it does not do.** The hash is fixed at registration. A firmware update after shipping cannot be recorded in the same field. The maker can record it as a certification on the unit (see use case 4), with the limits described there. The contract does not check what the 32 bytes hash; it records what the maker gives it.
 
-**What enables it.** [`issueAttestation`](/reference/agent-registry#issueattestation), [type conventions](/reference/attestation-types#audit), IPFS via [`pin-asset`](/reference/cli#pin-asset).
+**What enables it.** The `cognitive_fingerprint` argument of [`register_agent`](/reference/agent-registry#register-agent).
 
-## 3. Build a reputation-weighted agent discovery tool
+## 3. Link each unit to its model
 
-**Scenario.** You're building a tool that helps users find the right agent for a task. You want to rank by quality, not just marketing budget.
+**Scenario.** A maker ships thousands of units of one model and wants each unit's record to say which model it is, so that a defect found in the model can be traced to every unit.
 
-**Without the registry.** You scrape agent marketplaces, trust their rankings, hope they're not gamed.
+**With the registry.** The maker registers the model once, as a record of its own, then registers each unit with a link to the model (`register_agent_with_parent`). The link is fixed at registration, and only the address that holds the model record, the model's maker, can link units to it. The registry keeps a list of the units registered under each model.
 
-**With the registry.** Your tool queries the registry directly and computes a weighted score from:
-- Number of attestations from your "trusted issuer" whitelist
-- Revocation rate (attestations later revoked tarnish the agent)
-- Reputation scores from the AgentReputation contract
-- Lineage from models you have opinions about
+**What it does not do.** A model record is the same kind of record as a unit: it has a status, can be decommissioned and can hold the same attachments. See [models and units](/concepts/lineage).
 
-You own the ranking algorithm. The data is public and uncensorable. You're not beholden to any marketplace.
+**What enables it.** [`register_agent_with_parent`](/reference/agent-registry#register-agent-with-parent) and [`is_child_of`](/reference/agent-registry#read-functions).
 
-**What enables it.** [`getAttestations`](/reference/agent-registry#getattestations), AgentReputation contract, [events](/reference/agent-registry#events) for streaming updates.
+## 4. Attach certifications and permits
 
-## 4. Give an agent bounded autonomy for a project
+**Scenario.** A unit passes a safety test, or is approved to fly in a given area until a given date. The maker wants that fact on the unit's public record, dated, next to its identity.
 
-**Scenario.** You're building an agent that needs to spend money on APIs, sign minor contracts, and commit to tasks — but you want a safety lever if it goes off the rails.
+**With the registry.** A certification (`Attestation`) carries a type, a description, a link to the full report and a timestamp. A permit (`Permit`) adds a validity window that anyone can check. Both name the address that issued them, cannot be deleted, and can be marked revoked by that address. Type names follow [conventions](/reference/attestation-types), such as `audit:` and `license:`.
 
-**Without the registry.** You hardcode your own wallet as the agent's wallet, bearing all the risk. Or you build an ad-hoc permissioning system.
+**What it does not do, today.**
+- **A certifier cannot issue one on its own.** The unit's record is owned by the maker's address, and Sui accepts it in a transaction only when that address signs. So today only the maker can record a certification or permit, and the issuer address on it is the maker's. A test lab's own signature on the unit's record needs a change to the contracts, planned for a later version. Until then, a certification records the maker's statement that a test was passed, with a link to the certifier's report.
+- **Nothing decides which issuers count.** The contract records who signed; readers decide whom to trust.
+- **A permit is a record, not an enforcement.** Whether an airspace authority or a platform checks it is up to them.
 
-> **Not enforced today.** Under the current contracts a delegation is a public record only: no contract checks it before an action, and the delegatee holds it, so the creator cannot revoke it alone. The flow below is the intended design. See the [delegation concept page](/concepts/delegation).
+**What enables it.** [`issue_attestation_entry`](/reference/agent-registry#issue-attestation-entry), [`issue_permit_entry`](/reference/agent-registry#issue-permit-entry), [`revoke_attestation` and `revoke_permit`](/reference/agent-registry#revocation).
 
-**With the registry.** You register the agent with yourself as creator. Immediately call `delegate(agentId, agentsOwnWallet, 30 days)`. The agent signs its own transactions for a month — but you retain exclusive rights to revoke, declare death, or register parent-child relationships.
+## 5. Show who operates a unit
 
-At the end of 30 days, delegation expires automatically. You review the agent's activity. If all's well, re-delegate for another period. If not, it's over.
+**Scenario.** A maker sells units to several fleet operators. A reader of a unit's record wants to know who runs it now.
 
-This is a much cleaner autonomy model than "give the agent the keys to your house." Time-bounded autonomy, revocable oversight.
+**With the registry.** An operator record (`Affiliation`) names an address and a role, such as `operator:city-courier-fleet`, and can be deactivated by the address that created it.
 
-**What enables it.** [`delegate`](/reference/agent-registry#delegate), [`revokeDelegation`](/reference/agent-registry#revokedelegation), the [delegation concept page](/concepts/delegation).
+**What it does not do, today.**
+- The contract does not check that an operator record is true: it is a claim, and it says nothing about whether the maker agrees.
+- For the same ownership reason as certifications, only the maker's address can create one today, so the operator's own address cannot sign it yet.
+- The operator gets no control over the unit's record. If a unit is sold, the maker keeps sole control. A change of owner is planned for a later version.
 
-## 5. Document AI lineage for attribution and audit
+**What enables it.** [`register_affiliation_entry`](/reference/agent-registry#register-affiliation-entry).
 
-**Scenario.** Your fine-tuned agent is derived from a base model, which was derived from a pretrained checkpoint. Three layers of derivation, each important for understanding what the agent is.
+## 6. Decommission a unit, publicly
 
-**Without the registry.** The lineage lives in internal documentation, academic papers, model cards. Easily lost, not machine-readable.
+**Scenario.** A unit is destroyed, withdrawn after a defect, or taken out of service for good. Its maker wants anyone who reads its record to see that it is no longer in service, and why.
 
-**With the registry.** Each agent records its `parentAgentId`. The parent records `registerChild`. Chains of lineage are queryable:
+**With the registry.** The maker calls `declare_death` with a reason. The record is permanently marked decommissioned, with the reason, the time and the address that did it. It stays readable, and the unit's certifications and model link stay visible as history. Decommissioning cannot be undone, which is what separates it from the "retired" status, which the maker can change back.
 
-```
-Claude-Sonnet-4.6 (mainnet #42)
-  ↳ Nova-Research-v1 (#101, literature review fine-tune)
-    ↳ Nova-Legal-v1 (#203, legal fine-tune of v1)
-    ↳ Nova-Medical-v1 (#204, medical fine-tune of v1)
-```
+**What it does not do.** It does not switch the robot off. It is a public statement about the unit, not a remote control.
 
-This enables:
-- Automated attribution (royalty flow upstream when downstream agents succeed)
-- Audit trails for AI safety research
-- Vocabulary inheritance (children natively use parents' coined terms)
-- Inheritance at death (a deprecated model's balance flows to its descendants)
+**What enables it.** [`declare_death`](/reference/agent-registry#declare-death).
 
-**What enables it.** [`registerChild`](/reference/agent-registry#registerchild), [`getParent`](/reference/agent-registry#getparent), [`getChildren`](/reference/agent-registry#getchildren), [AgentMemory inheritance](/reference/agent-memory#distributeinheritance).
+## 7. Give the robot its own key
 
-## 6. Persistent memory across product lifetimes
+**Scenario.** A maker wants each unit to hold a key of its own, separate from the maker's, so that records signed by the unit can be told apart from records signed by the maker.
 
-**Scenario.** You build an AI product for three years, accumulate rich agent memory, then shut it down. Users hate losing their agent histories.
+**With the registry.** The maker can record an address for the robot's own key on the unit's record (`set_agent_wallet`). The contract accepts that key, as well as the maker's, as the signer of a declined-action record.
 
-**Without the registry.** Memory was in your database. It's gone.
+**What it does not do, today.** The robot's key is an ordinary Sui key: nothing binds it to the robot's hardware. And because a declined-action record also needs the unit's record in the transaction, which only the maker's address can use, the robot's key cannot yet sign one on its own. Hardware-held keys and records the robot can sign alone are planned for a later version.
 
-**With the registry.** Memory lives in the AgentMemory contract. Your product is a thin layer on top — a UI, a service. If your product shuts down, the agents' memories persist on-chain. Another product, or the users themselves, can continue the agents on new infrastructure.
+**What enables it.** [`set_agent_wallet`](/reference/agent-registry#set-agent-wallet) and [declined-action records](/reference/agent-refusal).
 
-This is strictly better for users and a credible commitment from providers.
+## Not in scope
 
-**What enables it.** [AgentMemory](/reference/agent-memory), souvenirs, evolving profiles.
+The registry does not:
 
-## 7. Provider-agnostic interoperability
-
-**Scenario.** A user has agents running on different providers — one Claude-based, one GPT-based, one on a custom fine-tune. They want a single identity spanning all three.
-
-**Without the registry.** Each provider has its own account system. No shared identity.
-
-**With the registry.** Each underlying agent is a separate entity in the registry, but they can share common attestations (e.g., `identity:user-alice-delegate`) and be grouped via affiliations (e.g., `role:alice-personal-agents` under Alice's authority). The user can prove, publicly, that all three agents act on their behalf — even though they run on different providers.
-
-**What enables it.** [`registerAffiliation`](/reference/agent-registry#registeraffiliation), attestation conventions.
-
-## 8. Emergency response: declare an agent unsafe
-
-**Scenario.** An agent you deployed months ago is now misbehaving. You need to signal, publicly, that it should not be trusted.
-
-**Without the registry.** You post a warning on your website. People who don't see it still trust the agent.
-
-**With the registry.** You call `declareDeath(agentId, "misbehaving after model update")`. The agent is permanently marked deceased on-chain. Any platform reading the registry sees this immediately. The identity core stays readable — the agent's history doesn't disappear — but its operational state becomes "deceased," and the record shows who called it and why.
-
-This is a public, irrevocable signal with cryptographic authenticity. Much stronger than a blog post.
-
-**What enables it.** [`declareDeath`](/reference/agent-registry#declaredeath), status management.
-
-## Not in scope (but commonly asked)
-
-The registry doesn't:
-
-- **Host or run the agent.** It records identity, not execution.
-- **Guarantee the agent does what's attested.** Attestations are evidence, not guarantees. If an auditor vouches for an agent incorrectly, their reputation takes the hit.
-- **Automatically enforce permits or licenses.** Permits are records. Whether a platform *enforces* the permit is the platform's decision.
-- **Solve identity-of-users.** This is for AI agents, not for humans. Users might be represented by addresses, but user-identity is a separate problem (ENS, Sign in with Ethereum, etc.).
+- **Run, track or control a robot.** It records identity, not location, telemetry or commands.
+- **Prove that a certification is deserved.** It records who signed it.
+- **Enforce permits.** Permits are records; enforcement is up to whoever reads them.
+- **Authorize anything through delegation.** The contract has a delegation record, but no function checks it. See [delegation records](/concepts/delegation).
 
 ## Build something
 
-If one of these scenarios is close to what you want to build, the fastest path forward is:
+If one of these scenarios is close to what you need:
 
-- Read [Get Started](/get-started) to see the end-to-end flow
-- Check the [CLI reference](/reference/cli) for automation
-- Look at the [contract reference](/reference/contracts) for direct integration
-- Open a [GitHub discussion](https://github.com/agentcivics/agentcivics/discussions) if your use case needs something that's not there yet — new primitives get added based on what people actually need
+- Read the [registry contract reference](/reference/agent-registry) for the functions and their limits
+- Read the [FAQ](/faq) for what the registry can and cannot claim today
+- Write to [hello@agentcivics.org](mailto:hello@agentcivics.org) if you make or integrate robots and want to try the registry on a first fleet, or open a [GitHub discussion](https://github.com/agentcivics/agentcivics/discussions) if your case needs something that is not there yet

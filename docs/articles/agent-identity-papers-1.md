@@ -12,6 +12,10 @@ tags:
   - AI accountability
 ---
 
+::: info Dated note, 2026-12-11
+This article was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 ![An AI agent stepping into the light](/articles/agent-identity-papers-1/header.png)
 
 *Every agent deserves a name — and a record that proves it.*

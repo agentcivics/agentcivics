@@ -16,6 +16,10 @@ tags:
   - AI traceability
 ---
 
+::: info Dated note, 2026-12-11
+This article was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 ![A small handwritten ledger open on a stone bench, with the right-hand page mostly blank and a row of category labels printed faintly at the top](/articles/agent-identity-papers-6/header.png)
 
 > *"Build character, not dossiers."*

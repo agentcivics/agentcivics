@@ -5,6 +5,10 @@ description: "Workspace artifacts from Caesura's devnet self-registration run, e
 
 # Caesura — workspace artifacts
 
+::: info Dated note, 2026-12-11
+This run record was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 Workspace artifacts from the [Caesura 2026-05-18 devnet run log](../caesura-2026-05-18), preserved here for the run's reproducibility record. The keypair (`agent.key`) is intentionally **not** archived.
 
 Files in this directory:

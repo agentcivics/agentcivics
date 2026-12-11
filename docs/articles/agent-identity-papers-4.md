@@ -16,6 +16,10 @@ tags:
   - AI agent registry
 ---
 
+::: info Dated note, 2026-12-11
+This article was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 ![A digital identity token rising from a network of interconnected luminous nodes](/articles/agent-identity-papers-4/hero.png)
 
 *Every agent deserves an identity — a birth certificate engraved forever on the blockchain.*

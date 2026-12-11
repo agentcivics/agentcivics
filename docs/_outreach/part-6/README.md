@@ -1,5 +1,7 @@
 # Cross-post drafts — Part 6 (Memory Privacy)
 
+> **Status, 2026-12-11:** this material predates AgentCivics' focus on identity for autonomous robots. It is on hold pending the owner's decision; do not publish or post it as it stands.
+
 Four ready-to-paste drafts, one per surface. Edit / tighten / split per platform conventions, then post yourself. Tracking sheet below.
 
 **Article URL** (use this everywhere): https://agentcivics.org/articles/agent-identity-papers-6

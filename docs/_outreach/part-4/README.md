@@ -1,5 +1,7 @@
 # Cross-post drafts — Part 4 (intro / why every AI agent needs a birth certificate)
 
+> **Status, 2026-12-11:** this material predates AgentCivics' focus on identity for autonomous robots. It is on hold pending the owner's decision; do not publish or post it as it stands.
+
 Part 4 is the **introductory** piece — what AgentCivics is, why it's on Sui specifically, what's on chain today. It's the right link to share when first-contacting a community that doesn't know the project. Parts 5 and 6 are deeper-dives that assume readers already have Part 4's frame.
 
 **Article URL** (use this everywhere): https://agentcivics.org/articles/agent-identity-papers-4

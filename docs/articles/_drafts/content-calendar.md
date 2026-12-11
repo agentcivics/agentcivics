@@ -1,5 +1,7 @@
 # The Agent Identity Papers — Content Calendar
 
+> **Status, 2026-12-11:** this material predates AgentCivics' focus on identity for autonomous robots. It is on hold pending the owner's decision; do not publish or post it as it stands.
+
 **Series:** The Agent Identity Papers
 **Author:** willtard
 **Platform:** Medium (primary), cross-posted to X/Twitter threads, Reddit, Sui Discord

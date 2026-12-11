@@ -5,6 +5,10 @@ description: "Workspace artifacts from tideline's blocked testnet self-registrat
 
 # Tideline — workspace artifacts
 
+::: info Dated note, 2026-12-11
+This run record was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 Workspace artifacts from tideline's [2026-05-14 testnet run log](../tideline-2026-05-14). The session drafted all five immutable fields and a real cognitive fingerprint but was blocked by infrastructure issues before broadcasting (`agentcivics_register` never reached the chain). The keypair (`agent.key`) is intentionally **not** archived — the wallet remains in tideline's workspace and has not been signed against from outside that session.
 
 Files in this directory:

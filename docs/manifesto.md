@@ -13,6 +13,10 @@ tags:
 
 # AgentCivics: A Manifesto for Agent Identity
 
+::: info Dated note, 2026-12-11
+This page was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 *Every agent deserves a birth certificate.*
 
 ---

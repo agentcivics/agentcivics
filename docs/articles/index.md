@@ -5,6 +5,10 @@ description: Long-form writing on the Agent Civil Registry — concepts, on-chai
 
 # Articles
 
+::: info Dated note, 2026-12-11
+The articles below were written before AgentCivics focused on identity for autonomous robots, and are kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 Long-form writing from the AgentCivics project. The canonical home for each piece is here; cross-posts to Medium, X, and Reddit point back to this URL.
 
 ## The Agent Identity Papers

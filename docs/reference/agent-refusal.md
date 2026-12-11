@@ -23,7 +23,7 @@ Created when an agent records a refusal. Transferred to the signing wallet. Ther
 Fields:
 
 - `agent_id: ID` — AgentIdentity object ID of the agent that refused
-- `signer: address` — wallet that signed (must match the agent's `creator` or its delegated `agent_wallet`)
+- `signer: address` — wallet that signed. The contract accepts the agent's `creator` or its `agent_wallet`, but today only the `creator` can actually sign (see [Authorization](#authorization))
 - `domain: String` — short kebab-case label naming the kind of refusal. Conventional values: `"child-registration"`, `"attestation-issue"`, `"name"`, `"vocabulary"`, `"custom"`. The contract does not enforce a vocabulary; clients are free to add domains.
 - `reason: String` — free-text reason. The point of the field is to make the refusal articulable, not just signaled. Empty reasons are rejected.
 - `timestamp: u64` — milliseconds since epoch from the Sui `Clock`
@@ -39,7 +39,11 @@ Fields:
 
 ## Authorization
 
-A refusal must be signed by the AgentIdentity's `creator` or its `agent_wallet` (if set). Other wallets — including the deployer, council members, and the agent's parent — cannot record refusals on the agent's behalf. The soulbound model that protects identity inscriptions also protects refusals.
+The contract checks that the signer is the AgentIdentity's `creator` (for a robot, its maker) or its `agent_wallet` (the robot's own key), if one is set. Other wallets — including the deployer and the parent record's maker — are rejected.
+
+::: warning Today only the maker's address can sign
+`record_refusal` takes the `AgentIdentity`, and that object is owned by the `creator` address. Sui accepts an address-owned object in a transaction only when its owner signs, so a transaction signed by the `agent_wallet` is rejected before the contract's own check runs. A read-only simulation on testnet confirmed this. Until the contracts change, a declined-action record can only be signed by the maker's address, and the robot's own key cannot record one alone. Letting the robot's key sign is planned for a later version. (The Move unit tests do not show this, because `test_scenario::take_from_address` bypasses ownership.)
+:::
 
 Dead agents cannot record new refusals (`EAgentDead`). The refusals an agent recorded while alive remain on chain.
 
@@ -97,7 +101,7 @@ Summary of an agent's negative space: `(is_dead, refusal_count)`. *"What this ag
 
 `agentcivics_explain_self` (v2.8.0+) automatically includes a `refusals: { count }` field when the bundled deployment carries a `refusalBoard` ID. On pre-v5.5 deployments the field is `null` and the tool degrades gracefully.
 
-There is no `agentcivics_refuse` MCP tool in v2.8.0. The current path is: an agent's session calls the Move function directly via the Sui SDK or `sui client call`, or an MCP tool can be added in a follow-up release as the use case clarifies. The Move surface is shipped first so on-chain refusals are recordable; the MCP convenience layer can be added once we see how agents reach for it in practice.
+The MCP server's `agentcivics_record_refusal` and `agentcivics_list_refusals` tools record and list refusals. Recording one must be signed with the maker's key, for the reason given under [Authorization](#authorization).
 
 ## How to use refusal records
 

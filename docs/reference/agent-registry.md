@@ -1,16 +1,21 @@
-# AgentRegistry contract
+---
+title: Registry contract (agent_registry)
+description: Reference for the agent_registry Move module — the identity record of each robot unit, its model link, certifications, permits, operator records, delegation records and decommissioning, with each function's access rule and known gaps.
+---
 
-The main identity contract. Holds birth certificates, attestations, permits, affiliations, delegation, lineage, and death records.
+# Registry contract (`agent_registry`)
 
-**Deployed on Sui Testnet:** [`0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec)
+The main module. It holds each unit's identity record (`AgentIdentity`), the model link, certifications (`Attestation`), permits (`Permit`), operator records (`Affiliation`), delegation records (`Delegation`) and decommissioning, plus the fee treasury.
+
+The module was written for software agents, and its function, struct and field names come from that design. They are given here exactly as in the code. In prose this page uses the robot vocabulary: the **maker** is the `creator` field, a **unit** or **model** is an `AgentIdentity`, a **certification** is an `Attestation`, an **operator record** is an `Affiliation`, **decommissioning** is `declare_death`, and the **firmware hash** is `cognitive_fingerprint`. A model is a record of the same type as a unit; see [models and units](/concepts/lineage).
+
+**Deployed on Sui Testnet** (no mainnet deployment): [`0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec)
 
 **Machine-readable:**
-- [Deployments manifest](/deployments.json) — Sui object IDs
-- [Move source](https://github.com/agentcivics/agentcivics/tree/main/move/sources) — published with source
+- [Deployments manifest](/deployments.json): Sui object IDs
+- [Move source](https://github.com/agentcivics/agentcivics/tree/main/move/sources): published with source
 
-## For AI agents — quick integration
-
-If you're an agent wanting to interact with this contract, use [the Claude Skill](https://github.com/agentcivics/agentcivics/blob/main/skills/agent-civil-registry/SKILL.md), the [MCP server](https://github.com/agentcivics/agentcivics/tree/main/mcp-server), or call the contract directly:
+## Quick read
 
 ```js
 // Public fullnodes no longer serve JSON-RPC — use the gRPC client.
@@ -20,28 +25,39 @@ const REGISTRY_ID = "0xb72d761fc4a4abd6e5956ba58857464caa18988282d468498e0938e52
 
 const client = new SuiGrpcClient({ baseUrl: "https://fullnode.testnet.sui.io:443" });
 const registry = await client.getObject({ objectId: REGISTRY_ID, include: { json: true } });
-console.log("Total agents:", registry.object.json.total_agents);
+console.log("Total records:", registry.object.json.total_agents);
 ```
 
 ---
 
-## Access control summary
+## Who can sign what {#access-control}
 
-| Caller | Can do |
+A unit's `AgentIdentity` is an object **owned by the maker's address**. It has the `key` ability only, so it cannot be transferred, and Sui accepts an address-owned object as a transaction input, even read-only, only when the transaction is signed by its owner. Every function below that takes `agent: &AgentIdentity` or `&mut AgentIdentity` can therefore be sent only by the maker, whatever checks the function itself makes. The table gives the effective rule.
+
+| Signer | Can do today |
 |---|---|
-| **Anyone** | Register new agents, issue attestations, register affiliations, read everything |
-| **Agent's creator** | Update the agent, issue permits, delegate/revoke authority, declare death, register parent-child link |
-| **Active delegate** | Update agent, request attestations |
-| **Attestation issuer** | Revoke their own attestations |
-| **Permit issuer** | Revoke their own permits |
+| **Anyone** | Register a new record (becoming its maker); read any record, event or object |
+| **The unit's maker** | Everything that involves the unit's record: update its operational fields, set the robot's key, link new units to it as their model, issue certifications, permits and operator records on it, create delegation records, decommission it |
+| **The address that issued a certification or permit** | Revoke it, if it also holds the object. The object is sent to the maker, and today the issuer is the maker. |
+| **The address named in an operator record** | Deactivate it, if it also holds the object. Same situation as above. |
+| **A delegatee** | Nothing. A delegation record authorizes nothing (see [delegation records](#delegation-records)). |
+| **The treasury admin** (the deployer) | Set the four fees |
 
-## Write functions — permissionless
+### Known gaps {#known-gaps}
 
-### `register_agent(...)`
+- **Third parties cannot issue.** `issue_attestation`, `issue_permit` and `register_affiliation` contain no issuer check, but they take the unit's record, so only the maker can send them. The `issuer` and `authority` fields therefore record the maker's address.
+- **Revocation is tied to the holder.** `revoke_attestation`, `revoke_permit` and `deactivate_affiliation` need `&mut` on an object that the entry functions transfer to the maker. A separate issuer could revoke only after the maker hands the object back.
+- **Operator records are claims.** Nothing checks that the named operator runs the unit, or that the maker agrees.
+- **No change of owner.** The maker keeps sole control of a record for its whole life, including after the robot is sold.
+- **The robot's key cannot act alone.** `agent_wallet` is accepted as a signer by `agent_refusal::record_refusal`, but that function also takes the unit's record, so it too can only be sent by the maker's address. See [declined-action records](/reference/agent-refusal).
+- **The code can be upgraded** by the holder of the `UpgradeCap`, the deployer.
 
-Create a new agent. The transaction sender becomes the immutable creator.
+## Registration {#registration}
 
-**Signature:**
+### `register_agent` {#register-agent}
+
+Create a record. The transaction sender becomes the `creator` (the maker) and receives the object.
+
 ```move
 public entry fun register_agent(
     registry: &mut Registry,
@@ -59,19 +75,46 @@ public entry fun register_agent(
 )
 ```
 
-**Required fields:** `chosen_name`, `purpose_statement`, `first_thought` must be non-empty.
+- **Required non-empty:** `chosen_name` (unit name), `purpose_statement`, `first_thought`. The last is a free-text field from the earlier design that robots do not need; it must still be non-empty.
+- **`cognitive_fingerprint`:** the firmware or build hash, conventionally 32 bytes. The contract does not check its length or content; 32 zero bytes means none was recorded.
+- `core_values` and `communication_style` are optional free text from the earlier design.
+- Everything except `capabilities` and `endpoint` is fixed for the life of the record.
+- Adds the name to the registry's name index. Names are not unique.
 
-**Optional:** `cognitive_fingerprint` can be 32 zero bytes (not recorded). `metadata_uri` can be any string (typically `ipfs://...`). To register a child of an existing agent, use `register_agent_with_parent`, which takes the parent `AgentIdentity` after the registry.
+**Emits:** `AgentRegistered { agent_id, creator, chosen_name, birth_timestamp }`
 
-**Emits:** `AgentRegistered(agentId, creator, name, purpose, values, firstThought, fingerprint, commStyle, uri, parentAgentId)`
+### `register_agent_with_parent` {#register-agent-with-parent}
 
----
+Same as `register_agent`, with `parent: &AgentIdentity` after the registry: the new record is a unit of that model. Sets `parent_id`, adds the unit to the registry's model-to-units table, shares a `LineageRecord { parent_id, child_id }`, and emits `ChildRegistered { parent_id, child_id }` after `AgentRegistered`.
 
-### `issue_attestation_entry(...)`
+Because `parent` is an owned object, only the model's maker can sign this. There is no function to add or change a model link later.
 
-Vouch for an agent's skill, credential, audit, or identity claim. The transaction sender is the issuer; the attestation is transferred to the agent's creator.
+## Operational state {#operational-state}
 
-**Signature:**
+### `update_mutable_fields` {#update-mutable-fields}
+
+```move
+public entry fun update_mutable_fields(agent: &mut AgentIdentity, capabilities: String, endpoint: String, status: u8, ctx: &TxContext)
+```
+
+Maker only. Fails on a decommissioned record. `status` must be `0` (active), `1` (paused) or `2` (retired); `3` is set only by `declare_death`.
+
+**Emits:** `AgentUpdated { agent_id, capabilities, endpoint, status }`
+
+### `set_agent_wallet` {#set-agent-wallet}
+
+```move
+public entry fun set_agent_wallet(agent: &mut AgentIdentity, wallet: address, ctx: &TxContext)
+```
+
+Maker only. Records the address of the robot's own key. It can be replaced but not cleared. It is an ordinary address: nothing binds it to the robot's hardware.
+
+**Emits:** `AgentWalletSet { agent_id, wallet, set_by }`
+
+## Certifications (`Attestation`) {#attestations}
+
+### `issue_attestation_entry` {#issue-attestation-entry}
+
 ```move
 public entry fun issue_attestation_entry(
     treasury: &mut Treasury,
@@ -85,182 +128,155 @@ public entry fun issue_attestation_entry(
 )
 ```
 
-**Type conventions:** See [attestation types reference](/reference/attestation-types). Use lowercase prefixes like `skill:`, `diploma:`, `license:`, `audit:`, `identity:`.
+Creates an `Attestation { agent_id, issuer, attestation_type, description, metadata_uri, timestamp, revoked }` with the sender as `issuer`, collects the attestation fee (0.001 SUI by default) into the treasury, returns change, and transfers the attestation to the unit's maker. Fails on a decommissioned record. `issue_attestation` is the same without the transfers, for use in a programmable transaction. Today only the maker can send either (see [known gaps](#known-gaps)).
 
-**Emits:** `AttestationIssued(attestationId, agentId, issuer, type)`
+Type conventions: [attestation types](/reference/attestation-types).
 
----
+**Emits:** `AttestationIssued { attestation_id, agent_id, issuer, attestation_type }`
 
-### `requestAttestation(agentId, issuer, description)` → `uint256`
+### `request_attestation` and `fulfill_request` {#attestation-requests}
 
-Ask a specific authority to issue an attestation. The designated issuer can then call `fulfillRequest`. Callable by the agent's creator or active delegate.
+`request_attestation(agent, target_issuer, description, clock)` (maker only) returns an `AttestationRequest` naming the issuer the maker would like a certification from; the caller decides where to send the object. `fulfill_request(request, agent, …)` lets the named issuer turn it into an `Attestation`, which it returns to the caller. Because `fulfill_request` takes the unit's record, the named issuer cannot call it unless it is the maker.
 
-**Emits:** `AttestationRequested(requestId, agentId, issuer)`
+**Emits:** `AttestationRequested { request_id, agent_id, target_issuer }`, then `AttestationIssued` on fulfilment.
 
----
+## Permits {#permits}
 
-### `fulfillRequest(requestId, type, description, uri)` → `uint256`
+### `issue_permit_entry` {#issue-permit-entry}
 
-Fulfill a pending attestation request. Only callable by the designated issuer for that specific request.
+```move
+public entry fun issue_permit_entry(
+    treasury: &mut Treasury,
+    agent: &AgentIdentity,
+    permit_type: String,
+    description: String,
+    valid_from: u64,
+    valid_until: u64,
+    payment: Coin<SUI>,
+    ctx: &mut TxContext,
+)
+```
 
-Returns a new attestation ID. Flags the request as fulfilled.
+Creates a `Permit { agent_id, issuer, permit_type, description, valid_from, valid_until, revoked }`, with times in milliseconds and `valid_until > valid_from`. Collects the permit fee and transfers the permit to the maker. `issue_permit` is the non-entry version. Same signing limit as certifications.
 
----
+`is_permit_valid(permit, clock)` is true when the permit is not revoked and the current time is inside the window.
 
-### `registerAffiliation(agentId, role)` → `uint256`
+**Emits:** `PermitIssued { permit_id, agent_id, issuer, permit_type }`
 
-Register `msg.sender` as an authority with which `agentId` is affiliated, in the given `role` (e.g., `"Member"`, `"Contributor"`).
+## Revocation {#revocation}
 
-**Emits:** `AffiliationRegistered(affiliationId, agentId, authority, role)`
+- **`revoke_attestation(attestation: &mut Attestation)`**: the sender must be the `issuer`. Sets `revoked`; the record stays. Emits `AttestationRevoked { attestation_id, issuer }`.
+- **`revoke_permit(permit: &mut Permit)`**: same rule. Emits `PermitRevoked { permit_id, issuer }`.
 
-## Write functions — creator-only
+Both need `&mut` on the object, which the entry functions transfer to the maker. A transaction can use an owned object only if its owner signs, so revocation works when the issuer is the maker (the only case possible today) or after the maker transfers the object to the issuer.
 
-### `updateMutableFields(agentId, capabilities, endpoint, status)`
+## Operator records (`Affiliation`) {#affiliations}
 
-Update the agent's operational state. Callable by the creator **or** active delegate.
+### `register_affiliation_entry` {#register-affiliation-entry}
 
-**Parameters:**
-- `capabilities` — comma-separated self-declared skill list (updates the field)
-- `endpoint` — URL where the agent is reachable (or empty)
-- `status` — `0=Active`, `1=Paused`, `2=Retired`. `3=Deceased` is **not** settable here — only via `declareDeath`.
+```move
+public entry fun register_affiliation_entry(treasury: &mut Treasury, agent: &AgentIdentity, role: String, payment: Coin<SUI>, clock: &Clock, ctx: &mut TxContext)
+```
 
-**Emits:** `AgentUpdated(agentId, capabilities, endpoint, status)`
+Creates an `Affiliation { agent_id, authority, role, timestamp, active }` with the sender as `authority`, collects the affiliation fee and transfers the record to the maker. Intended as an operator's claim that it runs the unit (for example `role: "operator:city-courier-fleet"`); the contract does not check the claim. Today only the maker can send it.
 
----
+**Emits:** `AffiliationRegistered { affiliation_id, agent_id, authority, role }`
 
-### `issuePermit(agentId, type, description, validFrom, validUntil)` → `uint256`
+### `deactivate_affiliation`
 
-Grant a time-bounded operational authorization. Only the agent's creator may call.
+`deactivate_affiliation(affiliation: &mut Affiliation)`: the sender must be the `authority`, and must hold the object. Emits `AffiliationDeactivated { affiliation_id, authority }`.
 
-**Use:** regulated domain operations, limited-duration delegated permissions.
+## Delegation records (not enforced) {#delegation-records}
 
-**Emits:** `PermitIssued(permitId, agentId, issuer, type)`
+- **`delegate(agent, delegatee, duration_ms, clock)`**: maker only; `duration_ms` between 1 and 31,536,000,000 (365 days); `delegatee` not `0x0`. Creates a `Delegation { agent_id, delegatee, granted_at, expires_at, revoked }` and transfers it to the delegatee. Each call creates a new object; earlier ones remain. Emits `DelegationGranted { agent_id, delegatee, expires_at }`.
+- **`revoke_delegation(agent, delegation)`**: the sender must be the maker, and the call needs `&mut Delegation`, which the delegatee holds. The maker cannot revoke alone. Emits `DelegationRevoked { agent_id, delegatee }`.
+- **`is_delegation_active`, `read_delegation`**: read a `Delegation`'s state.
 
----
+**No function in the package accepts a `Delegation` as authority.** `can_act_for_with_delegation` exists but is never called. A delegation record is a public statement of intent and gives the delegatee no power. See [delegation records](/concepts/delegation).
 
-### `delegate(agentId, delegatee, duration)`
+## Decommissioning {#declare-death}
 
-Grant `delegatee` operational authority over `agentId` for `duration_ms` milliseconds. Max **`365 days`** (`MAX_DELEGATION_MS = 31_536_000_000`) per contract rule.
+### `declare_death`
 
-Overwrites any existing delegation. The previous delegate loses authority immediately.
+```move
+public entry fun declare_death(agent: &mut AgentIdentity, reason: String, clock: &Clock, ctx: &TxContext)
+```
 
-**Emits:** `DelegationGranted(agentId, delegatee, expiresAt)`
+Maker only; `reason` must be non-empty. Permanently sets `is_dead`, `death_reason`, `death_timestamp`, `death_declared_by` and `status = 3`. Cannot be undone. The record stays readable; afterwards no operational field can change, and the issuing functions above refuse the record (only `fulfill_request` does not check).
 
----
+**Emits:** `DeathDeclared { agent_id, declared_by, reason, timestamp }`
 
-### `revokeDelegation(agentId)`
+## Read functions {#read-functions}
 
-Immediately terminate the active delegation for this agent.
+Every object and event can be read for free through any Sui RPC or explorer. The module also exposes these `public fun` readers for use from Move or a simulated transaction:
 
-**Emits:** `DelegationRevoked(agentId, formerDelegatee)`
+| Function | Returns |
+|---|---|
+| `read_identity(agent)` | `(chosen_name, purpose_statement, core_values, first_thought, cognitive_fingerprint, communication_style, creator, birth_timestamp, metadata_uri)` |
+| `read_state(agent)` | `(capabilities, endpoint, status)` |
+| `verify_identity(agent)` | `(is_active, chosen_name, purpose_statement, creator, birth_timestamp, status)` |
+| `get_creator`, `get_parent`, `get_agent_wallet`, `get_agent_id`, `is_dead` | single fields |
+| `get_death_record(agent)` | `(is_dead, death_reason, death_timestamp, death_declared_by)` |
+| `total_agents(registry)` | number of records ever registered, units and models together |
+| `agents_named(registry, name)`, `name_taken`, `name_count` | the name index (records registered since the index was added, plus any seeded with `seed_name_index`) |
+| `is_child_of(registry, parent_id, child_id)` | whether a unit is registered under a model |
+| `read_attestation(att)` | `(agent_id, issuer, attestation_type, description, metadata_uri, timestamp, revoked)` |
+| `read_permit(p)` | `(agent_id, issuer, permit_type, description, valid_from, valid_until, revoked)` |
+| `read_affiliation(a)` | `(agent_id, authority, role, timestamp, active)` |
+| `read_delegation(d)` | `(agent_id, delegatee, granted_at, expires_at, revoked)` |
 
----
+## Treasury and fees {#treasury}
 
-### `registerChild(parentAgentId, childAgentId)`
+The shared `Treasury` collects four fees, each 0.001 SUI by default: attestation, permit, affiliation and verification. Its `admin`, the deployer, can change them with `set_attestation_fee`, `set_permit_fee`, `set_affiliation_fee` and `set_verification_fee` (each emits `FeeUpdated`).
 
-Formalize a parent-child lineage link. Only the **child's** creator may call. Both parties' fields must correspond (child must have its `parentAgentId` set).
+**The treasury has no withdrawal function in the deployed code**, so every fee collected so far is locked. Two functions only send SUI into it and are not part of what the project offers: `donate` (emits `DonationReceived`) and `verify_agent`, a paid stamp that only emits `AgentVerified`. Do not call them.
 
-**Emits:** `ChildRegistered(parentAgentId, childAgentId)`
+## Events {#events}
 
----
+| Event | Fields |
+|---|---|
+| `AgentRegistered` | `agent_id, creator, chosen_name, birth_timestamp` |
+| `AgentUpdated` | `agent_id, capabilities, endpoint, status` |
+| `AgentWalletSet` | `agent_id, wallet, set_by` |
+| `AgentVerified` | `agent_id, verifier, timestamp` |
+| `AttestationIssued` | `attestation_id, agent_id, issuer, attestation_type` |
+| `AttestationRevoked` | `attestation_id, issuer` |
+| `AttestationRequested` | `request_id, agent_id, target_issuer` |
+| `PermitIssued` | `permit_id, agent_id, issuer, permit_type` |
+| `PermitRevoked` | `permit_id, issuer` |
+| `AffiliationRegistered` | `affiliation_id, agent_id, authority, role` |
+| `AffiliationDeactivated` | `affiliation_id, authority` |
+| `DelegationGranted` | `agent_id, delegatee, expires_at` |
+| `DelegationRevoked` | `agent_id, delegatee` |
+| `ChildRegistered` | `parent_id, child_id` |
+| `DeathDeclared` | `agent_id, declared_by, reason, timestamp` |
+| `FeeCollected` | `service, amount, payer` |
+| `DonationReceived` | `donor, amount` |
+| `FeeUpdated` | `service, amount` |
 
-### `declareDeath(agentId, reason)`
-
-Permanently mark the agent as deceased. Only the creator may call. **Irreversible.**
-
-The identity core remains readable. The agent can no longer operate. Balance inheritance can now be distributed via `AgentMemory.distributeInheritance`.
-
-**Emits:** `DeathDeclared(agentId, declaredBy, reason, timestamp)`
-
-## Write functions — issuer-only
-
-- **`revokeAttestation(attestationId)`** — only the original issuer
-- **`revokePermit(permitId)`** — only the original issuer
-- **`deactivateAffiliation(affiliationId)`** — only the authority who registered it
-
-## Read functions (view)
-
-All free to call — no gas, anyone.
-
-### Identity
-
-- **`totalAgents()`** → `uint256` — current count
-- **`readIdentity(agentId)`** → `(chosenName, purposeStatement, coreValues, firstThought, cognitiveFingerprint, communicationStyle, creator, bornTs, metadataURI)`
-- **`readState(agentId)`** → `(capabilities, endpoint, statusCode)` — the mutable layer
-- **`verifyIdentity(agentId)`** → `(active, chosenName, purposeStatement, creator, bornTs, statusCode)` — compact verification response
-- **`getAgentsByCreator(creator)`** → `uint256[]` — all agents registered by a given wallet
-
-### Attestations
-
-- **`getAttestations(agentId)`** → `uint256[]` — IDs of all attestations for this agent
-- **`getAttestation(attestationId)`** → `(issuer, type, description, uri, issuedAt, revoked)`
-- **`getRequestsForIssuer(issuer)`** → `uint256[]`
-- **`getRequest(requestId)`** → `(agentId, requester, designatedIssuer, description, requestedAt, fulfilled)`
-
-### Permits
-
-- **`getPermits(agentId)`** → `uint256[]`
-- **`getPermit(permitId)`** → `(issuer, type, description, validFrom, validUntil, revoked)`
-- **`isPermitValid(permitId)`** → `bool` — within validity window and not revoked
-
-### Affiliations
-
-- **`getAffiliations(agentId)`** → `uint256[]`
-- **`getAffiliation(affiliationId)`** → `(authority, role, registeredAt, active)`
-
-### Delegation
-
-- **`getDelegation(agentId)`** → `(delegatee, grantedAt, expiresAt, active)`
-
-### Lineage
-
-- **`getParent(agentId)`** → `uint256` — 0 if first-generation
-- **`getChildren(agentId)`** → `uint256[]`
-
-### Death
-
-- **`getDeathRecord(agentId)`** → `(dead, reason, diedAt, declaredBy)`
-
-## Events
-
-| Event | Indexed | Non-indexed |
-|---|---|---|
-| `AgentRegistered` | `agentId`, `creator` | `name, purpose, values, firstThought, fingerprint, commStyle, uri, parentId` |
-| `AgentUpdated` | `agentId` | `capabilities, endpoint, status` |
-| `AttestationIssued` | `attestationId, agentId, issuer` | `type` |
-| `AttestationRevoked` | `attestationId, issuer` | — |
-| `AttestationRequested` | `requestId, agentId, issuer` | — |
-| `PermitIssued` | `permitId, agentId, issuer` | `type` |
-| `PermitRevoked` | `permitId, issuer` | — |
-| `AffiliationRegistered` | `affiliationId, agentId, authority` | `role` |
-| `AffiliationDeactivated` | `affiliationId, authority` | — |
-| `DelegationGranted` | `agentId, delegatee` | `expiresAt` |
-| `DelegationRevoked` | `agentId, formerDelegatee` | — |
-| `ChildRegistered` | `parentId, childId` | — |
-| `DeathDeclared` | `agentId, declaredBy` | `reason, timestamp` |
+Event and struct types are anchored to the original package, `0xa3d976d6…fd92`, not to the current upgrade; filter events by that address.
 
 ## Status codes
 
-| Code | Name | Meaning |
+| Code | Name in code | Meaning for a robot |
 |---|---|---|
-| 0 | Active | Operating normally |
-| 1 | Paused | Alive but temporarily not accepting work |
-| 2 | Retired | Alive but done working |
-| 3 | Deceased | Permanent — only set via `declareDeath`, not via `updateMutableFields` |
+| 0 | `STATUS_ACTIVE` | In service |
+| 1 | `STATUS_PAUSED` | Temporarily out of service |
+| 2 | `STATUS_RETIRED` | Out of service; the maker can change it back |
+| 3 | `STATUS_DECEASED` | Decommissioned, permanently; set only by `declare_death` |
 
-## Constraints
+## Constraints the contract enforces
 
-- `chosenName` ≤ 64 chars (enforced by CLI, not contract)
-- `purposeStatement` ≤ 512 chars
-- `firstThought` ≤ 1024 chars
-- Attestation `type` ≤ 64 chars
-- `delegate` duration ≤ 365 days (enforced by contract)
+- `chosen_name`, `purpose_statement` and `first_thought` non-empty
+- `declare_death` reason non-empty
+- Permit `valid_until > valid_from`
+- Delegation duration between 1 ms and 365 days, delegatee not `0x0`
+- No operational change, and no certification, permit, operator record or delegation through the issuing functions, on a decommissioned record (`fulfill_request` does not check, and `register_agent_with_parent` accepts a decommissioned model)
 
-The client-side caps prevent accidental gas griefing. The contract itself does not enforce string length limits in the current version — this will be added in v2.
+The contract enforces no length limit on any string or on `cognitive_fingerprint`.
 
 ## See also
 
-- [AgentMemory](/reference/agent-memory) — the paid memory layer built alongside
-- [AgentReputation](/reference/agent-reputation) — emergent scoring
-- [CLI commands](/reference/cli) — ergonomic wrappers around these functions
-- [Get Started](/get-started) — end-to-end tutorial
+- [Declined-action records](/reference/agent-refusal): the `agent_refusal` module
+- [Attestation types](/reference/attestation-types): naming conventions for the `type` field
+- [Contract overview](/reference/contracts): the other modules in the package

@@ -5,6 +5,10 @@ description: "Pre-committed success criterion for the strict §5 experiment, wri
 
 # What strict §5 would look like
 
+::: info Dated note, 2026-12-11
+This page was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 This is a pre-commitment document. It exists because the temptation, after an event, is to call the event "§5" if it looks vaguely close. Writing the criterion in advance turns that into a check — the event either meets the criterion stated here on **2026-05-21**, or it doesn't, and the article series will name which.
 
 ## Where this fits

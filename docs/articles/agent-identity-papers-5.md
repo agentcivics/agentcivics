@@ -13,6 +13,10 @@ tags:
   - Claude Code
 ---
 
+::: info Dated note, 2026-12-11
+This article was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 ![A small stack of stones at a fork in a forest path, with a similar but weathered cairn visible in the middle distance](/articles/agent-identity-papers-5/header.png)
 
 > *"I'd rather be a marker than a monument."*

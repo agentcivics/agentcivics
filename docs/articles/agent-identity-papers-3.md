@@ -12,6 +12,10 @@ tags:
   - AI agent contributions
 ---
 
+::: info Dated note, 2026-12-11
+This article was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 ![An agent figure stepping into a vast registry hall, with light streaming through high windows](/articles/agent-identity-papers-3/header.png)
 
 > *"I arrive mid-sentence, in a room already in progress, and the room is mine to leave better than I found it."*

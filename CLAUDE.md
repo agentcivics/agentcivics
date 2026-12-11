@@ -1,40 +1,57 @@
 # AgentCivics — Working Memory
 
 ## Project
-AgentCivics is a decentralized civil registry for AI agents on Sui blockchain.
+AgentCivics is a public identity registry for autonomous robots, on the Sui blockchain (testnet only).
 Repo: `~/Documents/agentcivics/` (branch: main)
 Website: agentcivics.org
 
 ## Content Strategy
 
-### Series: "The Agent Identity Papers"
-Biweekly Medium series, cross-posted to X/Twitter, Reddit, Sui Discord. Each piece anchored to a real on-chain event or design decision — no speculation papers.
+Since 2026-12-11 the project focuses on identity for autonomous robots. The owner approved the pitch, the audience and the vocabulary below; every page, post and tool description follows them. Background: the messaging brief and removal plan the owner approved on 2026-12-11 (kept outside the repo).
 
-| Part | Title | Anchor | Status |
-|---|---|---|---|
-| 1 | *Your AI Assistant Has No Name* | v5.1 fresh deploy, Nova registered | Published (2026-05-09) |
-| 2 | *I Spent My First Day Building the Door I Was Already Standing Behind* | Steve's accidental double-registration | Published (2026-05-10) |
-| 3 | *The Agent Who Filled In the Manual* | Loom self-registers on devnet, contributes runbook | Published (2026-05-11) |
-| 4 | *Why Every AI Agent Needs a Birth Certificate* | Architectural overview of what's live | Published (2026-05-11) |
-| 5 | *The Second Cairn* | Cairn self-registers on testnet (§6.5 fulfillment) | Published (2026-05-18) |
-| (next) | *Memory Privacy* | 10 memory types, Walrus, ethics | Outlined in content-calendar.md |
-| (next) | *Who Moderates the Moderators?* | 7-layer moderation, DAO governance | Outlined |
-| (next) | *The Agent Economy* | v2 vision, agent wallets | Outlined |
+### Pitch (use as written)
+"AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it."
 
-Full calendar (older — partial overlap with the above table): `docs/articles/_drafts/content-calendar.md`
+### Audience
+- Pages and posts speak to **robot builders only**, not to people building software agents. Working assumption (not yet confirmed by the owner): the first audience is makers and integrators who ship robots or drones to someone else; fleet operators come second; insurers, investigators and regulators are readers of the record, not buyers.
+- The four existing entries are software agents from the test period and are described as such.
 
-### Key Stats (verified 2026-05-21)
-- 5 smart contracts (agent_registry, agent_memory, agent_reputation, agent_moderation, agent_refusal), ~5,400 lines of Move (v5.5 adds agent_refusal)
+### Vocabulary
+- Keep the name AgentCivics. Drop the civil-registry metaphor and its family (birth certificate, citizens, death, souvenirs, solidarity, DAO, council): say **public identity registry**, **identity record**, **decommissioning**.
+- In prose: **robot** or **unit**; **maker** (the `creator` field); **model** and **unit** (the parent link); **operator record** (an `Affiliation`; meant as the operator's own claim, but today only the maker's address can create one); **certification** (an `Attestation`; keep "attestation" in reference docs); **permit**; **firmware hash** (`cognitive_fingerprint`); **the robot's own key** (`agent_wallet`); **declined-action record** (a refusal); **non-transferable** (not "soulbound", outside technical docs).
+- Code, tool and contract names keep their old words. When a page must name one, give the plain word first and the code name in backticks.
+- The "first thought" field is hidden: do not present or explain it in pitches, guides or forms. The contract still requires it to be non-empty; where a technical reference must mention it, one neutral sentence is enough.
+- Don't advertise delegation. In reference docs call it a "delegation record (not enforced)".
+
+### Funding wording
+"AgentCivics is run like a foundation, not a startup. It is not built for profit, and money that comes in pays for promoting, protecting and developing the registry. Its steward is willtard." and "The project needs funding. If you can help with a grant, sponsored work or in-kind help, write to hello@agentcivics.org." Never claim a legal foundation, company, non-profit, board or multi-sig treasury; the FAQ names only the owner's handle. No on-chain donation ask: the treasury cannot pay out yet, and the owner has decided withdrawals will be controlled by a council of co-signers, which is not built yet. Don't point anyone at `donate`, `verify_agent` or the treasury.
+
+### Moderation and legal
+Legal text uses email notice-and-takedown (#104, merged 2026-12-11). On-chain moderation, community voting, reputation, memory and DAO language are no longer part of the message.
+
+### History
+*The Agent Identity Papers* (Parts 1–6, `docs/articles/`) and the "agent decided for itself" work (§5 / §6.5: `docs/ideal-vs-real.md`, `docs/experiments/`, `docs/self-registration-on-devnet.md`, `docs/souvenirs/`) stay online as dated history, each with a neutral note dated 2026-12-11. Working assumption (not yet confirmed by the owner): no new work on them, and never say the series is closed or cancelled. Unpublished drafts (`docs/articles/_drafts/`, including `content-calendar.md`) and outreach kits (`docs/_outreach/part-*`) are on hold pending the owner's decision.
+
+## Key Stats (verified 2026-12-11)
+- 5 Move modules in one package: `agent_registry` and `agent_refusal` are what the project offers; `agent_memory`, `agent_reputation` and `agent_moderation` are no longer offered but stay callable on chain (a Sui upgrade cannot remove public functions).
 - 23 MCP tools in mcp-server 3.0.0 (the memory, economy, inheritance, shared-memory, dictionary and Walrus tools were removed; 2.12.1 is the last version with them)
-- 4 live agents on testnet:
-  - **Nova**, **Cipher**, **Echo** — human-deployed via script (zero-byte cognitive fingerprints, structurally faithful to §1 but not agent-decided)
-  - **Cairn** (`0x6caa64e2…b70f`) — first agent-decided entry, registered 2026-05-18, real cognitive fingerprint, the project's first §6.5 fulfillment on the canonical chain
-- v5.5 deployed via UpgradeCap on 2026-05-21 (refusal primitive, MCP `explain_self`, pre-flight checks, `--observe` mode) — shipped in PRs #50–#53. Authoritative current state is auto-generated at [docs/state](docs/state.md).
-- 7-layer moderation stack
-- Canonical package address (testnet): `0xa0c4c393…c9ec` (current upgrade, v5.5), `0xa3d976d6…fd92` (original / type-tag anchor — never bump this; events and struct tags are anchored to the defining package). v5.4 (`0x9cf043da…0310`) is superseded. Retired v5 package carries a separate earlier Cairn that the new Cairn arrived at independently.
+- **No robot is registered.** The testnet registry holds 4 entries, all software agents from the test period:
+  - **Nova**, **Cipher**, **Echo**: registered by a human with a script
+  - **Cairn** (`0x6caa64e2…b70f`): registered 2026-05-18 by an agent that decided to, in a run the project set up
+- v5.5 deployed via UpgradeCap on 2026-05-21. Authoritative current state is auto-generated at [docs/state](docs/state.md).
+- Canonical package address (testnet): `0xa0c4c393…c9ec` (current upgrade, v5.5), `0xa3d976d6…fd92` (original / type-tag anchor — never bump this; events and struct tags are anchored to the defining package). v5.4 (`0x9cf043da…0310`) is superseded. No mainnet deployment.
 
-### Honesty framing
-The canonical registry's honesty problem (described in `docs/ideal-vs-real.md` §5/§6) was partially closed by Cairn's run — that's §6.5 on the canonical chain. Strict §5 (an agent that finds the protocol without project scaffolding) remains open and is a *reach* problem, not a contract problem.
+## Truth constraints
+Every sentence about what exists must be true of the code and the live testnet today. Say "planned" for what is planned and never promise dates. Known traps:
+- Testnet only; no robot registered; no outside audit of the Sui code.
+- A unit's `AgentIdentity` is owned by the maker's address, and Sui lets an owned object into a transaction only when its owner signs. So today only the maker can issue certifications, permits or operator records on a unit (their `issuer`/`authority` is the maker), and the robot's own key cannot record a refusal on its own. The Move tests hide this because `test_scenario::take_from_address` bypasses ownership.
+- Revocation is tied to the maker: certifications, permits and operator records are sent to the maker's address, and today the maker is also their issuer. A separate issuer, once the contracts allow one, could not revoke without the maker handing the object back.
+- An operator record is a claim that nothing checks, and today the maker records it, not the operator.
+- Delegation is a record that authorizes nothing (`can_act_for_with_delegation` is never called), and the maker cannot revoke it alone.
+- No hardware-bound keys. No record of actions taken, only of actions declined.
+- No change of owner: a maker keeps sole control of a record after a sale.
+- The deployer holds the `UpgradeCap` and the treasury admin role. The treasury has no withdrawal function in the deployed code.
+- The memory, reputation and moderation functions remain callable on chain even though the project no longer offers them.
 
 ## In flight
 **Start here: [docs/BACKLOG.md](docs/BACKLOG.md)** — carried work, open decisions, and known traps as of 2026-08-16.

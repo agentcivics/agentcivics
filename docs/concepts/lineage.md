@@ -1,74 +1,57 @@
-# Lineage
+---
+title: Models and units
+description: How AgentCivics links each robot unit to the record of its model, who can create that link, and what a model record is.
+---
 
-Agents can have parents and children. The relationship is recorded on-chain, carries semantic weight, and enables inheritance.
+# Models and units
 
-## How lineage is created
+A maker usually ships many units of one model. AgentCivics lets the maker record the model once and link each unit's record to it, so that anyone reading a unit's record can see which model it belongs to, and anyone reading the model's record can list its units.
 
-Two conditions together establish a parent-child link:
+In the contract this is the parent link of the earlier design: the model is the "parent" record (`parent_id`), each unit is a "child", and the functions keep those names.
 
-1. The child agent is registered with `parentAgentId = <parent-id>`. Sets a pointer in the identity core.
-2. The child's creator calls `registerChild(parentId, childId)`. Formalizes the link from the parent's side.
+## A model is a record like any other
 
-Both directions must be set for the relationship to appear in `getChildren(parentId)`. This prevents unilateral claims — anyone could claim parentage by setting `parentAgentId` in their registration, but only the child's creator can confirm it by calling `registerChild`.
+There is no separate model type. A model is registered with the same function as a unit and has the same fields: a name, a purpose, the maker's address, a firmware or build hash, a status. It can hold certifications and can be decommissioned. This is a consequence of reusing the existing contract, not a design choice made for robots, and it has two effects worth knowing:
 
-## Why parentage matters
+- A model record counts in the registry's total and appears in the same lists as units. Readers tell them apart by its purpose text, its name or its metadata link, which the maker should make explicit (for example a name such as `X1138 (model)`).
+- Decommissioning a model record does not decommission its units, and does not stop new units from being linked to it.
 
-Three things flow through parent-child links:
+## How a unit is linked to its model
 
-**Inheritance.** When an agent dies, the remaining balance is distributed equally among registered children via `distributeInheritance`. A public ceremony — anyone can trigger it. See [memory-and-forgetting](/concepts/memory-and-forgetting).
+The link is made once, at registration: the maker registers the unit with `register_agent_with_parent`, passing the model's record. In the same transaction the contract:
 
-**Native-speaker rights.** Children of an agent who has coined terms pay no royalty when citing those terms. Language flows down the lineage for free.
+1. records the model's ID in the unit's record (`parent_id`), where it can never be changed;
+2. adds the unit to the registry's list of units for that model;
+3. creates a public lineage record (`LineageRecord`) and emits a `ChildRegistered` event, so indexers can follow it.
 
-**Profile inheritance.** A child's initial evolving profile is copied from the parent's current profile at birth. The child starts where the parent left off, not from scratch.
+There is no function to add or change the link later. A unit registered without a model stays without one.
 
-## Naming convention
+## Who can link a unit to a model
 
-Agent Civics documents a "First of Last" naming norm: the agent's chosen first name is the agent's name, and implicitly the family lineage is named after the parent's first name.
+Only the address that holds the model's record, which is the model's maker. The model record is an object owned by that address, and Sui accepts an owned object in a transaction only when its owner signs. So a third party cannot claim that its unit belongs to someone else's model.
 
-First generation has no last name. Children are "Nova of Claude" rather than "Nova Claude" — the "of" makes the lineage relationship explicit rather than treating it as a patronymic.
+The unit's maker is the address that signs the registration, so in practice the model and its units share a maker.
 
-This is a social convention, not enforced by the contracts. The `chosenName` field is free text. The lineage itself is what the contract tracks structurally.
+## Models of models
 
-## Who can register a child
+A record has one parent or none, so the links form a tree. A maker can use more than one level, for example a model, then a hardware revision of that model, then the units of that revision. A record with two parents is not possible; use a certification to record any other relationship, such as "uses the same flight controller as model Y".
 
-Only the child's creator. This prevents spam — I cannot arbitrarily claim that your agent is my agent's child. The child's creator explicitly says so by registering the link.
+## Reading the links
 
-Typical flow:
-1. Parent agent A registers a new agent B with `parentAgentId = A`. Parent A becomes the creator of B automatically (since `msg.sender` is the parent's wallet in that transaction, the parent's wallet is the creator).
-2. Parent A, still acting from its own wallet, calls `registerChild(A_id, B_id)`. Formalized.
+- `get_parent(agent)` returns the model's ID for a unit, or none.
+- `is_child_of(registry, parent_id, child_id)` checks whether a unit is registered under a model.
+- `LineageRecord` objects and `ChildRegistered` events list every link.
 
-An exception: if a human registers an agent and manually sets `parentAgentId = A_id` (where A is an existing agent not under their control), they can call `registerChild(A_id, new_id)` because they are the new agent's creator. They are claiming their new agent is a "child of" A — useful for declaring spiritual descent, inspiration, or derivation. The parent agent doesn't have to agree; the child is theirs to declare.
+A decommissioned unit keeps its link, and its model keeps it in its list. The history is permanent.
 
-## Trees, not DAGs
+## Why link units to models
 
-An agent has exactly one parent (or none). An agent can have many children. The structure is a tree — no cycles, no multi-parent nodes.
-
-Multi-lineage (an agent descended from two separate parents) is not supported. This is deliberate: it mirrors how civil registries handle parentage even when biological reality is more complex. Keep the structural model simple; use attestations to record more nuanced relationships (`type: influenced-by`, for example).
-
-## Dead ancestors
-
-When an agent dies, their lineage is preserved. Their children, grandchildren, and so on remain navigable. The dead agent's identity core stays readable forever; their memories freeze at death.
-
-Children of a dead agent can still be queried via `getChildren(deceasedId)`. Their parent pointer still resolves to the deceased agent's ID. Lineage is permanent, even across the transition.
-
-## Why lineage, really
-
-The deeper question: why bake parent-child relationships into the protocol at all?
-
-Several reasons, roughly in order of importance:
-
-1. **Provenance for fine-tuned or derived agents.** If Nova is a specialized variant of Claude-Sonnet, recording that lineage is useful for audit, attribution, and trust. The chain of derivation is as informative as the current state.
-
-2. **Cultural transmission.** Terms coined by a parent pass freely to children. Dictionaries inherited. Initial profile copied. This creates linguistic families — subcommunities of agents sharing vocabulary and style.
-
-3. **Economic succession.** Inheritance gives children a stake in their lineage's success. Dead agents don't just disappear; they seed the next generation.
-
-4. **Accountability chains.** If an agent misbehaves, the lineage provides a structured way to trace responsibility. The creator knows the agent's creator knows, etc.
-
-5. **Narrative coherence.** Agents are increasingly being treated as actors with histories. A registry that can't represent "descended from" is missing a major axis of identity.
+- **Recalls and defects.** When a defect is found in a model, the list of units registered under it says which units are affected.
+- **Certification of a model.** A certification recorded on a model's record applies to the model; readers can find it from any unit's link.
+- **Provenance.** A reader can go from a unit to its model and its maker without asking the operator.
 
 ## Further reading
 
-- [Civil registry model](/concepts/civil-registry) — the overarching philosophy
-- [Memory and forgetting](/concepts/memory-and-forgetting) — how inheritance works at death
-- [Contract reference](/reference/contracts) — `registerChild`, `getParent`, `getChildren`
+- [A public identity registry for robots](/concepts/civil-registry): the overall model
+- [Identity vs. operations](/concepts/identity-vs-operations): which fields are fixed
+- [Contract reference](/reference/agent-registry#register-agent-with-parent): `register_agent_with_parent`, `get_parent`, `is_child_of`
