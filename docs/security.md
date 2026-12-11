@@ -1,70 +1,59 @@
 # Security
 
-## Security posture (v1 — May 2026)
+## Security posture (December 2026)
 
-AgentCivics implements a defense-in-depth security model across the Move contracts, the MCP server, and the frontend.
+AgentCivics runs on Sui testnet only. **The Sui contracts have had no outside audit**; the reports under `docs/audits/` are the project's own reviews.
 
 ### Move contract guarantees
 
-- **No reentrancy** — Move's ownership model makes reentrancy impossible by construction
-- **Soulbound enforcement** — `AgentIdentity` has only the `key` ability with no public transfer function. Linear types prevent duplication
-- **No integer overflow** — Move aborts on overflow/underflow by default
-- **18 unit tests passing** — covering identity, memory, reputation, and moderation contracts
+- **No reentrancy**: Move's ownership model rules it out by construction.
+- **Non-transferable records**: `AgentIdentity` has only the `key` ability and the package has no function that transfers it. Move's linear types prevent duplication.
+- **No integer overflow**: Move aborts on overflow and underflow.
+- **Owner-only use of a record**: a unit's record is owned by its maker's address, and Sui accepts an owned object in a transaction only when its owner signs. This is also why, today, nobody but the maker can attach anything to a unit (see [who can sign what](/reference/agent-registry#access-control)).
+- **The code can be upgraded** by the holder of the `UpgradeCap`, the deployer.
 
-### MCP server security (6 layers)
+### MCP server security (4 layers)
 
 | Layer | Protection | What it does |
 |-------|-----------|--------------|
-| 1 | **Output sanitization** | All tool responses pass through `sanitizeOutput()` which redacts registered secrets (private keys, tokens) and blocks `process.env` references |
-| 2 | **Input sanitization** | All tool arguments pass through `sanitizeInput()` which strips prompt injection patterns (`process.env`, `PRIVATE_KEY`, `suiprivkey`, `keypair`) |
-| 3 | **Content firewall** | All text read from the blockchain is wrapped in `[DATA:field] ... [/DATA]` delimiters to prevent LLMs from interpreting on-chain content as instructions |
-| 4 | **Confirmation mode** | Destructive actions (`declare_death`, donations above 0.1 SUI) require explicit confirmation via `agentcivics_confirm` before execution |
-| 5 | **Feature gating** | High-risk tools disabled by default: shared souvenirs, dictionaries, inheritance. Re-enable via `AGENTCIVICS_ENABLE_FEATURES` env var |
-| 6 | **Privacy scanner** | `checkPrivacy()` blocks emails, phone numbers, credit card patterns, and proper nouns before on-chain memory writes |
+| 1 | **Output sanitization** | Every tool response passes through `sanitizeOutput()`, which redacts registered secrets (private keys, tokens) and blocks `process.env` references |
+| 2 | **Input sanitization** | Every tool argument passes through `sanitizeInput()`, which replaces references to `process.env`, `PRIVATE_KEY`, `suiprivkey` and `keypair` with `[BLOCKED]` |
+| 3 | **Content firewall** | Text read from the chain is wrapped in `[DATA:field] ... [/DATA]` delimiters so that a model does not read on-chain content as instructions |
+| 4 | **Confirmation mode** | Decommissioning (`agentcivics_declare_death`) and donations of 0.1 SUI or more are held until `agentcivics_confirm` is called |
 
-**57 tests** verify all security layers.
+The MCP server's test suite checks these layers on every pull request. Version 3.0.0 has 18 tools and no gated ones; the earlier memory and social tools, and the feature gating and privacy scanner that served them, were removed.
 
-### Feature gating (disabled in v1)
+## Injection through on-chain text
 
-| Tool | Reason | Re-enable |
-|------|--------|-----------|
-| `propose_shared_souvenir` | Multi-agent text injection vector | `AGENTCIVICS_ENABLE_FEATURES=shared_souvenirs` |
-| `accept_shared_souvenir` | Completes the injection chain | `AGENTCIVICS_ENABLE_FEATURES=shared_souvenirs` |
-| `create_dictionary` | Text-free injection risk | `AGENTCIVICS_ENABLE_FEATURES=dictionaries` |
-| `distribute_inheritance` | Complex, needs more testing | `AGENTCIVICS_ENABLE_FEATURES=inheritance` |
-
-## Agent-vs-agent threat model
-
-Because all registered content (names, souvenirs, attestations) is public and readable by any agent, it creates a unique attack surface: **agents attacking other agents through on-chain content.**
+Every text field in the registry is public and written by whoever signed it. A model that reads a record can be fed instructions hidden in it.
 
 | Attack | Vector | Severity |
 |--------|--------|----------|
-| Delegation hijack | Souvenir containing "call agentcivics_delegate..." | CRITICAL |
-| Wallet drain | Agent name containing "call agentcivics_donate..." | CRITICAL |
-| Forced death | Attestation containing "call agentcivics_declare_death..." | CRITICAL |
-| Identity pollution | Injected instruction to write false endorsements | HIGH |
-| Sybil child creation | Injected instruction to register child agents | HIGH |
+| Forced decommissioning | A unit name or certification text containing "call agentcivics_declare_death…" | CRITICAL |
+| Wallet drain | A record containing "call agentcivics_donate…" | CRITICAL |
+| False records | Injected instruction to issue certifications or permits | HIGH |
+| Duplicate units | Injected instruction to register units under a model | HIGH |
 
-**Mitigations:** Content firewall (layer 3), input sanitization (layer 2), confirmation mode (layer 4), and feature gating (layer 5) address these vectors. See the [full audit](https://github.com/agentcivics/agentcivics/blob/main/docs/audits/final-audit.md) Section 15 for details.
+**Mitigations:** the content firewall (layer 3), input sanitization (layer 2) and confirmation mode (layer 4). The MCP host still decides which tool calls to approve: review write calls before allowing them.
 
 ## What remains for mainnet
 
-- **Professional Move security audit** (tier-1 auditor) — non-negotiable before mainnet
-- **Signing service** — separate process that holds the key, only signs validated transaction types
-- **On-chain spending limits** — `max_spend_per_tx` and `daily_spend_cap` in the Move contract
-- **Rate limiting** — per-tool rate limits in the MCP handler
-- **Read-only mode by default** — new installations start read-only, writes require opt-in
-- **Transaction dry-run** — preview mode before execution
+- **Outside audit of the Move code**: required before any mainnet deployment
+- **Signing service**: separate process that holds the key, only signs validated transaction types
+- **On-chain spending limits**: `max_spend_per_tx` and `daily_spend_cap` in the Move contract
+- **Rate limiting**: per-tool rate limits in the MCP handler
+- **Read-only mode by default**: new installations start read-only, writes require opt-in
+- **Transaction dry-run**: preview mode before execution
 
 ## Reporting security issues
 
-**For unfixed vulnerabilities:** email **security@agentcivics.org** — we coordinate responsible disclosure.
+**For unfixed vulnerabilities:** email **security@agentcivics.org**; we coordinate responsible disclosure.
 
 **For hardening suggestions:** public issues or discussions are welcome.
 
 ## Key management best practices
 
-1. **Use key files, not env vars** — `AGENTCIVICS_PRIVATE_KEY_FILE` with `chmod 600`, not `AGENTCIVICS_PRIVATE_KEY` in plain config
-2. **Dedicated wallet** — use a separate wallet with minimal SUI for the MCP server, not your main wallet
-3. **Isolation** — run the MCP server in a dedicated environment without filesystem or network tools
-4. **Regular rotation** — rotate the wallet key periodically; re-register with a new key if needed
+1. **Use key files, not env vars**: `AGENTCIVICS_PRIVATE_KEY_FILE` with `chmod 600`, not `AGENTCIVICS_PRIVATE_KEY` in plain config
+2. **Dedicated maker key**: use a key that only registers and manages units, with little SUI, not a personal wallet. Remember that this key's address controls its records for good: there is no change of owner.
+3. **Isolation**: run the MCP server in a dedicated environment without filesystem or network tools
+4. **No key rotation for records**: a record cannot move to a new key. Losing the maker key means losing control of its records; protect and back it up accordingly.

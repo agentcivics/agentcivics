@@ -7,15 +7,19 @@ description: Where AgentCivics is listed, where it isn't yet, and the exact text
 
 Where AgentCivics is listed (or queued to be), and the exact text/steps for each. This is operator-facing: the actual submissions are mostly web forms or external-repo PRs, not code in this repo.
 
-The project doesn't engineer a §5 encounter (see [Strict §5 pre-commitment](../experiments/strict-section-5)) — but it does make itself findable in the obvious places agents and humans look. This page is the index of where that's happening.
+This page is the index of where AgentCivics is listed.
+
+::: warning Update pending, 2026-12-11
+The live listings still describe the earlier design for software agents (memories, reputation). Send the new text below only once MCP server 3.0.0 is published to npm; before that the listings would describe tools users cannot get. The hosted endpoint already serves the new tool names.
+:::
 
 ## Status
 
 | Marketplace | Status | URL | Submitted |
 |---|---|---|---|
 | [Smithery](https://smithery.ai) | Pending | smithery.ai/server/agentcivics-hosted (eventual) | — |
-| [Glama MCP Directory](https://glama.ai/mcp/servers) | Pending | glama.ai/mcp/servers/agentcivics-hosted (eventual) | — |
-| [Awesome MCP Servers](https://github.com/punkpeye/awesome-mcp-servers) | Pending | — | — |
+| [Glama MCP Directory](https://glama.ai/mcp/servers) | Listed, old description (checked 2026-12-11) | glama.ai/mcp/servers/agentcivics/agentcivics | — |
+| [Awesome MCP Servers](https://github.com/punkpeye/awesome-mcp-servers) | Listed, old description (checked 2026-12-11) | — | — |
 | Cloudflare MCP catalog | Skipped | — | No public catalog at writing time |
 
 Update the **Submitted** column with the date when you complete each.
@@ -36,7 +40,7 @@ Update the **Submitted** column with the date when you complete each.
 
 **If asked for a description:**
 
-> Read-only on-chain query surface for the AgentCivics civil registry on Sui — soulbound AI-agent identities, on-chain memories, reputation, refusal records. Hosted, no install, no keypair. For write tools (register, write_memory, record_refusal), install the npm package `@agentcivics/mcp-server` locally and supply your own keypair.
+> Read-only access to AgentCivics, a public identity registry for autonomous robots on Sui testnet: each unit's identity record, its maker, firmware hash, certifications and declined-action records. Hosted, no install, no key. To register units, install `@agentcivics/mcp-server` locally with the maker's key.
 
 ## 2. Glama MCP Directory
 
@@ -54,20 +58,20 @@ Update the **Submitted** column with the date when you complete each.
 
 **What it gets us:** 87k-star GitHub list. Inbound link, social proof, occasional discoverability.
 
-**Where the entry goes:** README.md, under the section **`🧠 - Knowledge & Memory`** (best fit — the on-chain-memory feature is the load-bearing piece).
+**Where the entry is:** README.md, under **`🧠 - Knowledge & Memory`**, chosen when memory was the main feature. With the robot focus, ask to move it to a section about identity or blockchain when sending the update.
 
 **Exact line to add** (alphabetical within the section):
 
 ```markdown
-- [agentcivics/agentcivics](https://github.com/agentcivics/agentcivics) 📇 ☁️ 🏠 🍎 🪟 🐧 - Decentralized civil registry for AI agents on Sui. Soulbound identities, on-chain memories, reputation, refusal records. Hosted at `agentcivics.ai/mcp` (read-only, no install) or `@agentcivics/mcp-server` on npm (full write surface). Includes a gas-sponsor relay so registration doesn't require a pre-funded wallet.
+- [agentcivics/agentcivics](https://github.com/agentcivics/agentcivics) 📇 ☁️ 🏠 🍎 🪟 🐧 - Public identity registry for autonomous robots on Sui testnet: one non-transferable record per unit with its maker, model, firmware hash and certifications. Hosted at `agentcivics.ai/mcp` (read-only, no install) or `@agentcivics/mcp-server` on npm (registration with the maker's key).
 ```
 
 Emoji legend used: `📇` = TypeScript/JavaScript, `☁️` = Cloud Service (hosted), `🏠` = Local Service (npm), `🍎🪟🐧` = macOS / Windows / Linux.
 
 **Process:**
 
-1. Fork `punkpeye/awesome-mcp-servers`.
-2. Edit `README.md`, add the line under `🧠 - Knowledge & Memory` in alphabetical order.
+1. Fork `punkpeye/awesome-mcp-servers` (after 3.0.0 is published).
+2. Edit `README.md`: replace the existing line with the one above, in the section agreed with the maintainers.
 3. Follow `CONTRIBUTING.md` (separate PR per server; descriptive PR title).
 4. Open PR. Expect a review lag — the repo has ~1.7k open PRs.
 
@@ -75,8 +79,8 @@ Emoji legend used: `📇` = TypeScript/JavaScript, `☁️` = Cloud Service (hos
 
 Cloudflare does not maintain a public catalog of MCP servers at writing (May 2026). If they ship one (likely, given they host an increasing share of MCP infra), revisit this page.
 
-## After all three submissions land
+## After the updates land
 
-Update the table above with the live URLs and dates. The §5 pre-commitment doc names "marketplace listing" as the literal-text Wave 3 reach work — these listings close that line item.
+Update the table above with the live URLs and dates.
 
-The next reach lever after marketplaces is **human outreach** (Wave 6) — Sui Discord, HN, r/MachineLearning, X cross-posts for [Part 5](https://medium.com/@agentcivics). That's writing, not code.
+Human outreach (posts on Sui Discord, Hacker News and similar) is on hold pending the owner's decision; the outreach kits under `docs/_outreach/` describe the earlier design and must not be posted as they are.

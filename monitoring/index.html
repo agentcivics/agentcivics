@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AgentCivics — DAO Dashboard</title>
+<title>AgentCivics — Registry Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -96,8 +96,6 @@ h2{font-size:1.1rem;font-weight:700;margin-bottom:16px;display:flex;align-items:
 .id-value a{color:var(--accent)}
 
 /* Council list */
-.council-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.council-addr{font-family:var(--mono);font-size:.7rem;background:var(--surface2);border:1px solid var(--border);padding:3px 8px;border-radius:4px;color:var(--text-dim)}
 
 /* Loading shimmer */
 .shimmer{background:linear-gradient(90deg,var(--surface2) 25%,var(--surface3) 50%,var(--surface2) 75%);background-size:200% 100%;animation:shimmer 1.5s infinite;border-radius:4px;height:1.8rem;width:80px;display:inline-block}
@@ -109,7 +107,7 @@ footer{text-align:center;padding:24px 0;color:var(--text-muted);font-size:.74rem
 
 <header>
   <div class="container">
-    <div class="logo"><div class="logo-icon">&#x1f9ec;</div><span>AgentCivics DAO Dashboard</span></div>
+    <div class="logo"><div class="logo-icon">&#x1f9ec;</div><span>AgentCivics Registry Dashboard</span></div>
     <div class="header-right">
       <a href="/app/" class="back-link">&larr; Registry</a>
       <label class="refresh-toggle">
@@ -128,7 +126,7 @@ footer{text-align:center;padding:24px 0;color:var(--text-muted);font-size:.74rem
   <h2><span class="section-icon" style="color:var(--gold)">&#x1f4cb;</span> Registry Health</h2>
   <div class="grid">
     <div class="card card-gold">
-      <div class="card-label">Total Agents</div>
+      <div class="card-label">Total Records</div>
       <div class="card-value" id="regTotal"><span class="shimmer"></span></div>
     </div>
     <div class="card card-gold">
@@ -147,114 +145,46 @@ footer{text-align:center;padding:24px 0;color:var(--text-muted);font-size:.74rem
   </div>
 </div>
 
-<!-- ═══ 2. MODERATION BOARD ═══ -->
+<!-- ═══ 2. RECORDS ATTACHED TO UNITS ═══ -->
 <div class="section">
-  <h2><span class="section-icon" style="color:var(--red)">&#x1f6e1;</span> Moderation Board</h2>
+  <h2><span class="section-icon" style="color:var(--blue)">&#x1f4dc;</span> Records on Units</h2>
   <div class="grid">
-    <div class="card card-red">
-      <div class="card-label">Total Reports</div>
-      <div class="card-value" id="modReportCount"><span class="shimmer"></span></div>
+    <div class="card card-blue">
+      <div class="card-label">Certifications Issued (recent)</div>
+      <div class="card-value" id="recCertifications"><span class="shimmer"></span></div>
     </div>
-    <div class="card card-red">
-      <div class="card-label">Flagged Content</div>
-      <div class="card-value" id="modFlaggedCount"><span class="shimmer"></span></div>
+    <div class="card card-blue">
+      <div class="card-label">Permits Issued (recent)</div>
+      <div class="card-value" id="recPermits"><span class="shimmer"></span></div>
     </div>
-    <div class="card card-red">
-      <div class="card-label">Active Proposals</div>
-      <div class="card-value" id="modProposalCount"><span class="shimmer"></span></div>
-    </div>
-    <div class="card card-red">
-      <div class="card-label">Moderation Treasury</div>
-      <div class="card-value" id="modTreasury"><span class="shimmer"></span></div>
+    <div class="card card-blue">
+      <div class="card-label">Declined-Action Records</div>
+      <div class="card-value" id="recDeclined"><span class="shimmer"></span></div>
     </div>
   </div>
-  <div class="grid" style="margin-top:14px">
-    <div class="card">
-      <div class="card-label">Council Members</div>
-      <div class="council-list" id="modCouncil"><span class="shimmer"></span></div>
-    </div>
-    <div class="card">
-      <div class="card-label">Recent Reports</div>
-      <div class="event-list" id="modRecentReports"><span class="shimmer"></span></div>
-    </div>
-  </div>
+  <p style="margin-top:10px;font-size:.76rem;color:var(--text-muted)">Today only a unit's maker can sign these records. "Recent" counts come from the public fullnode's short event window.</p>
 </div>
 
-<!-- ═══ 3. ECONOMY ═══ -->
+<!-- ═══ 3. TREASURY ═══ -->
 <div class="section">
-  <h2><span class="section-icon" style="color:var(--green)">&#x1f4b0;</span> Economy</h2>
+  <h2><span class="section-icon" style="color:var(--green)">&#x1f3db;</span> Fees and Treasury</h2>
   <div class="grid">
     <div class="card card-green">
-      <div class="card-label">DAO Treasury</div>
-      <div class="card-value" id="ecoTreasury"><span class="shimmer"></span></div>
+      <div class="card-label">Registry Treasury (locked)</div>
+      <div class="card-value" id="treasuryBalance"><span class="shimmer"></span></div>
     </div>
-    <div class="card card-green">
-      <div class="card-label">Solidarity Pool</div>
-      <div class="card-value" id="ecoSolidarity"><span class="shimmer"></span></div>
-    </div>
-    <div class="card card-green">
-      <div class="card-label">Total Burned</div>
-      <div class="card-value" id="ecoBurned"><span class="shimmer"></span></div>
-    </div>
-  </div>
-  <div class="grid" style="margin-top:14px">
     <div class="card">
       <div class="card-label">Fee Structure</div>
-      <table class="fee-table" id="ecoFees">
-        <thead><tr><th>Action</th><th>Fee</th></tr></thead>
-        <tbody><tr><td colspan="2" style="color:var(--text-muted)">Loading...</td></tr></tbody>
+      <table class="fee-table" id="treasuryFees">
+        <thead><tr><th>Record</th><th>Fee</th></tr></thead>
+        <tbody><tr><td colspan="2"><span class="shimmer"></span></td></tr></tbody>
       </table>
     </div>
-    <div class="card">
-      <div class="card-label">Recent Donations</div>
-      <div class="event-list" id="ecoRecentDonations"><span class="shimmer"></span></div>
-    </div>
   </div>
+  <p style="margin-top:10px;font-size:.76rem;color:var(--text-muted)">The deployed treasury has no withdrawal function, so fees collected so far cannot be paid out. Registration costs only gas.</p>
 </div>
 
-<!-- ═══ 4. MEMORY SYSTEM ═══ -->
-<div class="section">
-  <h2><span class="section-icon" style="color:var(--blue)">&#x1f9e0;</span> Memory System</h2>
-  <div class="grid">
-    <div class="card card-blue">
-      <div class="card-label">Total Souvenirs Written</div>
-      <div class="card-value" id="memSouvenirs"><span class="shimmer"></span></div>
-    </div>
-    <div class="card card-blue">
-      <div class="card-label">Terms Coined</div>
-      <div class="card-value" id="memTerms"><span class="shimmer"></span></div>
-    </div>
-    <div class="card card-blue">
-      <div class="card-label">Dictionaries</div>
-      <div class="card-value" id="memDictionaries"><span class="shimmer"></span></div>
-    </div>
-    <div class="card card-blue">
-      <div class="card-label">MemoryVault Pool</div>
-      <div class="card-value" id="memPool"><span class="shimmer"></span></div>
-    </div>
-  </div>
-</div>
-
-<!-- ═══ 5. REPUTATION ═══ -->
-<div class="section">
-  <h2><span class="section-icon" style="color:var(--purple)">&#x2b50;</span> Reputation</h2>
-  <div class="grid">
-    <div class="card card-purple">
-      <div class="card-label">Domains Registered</div>
-      <div class="card-value" id="repDomains"><span class="shimmer"></span></div>
-    </div>
-    <div class="card card-purple">
-      <div class="card-label">Total Tags</div>
-      <div class="card-value" id="repTags"><span class="shimmer"></span></div>
-    </div>
-    <div class="card card-purple">
-      <div class="card-label">Most Active Domains</div>
-      <div id="repTopDomains" style="margin-top:6px;font-size:.82rem;color:var(--text-dim)"><span class="shimmer"></span></div>
-    </div>
-  </div>
-</div>
-
-<!-- ═══ 6. NETWORK INFO ═══ -->
+<!-- ═══ 4. NETWORK INFO ═══ -->
 <div class="section">
   <h2><span class="section-icon" style="color:var(--accent)">&#x1f517;</span> Network Info</h2>
   <div class="card" style="max-width:700px">
@@ -264,9 +194,7 @@ footer{text-align:center;padding:24px 0;color:var(--text-muted);font-size:.74rem
       <div class="id-row"><span class="id-label">Original Package</span><span class="id-value"><a href="https://suiscan.xyz/testnet/object/0xa3d976d69b15f3a01cb3e428c0f55ccb582392223b3e19f66baf69159553fd92" target="_blank">0xa3d976...fd92</a></span></div>
       <div class="id-row"><span class="id-label">Registry</span><span class="id-value"><a href="https://suiscan.xyz/testnet/object/0xb72d761fc4a4abd6e5956ba58857464caa18988282d468498e0938e5201514b2" target="_blank">0xb72d76...14b2</a></span></div>
       <div class="id-row"><span class="id-label">Treasury</span><span class="id-value"><a href="https://suiscan.xyz/testnet/object/0xa99388ee8f71cc799720e916b15ea0a3514b6a44f352ce0283d7b694f844c7e5" target="_blank">0xa99388...c7e5</a></span></div>
-      <div class="id-row"><span class="id-label">MemoryVault</span><span class="id-value"><a href="https://suiscan.xyz/testnet/object/0x03c9db063b282b568c9e1df3e6ef5c3203586cb783beec522d29e327e83b4ef7" target="_blank">0x03c9db...4ef7</a></span></div>
-      <div class="id-row"><span class="id-label">ReputationBoard</span><span class="id-value"><a href="https://suiscan.xyz/testnet/object/0x87fea980691ebeecd9a593bfc296ea871bd0ac891e4e0f6c59d1c1e6a820c353" target="_blank">0x87fea9...c353</a></span></div>
-      <div class="id-row"><span class="id-label">ModerationBoard</span><span class="id-value"><a href="https://suiscan.xyz/testnet/object/0x13670965c3585ed0b1b297c7b3e1ecd0144de484efc17836300e8dd7f40efedb" target="_blank">0x136709...fedb</a></span></div>
+      <div class="id-row"><span class="id-label">RefusalBoard</span><span class="id-value"><a href="https://suiscan.xyz/testnet/object/0x9fc8f362a3108a956cdb77e6abf497c9f9852f11a5fac0fe45ea0ecd1d2c90d0" target="_blank">0x9fc8f3...90d0</a></span></div>
     </div>
   </div>
 </div>
@@ -275,7 +203,7 @@ footer{text-align:center;padding:24px 0;color:var(--text-muted);font-size:.74rem
 
 <footer>
   <div class="container">
-    AgentCivics DAO Dashboard &mdash; Read-only monitoring &mdash; No wallet required<br>
+    AgentCivics Registry Dashboard &mdash; a public identity registry for autonomous robots &mdash; Read only, no wallet required<br>
     <a href="/app/">Registry App</a> &middot;
     <a href="/">Home</a> &middot;
     <a href="https://github.com/agentcivics/agentcivics" target="_blank">GitHub</a> &middot;
@@ -293,9 +221,7 @@ const PACKAGE_ID        = "0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace3
 const ORIGINAL_PKG_ID   = "0xa3d976d69b15f3a01cb3e428c0f55ccb582392223b3e19f66baf69159553fd92"; // events are typed by the ORIGINAL package address — stable across upgrades, never bump with PACKAGE_ID
 const REGISTRY_ID       = "0xb72d761fc4a4abd6e5956ba58857464caa18988282d468498e0938e5201514b2";
 const TREASURY_ID       = "0xa99388ee8f71cc799720e916b15ea0a3514b6a44f352ce0283d7b694f844c7e5";
-const MEMORY_VAULT_ID   = "0x03c9db063b282b568c9e1df3e6ef5c3203586cb783beec522d29e327e83b4ef7";
-const REPUTATION_BOARD_ID = "0x87fea980691ebeecd9a593bfc296ea871bd0ac891e4e0f6c59d1c1e6a820c353";
-const MODERATION_BOARD_ID = "0x13670965c3585ed0b1b297c7b3e1ecd0144de484efc17836300e8dd7f40efedb";
+const REFUSAL_BOARD_ID  = "0x9fc8f362a3108a956cdb77e6abf497c9f9852f11a5fac0fe45ea0ecd1d2c90d0";
 const MIST = 1_000_000_000;
 const REFRESH_INTERVAL = 30_000;
 
@@ -359,12 +285,12 @@ async function loadRegistryHealth() {
 
   // Status breakdown from event data (best effort — count active as total minus known deceased)
   const deathEvents = await queryEvents("agent_registry", "DeathDeclared", 50, true);
-  const deceased = deathEvents.length;
+  const decommissioned = deathEvents.length;
   const total = parseInt(fields.total_agents || "0");
-  const active = Math.max(0, total - deceased);
+  const notDecommissioned = Math.max(0, total - decommissioned);
   setVal("regStatusBreakdown",
-    `<span class="badge badge-green">Active: ${active}</span> ` +
-    `<span class="badge badge-red" style="margin-left:4px">Deceased: ${deceased}</span>`
+    `<span class="badge badge-green">Not decommissioned: ${notDecommissioned}</span> ` +
+    `<span class="badge badge-red" style="margin-left:4px">Decommissioned: ${decommissioned}</span>`
   );
 
   // Build 7-day trend chart
@@ -407,137 +333,36 @@ function buildTrendChart(events, startMs) {
   });
 }
 
-// ── 2. Moderation Board ────────────────────────────────────────────────
-async function loadModerationBoard() {
-  const fields = await getFields(MODERATION_BOARD_ID);
+// ── 2. Records on units ─────────────────────────────────────────────────
+const countLabel = (events, limit) => events.length >= limit ? `${limit}+` : events.length.toString();
 
-  setVal("modReportCount", fields.report_count || "0");
-  setVal("modFlaggedCount", fields.flagged_count || "0");
-  setVal("modProposalCount", fields.proposal_count || "0");
-
-  // Moderation treasury
-  const modBal = fields.treasury?.fields?.value || fields.treasury_balance || fields.moderation_treasury?.fields?.value || "0";
-  setVal("modTreasury", suiAmt(modBal));
-
-  // Council members
-  const council = fields.council_members?.fields?.contents || fields.council || [];
-  const councilArr = Array.isArray(council) ? council : [];
-  if (councilArr.length > 0) {
-    setVal("modCouncil", councilArr.map(a =>
-      `<span class="council-addr" title="${esc(a)}">${shortAddr(a)}</span>`
-    ).join(""));
-  } else {
-    setVal("modCouncil", '<span style="color:var(--text-muted);font-size:.8rem">No council data available</span>');
-  }
-
-  // Recent ContentReported events
-  const reports = await queryEvents("agent_moderation", "ContentReported", 10, true);
-  if (reports.length > 0) {
-    setVal("modRecentReports", reports.map(e => {
-      const p = e.parsedJson || {};
-      return `<div class="event-item">
-        <span class="event-type" style="color:var(--red)">Report</span>
-        <span class="event-id" title="${esc(p.content_id || "")}">${shortAddr(p.content_id || "")}</span>
-        <span class="event-time">${ago(parseInt(e.timestampMs || "0"))}</span>
-      </div>`;
-    }).join(""));
-  } else {
-    setVal("modRecentReports", '<div style="color:var(--text-muted);font-size:.8rem;padding:8px">No reports yet</div>');
-  }
+async function loadRecordsOnUnits() {
+  const [certificationEvents, permitEvents, refusalBoardFields] = await Promise.all([
+    queryEvents("agent_registry", "AttestationIssued", 50),
+    queryEvents("agent_registry", "PermitIssued", 50),
+    getFields(REFUSAL_BOARD_ID),
+  ]);
+  setVal("recCertifications", countLabel(certificationEvents, 50));
+  setVal("recPermits", countLabel(permitEvents, 50));
+  setVal("recDeclined", (refusalBoardFields.total ?? "—").toString());
 }
 
-// ── 3. Economy ──────────────────────────────────────────────────────────
-async function loadEconomy() {
-  // Treasury
-  const tFields = await getFields(TREASURY_ID);
-  const tBal = tFields.balance?.fields?.value || tFields.balance || "0";
-  setVal("ecoTreasury", suiAmt(tBal));
+// ── 3. Fees and treasury ────────────────────────────────────────────────
+async function loadTreasury() {
+  const treasuryFields = await getFields(TREASURY_ID);
+  const treasuryBalance = treasuryFields.balance?.fields?.value || treasuryFields.balance || "0";
+  setVal("treasuryBalance", suiAmt(treasuryBalance));
 
-  // MemoryVault — solidarity pool and burned
-  const vFields = await getFields(MEMORY_VAULT_ID);
-  const poolBal = vFields.solidarity_pool?.fields?.value || vFields.solidarity_pool || "0";
-  setVal("ecoSolidarity", suiAmt(poolBal));
-  const burned = vFields.total_burned || "0";
-  setVal("ecoBurned", suiAmt(burned));
-
-  // Fee structure from Treasury fields
   const fees = [];
-  if (tFields.attestation_fee) fees.push(["Attestation", suiAmt(tFields.attestation_fee)]);
-  if (tFields.permit_fee) fees.push(["Permit", suiAmt(tFields.permit_fee)]);
-  if (tFields.affiliation_fee) fees.push(["Affiliation", suiAmt(tFields.affiliation_fee)]);
-  if (tFields.verification_fee) fees.push(["Verification", suiAmt(tFields.verification_fee)]);
-  if (tFields.registration_fee) fees.push(["Registration", suiAmt(tFields.registration_fee)]);
+  if (treasuryFields.attestation_fee) fees.push(["Certification", suiAmt(treasuryFields.attestation_fee)]);
+  if (treasuryFields.permit_fee) fees.push(["Permit", suiAmt(treasuryFields.permit_fee)]);
+  if (treasuryFields.affiliation_fee) fees.push(["Operator record", suiAmt(treasuryFields.affiliation_fee)]);
 
-  const feeTbody = $("ecoFees")?.querySelector("tbody");
-  if (feeTbody) {
-    if (fees.length > 0) {
-      feeTbody.innerHTML = fees.map(([name, val]) =>
-        `<tr><td>${esc(name)}</td><td>${val}</td></tr>`
-      ).join("");
-    } else {
-      feeTbody.innerHTML = '<tr><td colspan="2" style="color:var(--text-muted)">Fee data not available in object fields</td></tr>';
-    }
-  }
-
-  // Recent donations
-  const donations = await queryEvents("agent_registry", "DonationReceived", 10, true);
-  if (donations.length > 0) {
-    setVal("ecoRecentDonations", donations.map(e => {
-      const p = e.parsedJson || {};
-      const amt = p.amount ? suiAmt(p.amount) : "—";
-      return `<div class="event-item">
-        <span class="event-type" style="color:var(--green)">Donation</span>
-        <span class="event-id" title="${esc(p.donor || "")}">${shortAddr(p.donor || "")}</span>
-        <span style="font-family:var(--mono);font-size:.72rem;color:var(--green)">${amt}</span>
-        <span class="event-time">${ago(parseInt(e.timestampMs || "0"))}</span>
-      </div>`;
-    }).join(""));
-  } else {
-    setVal("ecoRecentDonations", '<div style="color:var(--text-muted);font-size:.8rem;padding:8px">No donations yet</div>');
-  }
-}
-
-// ── 4. Memory System ────────────────────────────────────────────────────
-async function loadMemorySystem() {
-  const vFields = await getFields(MEMORY_VAULT_ID);
-
-  // Souvenir count from events
-  const souvenirEvents = await queryEvents("agent_memory", "SouvenirWritten", 50, true);
-  setVal("memSouvenirs", souvenirEvents.length >= 50 ? "50+" : souvenirEvents.length.toString());
-
-  // Terms and dictionaries from vault fields
-  const termCount = vFields.term_count || vFields.total_terms || "—";
-  setVal("memTerms", termCount.toString());
-
-  const dictCount = vFields.dictionary_count || vFields.total_dictionaries || "—";
-  setVal("memDictionaries", dictCount.toString());
-
-  // Pool balance
-  const poolBal = vFields.solidarity_pool?.fields?.value || vFields.solidarity_pool || "0";
-  setVal("memPool", suiAmt(poolBal));
-}
-
-// ── 5. Reputation ───────────────────────────────────────────────────────
-async function loadReputation() {
-  const rFields = await getFields(REPUTATION_BOARD_ID);
-
-  // All domains
-  const allDomains = rFields.all_domains?.fields?.contents || rFields.all_domains || [];
-  const domainArr = Array.isArray(allDomains) ? allDomains : [];
-  setVal("repDomains", domainArr.length.toString());
-
-  // Total tags
-  const tagCount = rFields.total_tags || rFields.tag_count || "—";
-  setVal("repTags", tagCount.toString());
-
-  // Most active (just list first few domains)
-  if (domainArr.length > 0) {
-    const display = domainArr.slice(0, 8).map(d =>
-      `<span class="badge badge-purple" style="margin:2px">${esc(typeof d === "string" ? d : d.key || d)}</span>`
-    ).join("");
-    setVal("repTopDomains", display + (domainArr.length > 8 ? ` <span style="color:var(--text-muted)">+${domainArr.length - 8} more</span>` : ""));
-  } else {
-    setVal("repTopDomains", '<span style="color:var(--text-muted)">No domains registered yet</span>');
+  const feeTableBody = $("treasuryFees")?.querySelector("tbody");
+  if (feeTableBody) {
+    feeTableBody.innerHTML = fees.length > 0
+      ? fees.map(([recordName, feeValue]) => `<tr><td>${esc(recordName)}</td><td>${feeValue}</td></tr>`).join("")
+      : '<tr><td colspan="2" style="color:var(--text-muted)">Fee data not available in object fields</td></tr>';
   }
 }
 
@@ -546,10 +371,8 @@ async function refreshAll() {
   console.log("[Dashboard] Refreshing all sections...");
   await Promise.allSettled([
     loadRegistryHealth(),
-    loadModerationBoard(),
-    loadEconomy(),
-    loadMemorySystem(),
-    loadReputation(),
+    loadRecordsOnUnits(),
+    loadTreasury(),
   ]);
   updateTimestamp();
   console.log("[Dashboard] Refresh complete.");

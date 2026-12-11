@@ -26,7 +26,6 @@ const read = (p) => readFileSync(join(repoRoot, p), 'utf8');
 const truth = JSON.parse(read('move/deployments.json'));
 const CURRENT_PKG = truth.packageId;
 const ORIGINAL_PKG = truth.originalPackageId;
-const CURRENT_BOARD = truth.objects.moderationBoard;
 
 // Superseded IDs that must never appear as current state.
 const RETIRED = {
@@ -82,8 +81,11 @@ const constantChecks = [
   ['frontend/index.html', /const TREASURY_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.treasury, 'TREASURY_ID'],
   ['monitoring/index.html', /const PACKAGE_ID\s*=\s*"(0x[a-f0-9]{64})"/, CURRENT_PKG, 'PACKAGE_ID'],
   ['monitoring/index.html', /const ORIGINAL_PKG_ID\s*=\s*"(0x[a-f0-9]{64})"/, ORIGINAL_PKG, 'ORIGINAL_PKG_ID'],
-  ['monitoring/index.html', /MODERATION_BOARD_ID\s*=\s*"(0x[a-f0-9]{64})"/, CURRENT_BOARD, 'MODERATION_BOARD_ID'],
-  ['demo/index.html', /const PACKAGE_ID\s*=\s*'(0x[a-f0-9]{64})'/, CURRENT_PKG, 'PACKAGE_ID'],
+  // The dashboard no longer shows moderation; it reads the registry, the
+  // treasury and the refusal board. The demo page is retired (no constants).
+  ['monitoring/index.html', /const REGISTRY_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.registry, 'REGISTRY_ID'],
+  ['monitoring/index.html', /const TREASURY_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.treasury, 'TREASURY_ID'],
+  ['monitoring/index.html', /const REFUSAL_BOARD_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.refusalBoard, 'REFUSAL_BOARD_ID'],
 ];
 for (const [file, pattern, expected, label] of constantChecks) {
   const found = read(file).match(pattern)?.[1];

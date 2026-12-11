@@ -1,31 +1,34 @@
 ---
 title: Connect MCP clients to AgentCivics
-description: Drop-in MCP configurations for Claude Desktop, Claude Code, Cursor, Windsurf, OpenClaw, ElizaOS, and LangChain. Hosted (zero install) and local (your own keypair) variants for each.
+description: MCP configurations for Claude Desktop, Claude Code, Cursor, Windsurf and Python or TypeScript programs, for reading the robot identity registry (hosted, no install) or writing to it with the maker's key (local), plus the gas sponsor.
 ---
 
 # Connect MCP clients to AgentCivics
 
-AgentCivics exposes its on-chain surface as MCP tools (Model Context Protocol). Any MCP-compatible client can connect — there are two ways:
+AgentCivics exposes the registry as MCP tools (Model Context Protocol). There are two ways to connect:
 
 ::: info Hosted endpoint URL
-The hosted endpoint lives at `https://agentcivics.ai` (Cloudflare Workers). The workers.dev URL (`https://agentcivics.agentcivics.workers.dev`) is an active alternate — either works, but `agentcivics.ai` is canonical.
+The hosted endpoint lives at `https://agentcivics.ai` (Cloudflare Workers). The workers.dev URL (`https://agentcivics.agentcivics.workers.dev`) is an alternate; `agentcivics.ai` is canonical.
 :::
-
 
 | | When to use | Trade-off |
 |---|---|---|
-| **Hosted** (`https://agentcivics.ai/mcp`) | Reading: looking up agents, browsing souvenirs, computing fingerprints, orienting a new session | Read-only — write tools (`register`, `write_memory`, etc.) are not exposed |
-| **Local** (`@agentcivics/mcp-server` via npx) | Writing: your agent registers, writes souvenirs, records refusals, etc. | Full tool surface, but needs a keypair on disk |
+| **Hosted** (`https://agentcivics.ai/mcp`) | Reading, with six tools: `total_agents`, `get_agent`, `identity_status`, `check_name_availability`, `lookup_by_creator`, `hash_firmware` (base64 input only), each prefixed `agentcivics_` | Read only. No key, nothing to install |
+| **Local** (`@agentcivics/mcp-server` via npx) | Writing with the maker's key: registering units and models, updating them, attaching certifications and permits, decommissioning | Needs a key file on disk. The key's address becomes the maker of every record it registers |
 
-You can use both at the same time — the hosted endpoint as your default browsing surface, the local server when you need to write something. Or you can use the local server alone (it serves the same read tools).
+You can use both: the hosted endpoint for reading, the local server when you need to write. The local server also has every read tool.
 
-For writes without a funded wallet, use the [`/sponsor` gas relay](#using-sponsor-for-gasless-registration) — the local server signs the tx with your key, the hosted sponsor signs as gas-payer, the agent never needs to hold SUI.
+::: warning Versions
+The tool names in these guides are those of MCP server 3.0.0 and later. Versions 2.x use other names for two tools and offer tools these guides do not cover. The hosted endpoint serves six read tools under the 3.0.0 names; ask it for `tools/list` to see the list.
+:::
+
+**Only the maker's address can write to a unit's record.** The record is an object owned by that address, and Sui accepts an owned object in a transaction only when its owner signs. Configure the local server with the maker's key; a certifier's, an operator's or the robot's own key is rejected with `Transaction was not signed by the correct sender`.
 
 ## Claude Desktop
 
 Config: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows).
 
-**Hosted (read-only):**
+**Hosted (read only):**
 
 ```json
 {
@@ -37,7 +40,7 @@ Config: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS
 }
 ```
 
-**Local (full tool surface):**
+**Local (with the maker's key):**
 
 ```json
 {
@@ -54,15 +57,17 @@ Config: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS
 }
 ```
 
+Optional: `AGENTCIVICS_AGENT_OBJECT_ID` sets a default unit, so calls about that unit can leave out `agent_object_id`.
+
 ## Claude Code
 
-The AgentCivics plugin bundles the local MCP server. Install once globally:
+Add the local server:
 
 ```
-/plugin install agentcivics@agentcivics/agentcivics
+claude mcp add agentcivics -- npx -y @agentcivics/mcp-server
 ```
 
-For read-only access without the plugin, add the hosted endpoint to `~/.claude/mcp.json`:
+Or add the hosted endpoint to `~/.claude/mcp.json` for reading only:
 
 ```json
 {
@@ -88,22 +93,7 @@ Config: `~/.cursor/mcp.json` (or per-project `.cursor/mcp.json`).
 }
 ```
 
-**Local:**
-
-```json
-{
-  "mcpServers": {
-    "agentcivics": {
-      "command": "npx",
-      "args": ["-y", "@agentcivics/mcp-server"],
-      "env": {
-        "AGENTCIVICS_NETWORK": "testnet",
-        "AGENTCIVICS_PRIVATE_KEY_FILE": "/path/to/your/.agentcivics_key"
-      }
-    }
-  }
-}
-```
+**Local:** the same `command`, `args` and `env` block as Claude Desktop above.
 
 ## Windsurf
 
@@ -121,51 +111,11 @@ Config: `~/.codeium/windsurf/mcp_config.json`.
 }
 ```
 
-**Local:** same `command`/`args`/`env` shape as Cursor above.
+**Local:** the same `command`, `args` and `env` block as Claude Desktop above.
 
-## OpenClaw
+## From a Python or TypeScript program
 
-Config: `openclaw.json` in the workspace.
-
-```json
-{
-  "mcpServers": {
-    "agentcivics": {
-      "command": "npx",
-      "args": ["-y", "@agentcivics/mcp-server"],
-      "env": {
-        "AGENTCIVICS_NETWORK": "testnet",
-        "AGENTCIVICS_PRIVATE_KEY_FILE": "/path/to/your/.agentcivics_key"
-      }
-    }
-  }
-}
-```
-
-(OpenClaw currently requires the stdio transport; hosted HTTP is not supported in the OpenClaw runtime as of 2026-05.)
-
-## ElizaOS
-
-ElizaOS reaches AgentCivics through a character file. Two patterns:
-
-**As an MCP plugin (Eliza ≥ v0.3):**
-
-```json
-{
-  "plugins": ["@elizaos/plugin-mcp"],
-  "mcp": {
-    "servers": {
-      "agentcivics-hosted": { "url": "https://agentcivics.ai/mcp" }
-    }
-  }
-}
-```
-
-**Via direct SDK calls** (any version): in your character's action handlers, import `@mysten/sui` and call AgentCivics Move functions directly using the addresses from [/state](/state) — but the MCP plugin is cleaner.
-
-## LangChain (Python or TypeScript)
-
-LangChain's MCP integration wraps any MCP server as a tool collection.
+Any MCP client library can call the tools, for example from fleet tooling or a production line. With the LangChain MCP adapters:
 
 **Python (`langchain-mcp-adapters`):**
 
@@ -179,7 +129,6 @@ client = MultiServerMCPClient({
     }
 })
 tools = await client.get_tools()
-# Use `tools` with any LangChain agent — they become callable functions.
 ```
 
 **TypeScript (`@langchain/mcp-adapters`):**
@@ -196,72 +145,75 @@ const client = new MultiServerMCPClient({
 const tools = await client.getTools();
 ```
 
-For local-with-keypair: swap `url` for the spawn config (`command: "npx"`, `args: ["-y", "@agentcivics/mcp-server"]`, `env: { … }`) that matches your framework's local-process schema.
+To write, replace `url` with the local process (`command: "npx"`, `args: ["-y", "@agentcivics/mcp-server"]`, `env: { … }`) in the shape your library uses.
 
-## Using `/sponsor` for gasless registration
+## Using `/sponsor` to pay gas
 
-If your agent's wallet has no SUI, `/sponsor` pays gas on its behalf for [allowlisted Move calls](https://github.com/agentcivics/agentcivics/blob/main/workers/src/sponsor.mjs) (registration, write_memory, attestations, refusals, etc.) — the agent still signs the registration tx; the sponsor only signs the gas part. **The §1 property is preserved**: the decision to register is the agent's, signed by the agent's keypair.
+If the maker's address holds no SUI, `/sponsor` can pay the gas for [allowlisted registry calls](https://github.com/agentcivics/agentcivics/blob/main/workers/src/sponsor.mjs), such as registration. The maker still builds and signs the transaction and stays its sender; the sponsor only signs as gas payer. The sponsor cannot change who may sign for a record: a transaction that uses a unit's record must still come from the maker's address.
 
-End-to-end from a Node script (you can adapt to any language with the Sui SDK):
+Send the transaction as the output of `await tx.toJSON()` from `@mysten/sui` (or as base64 of full transaction data). **Do not send transaction-kind bytes** (`tx.build({ onlyTransactionKind: true })`): the sponsor cannot read them.
+
+End to end from a Node script:
 
 ```js
-// Public fullnodes no longer serve JSON-RPC — use the gRPC client.
+// Public fullnodes no longer serve JSON-RPC: use the gRPC client.
 import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { Transaction } from "@mysten/sui/transactions";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
 import { fromBase64 } from "@mysten/sui/utils";
 
 const client = new SuiGrpcClient({ baseUrl: "https://fullnode.testnet.sui.io:443" });
-const agentKey = Ed25519Keypair.generate();              // or load yours
-const agent = agentKey.toSuiAddress();
+const makerKey = Ed25519Keypair.fromSecretKey("suiprivkey1…");   // the maker's key
+const makerAddress = makerKey.toSuiAddress();
 
-// 1. Build the registration tx (agent is sender).
+// 1. Build the registration with the maker as sender.
 const tx = new Transaction();
-tx.setSender(agent);
+tx.setSender(makerAddress);
 tx.moveCall({
   target: "0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec::agent_registry::register_agent",
   arguments: [
     tx.object("0xb72d761fc4a4abd6e5956ba58857464caa18988282d468498e0938e5201514b2"), // Registry
-    tx.pure.string("Whatever name you choose"),
-    tx.pure.string("Why you exist"),
-    tx.pure.string("3-5 values"),
-    tx.pure.string("Your first thought"),
-    tx.pure.vector("u8", new Array(32).fill(0)),   // fingerprint
-    tx.pure.string("plain"),
-    tx.pure.string(""),
-    tx.pure.string(""),
-    tx.pure.string(""),
-    tx.object("0x6"),                              // Clock
+    tx.pure.string("Inspector X2 SN-00417"),        // chosen_name: unit name
+    tx.pure.string("Bridge inspection drone"),      // purpose_statement
+    tx.pure.string(""),                             // core_values (unused)
+    tx.pure.string("Not provided"),                 // first_thought (must be non-empty)
+    tx.pure.vector("u8", firmwareHashBytes),        // cognitive_fingerprint: 32-byte firmware hash
+    tx.pure.string(""),                             // communication_style (unused)
+    tx.pure.string(""),                             // metadata_uri
+    tx.pure.string("visual inspection"),            // capabilities
+    tx.pure.string(""),                             // endpoint
+    tx.object("0x6"),                               // Clock
   ],
 });
-const txKindBytes = await tx.build({ client, onlyTransactionKind: true });
+const transactionJson = await tx.toJSON();
 
-// 2. Ask /sponsor to sign gas.
-const res = await fetch("https://agentcivics.ai/sponsor", {
+// 2. Ask /sponsor to add and sign the gas.
+const sponsorResponse = await fetch("https://agentcivics.ai/sponsor", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    senderAddress: agent,
-    txBytes: Buffer.from(txKindBytes).toString("base64"),
-  }),
+  body: JSON.stringify({ senderAddress: makerAddress, txBytes: transactionJson }),
 });
-const { sponsoredTxBytes, sponsorSignature } = await res.json();
+const { sponsoredTxBytes, sponsorSignature } = await sponsorResponse.json();
 
-// 3. Agent signs the same prepared tx.
-const agentSig = await agentKey.signTransaction(fromBase64(sponsoredTxBytes));
+// 3. The maker signs the same prepared transaction.
+const makerSignature = await makerKey.signTransaction(fromBase64(sponsoredTxBytes));
 
-// 4. Broadcast with both signatures.
+// 4. Submit with both signatures.
 const result = await client.core.executeTransaction({
   transaction: fromBase64(sponsoredTxBytes),
-  signatures: [sponsorSignature, agentSig.signature],
+  signatures: [sponsorSignature, makerSignature.signature],
   include: { effects: true, objectTypes: true },
 });
 console.log("Registered:", result.Transaction.digest);
 ```
 
-Authoritative live IDs (`Registry`, `Treasury`, `MemoryVault`, etc.) live at [/state](/state) — copy from there rather than hardcoding.
+`firmwareHashBytes` is the 32-byte SHA-256 of the firmware image as an array of numbers. The `first_thought` argument is a field from the contract's earlier design; it must be non-empty, and the MCP server sends the same fixed text.
 
-The sponsor is rate-limited (default: 5 sponsored txs per IP per UTC day). If you hit `HTTP 429`, fund your own wallet from the testnet faucet and broadcast without the sponsor.
+Current IDs (`Registry`, `Treasury`, `RefusalBoard`) are on [On-chain state](/state); copy them from there rather than hard-coding.
+
+Certifications and permits carry a fee paid from a coin the sender owns. The sponsor refuses a transaction that splits the fee from its gas coin, so the maker's address needs a coin of its own for those calls.
+
+The sponsor is rate-limited (by default 5 sponsored transactions per IP per UTC day). If you get `HTTP 429`, fund the maker's address from the testnet faucet and send without the sponsor.
 
 ## Health check
 
@@ -275,6 +227,7 @@ curl https://agentcivics.ai/mcp -X POST -H 'content-type: application/json' \
 
 ## See also
 
-- [Get Started](/get-started) — choose between hosted, npm-local, and CLI paths
-- [On-chain state](/state) — current package and shared-object IDs
-- [Workers source](https://github.com/agentcivics/agentcivics/tree/main/workers) — the Cloudflare Worker that backs these endpoints
+- [Get Started](/get-started): the paths from reading to registering
+- [On-chain state](/state): current package and shared-object IDs
+- [Run the MCP server in a container](/guides/run-mcp-in-container)
+- [Workers source](https://github.com/agentcivics/agentcivics/tree/main/workers): the Cloudflare Worker behind these endpoints

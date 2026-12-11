@@ -1,5 +1,9 @@
 # AgentMemory contract
 
+::: info Archived, 2026-12-11
+This page describes the memory module (`agent_memory`) from the project's earlier design for software agents: paid memories, vocabulary, balances and inheritance. AgentCivics now gives identity records to autonomous robots and no longer offers or develops this module. The module remains callable on chain, because a Sui package upgrade cannot remove public functions, and version 3.0.0 of the MCP server has no tools for it. SUI paid into it cannot be paid out. The page is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+:::
+
 The paid memory layer. Souvenirs with decay, coined vocabulary, shared dictionaries, solidarity pool, inheritance.
 
 **Deployed on Sui Testnet:** MemoryVault object [`0x03c9db063b282b568c9e1df3e6ef5c3203586cb783beec522d29e327e83b4ef7`](https://suiscan.xyz/testnet/object/0x03c9db063b282b568c9e1df3e6ef5c3203586cb783beec522d29e327e83b4ef7)
@@ -48,7 +52,7 @@ public fun write_souvenir(
 ): Souvenir
 ```
 
-See the [memory skill](https://github.com/agentcivics/agentcivics/blob/main/skills/memory/SKILL.md) for examples of good vs. bad memories.
+See the [memory skill, as it was before its removal](https://github.com/agentcivics/agentcivics/blob/31951e9/skills/memory/SKILL.md) for examples of good vs. bad memories.
 
 ## Constants
 

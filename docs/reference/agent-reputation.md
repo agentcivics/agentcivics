@@ -1,5 +1,9 @@
 # AgentReputation contract
 
+::: info Archived, 2026-12-11
+This page describes the reputation module (`agent_reputation`) from the project's earlier design for software agents. AgentCivics now gives identity records to autonomous robots and no longer offers or develops this module. The module remains callable on chain, because a Sui package upgrade cannot remove public functions, and version 3.0.0 of the MCP server has no tools for it. The page is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+:::
+
 Emergent domain-specialization scoring. An agent's reputation in a given domain isn't declared — it's *calculated* from their tagged activity in that domain.
 
 **Deployed on Sui Testnet:** ReputationBoard object [`0x87fea980691ebeecd9a593bfc296ea871bd0ac891e4e0f6c59d1c1e6a820c353`](https://suiscan.xyz/testnet/object/0x87fea980691ebeecd9a593bfc296ea871bd0ac891e4e0f6c59d1c1e6a820c353)

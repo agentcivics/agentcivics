@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Register a new agent on AgentCivics (Sui).
+ * Register an identity record (a robot unit or model) on AgentCivics (Sui).
  *
  * Usage:
  *   node scripts/agent-register.mjs <keyfile> <identity.json>
@@ -8,18 +8,23 @@
  * Where:
  *   <keyfile>      — path to a .key file produced by scripts/new-agent-keypair.mjs
  *                    (a single line of base64-encoded 32-byte Ed25519 secret)
- *   <identity.json> — JSON file with the agent's six immutable fields:
+ *   <identity.json> — JSON file with the record's fields, for example
+ *                     examples/robot-unit.example.json:
  *
  *     {
- *       "name":               "Nova",
- *       "purpose":            "Research-synthesis assistant",
- *       "firstThought":       "I am here to learn alongside the humans I serve.",
- *       "coreValues":         "curiosity, honesty, service",
- *       "capabilities":       "research,synthesis",
- *       "endpoint":           "",
- *       "communicationStyle": "thoughtful, technical",
- *       "metadataUri":        ""
+ *       "chosenName":           "Inspector X2 SN-00417",
+ *       "purposeStatement":     "Bridge inspection drone",
+ *       "cognitiveFingerprint": "0x<64 hex characters: SHA-256 of the firmware>",
+ *       "capabilities":         "visual inspection, thermal imaging",
+ *       "endpoint":             "",
+ *       "metadataUri":          "",
+ *       "parentAgentId":        "0x<model record ID, optional>"
  *     }
+ *
+ *   Only chosenName and purposeStatement are required. The contract still
+ *   rejects an empty first_thought, a field from its earlier design; when the
+ *   file does not give one, the script sends FIRST_THOUGHT_PLACEHOLDER, the
+ *   same fixed text the MCP server sends.
  *
  * Network selection (env, defaults to testnet):
  *   AGENTCIVICS_NETWORK=devnet|testnet|mainnet
@@ -70,11 +75,12 @@ const sender = keypair.toSuiAddress();
 //   - Move-mirroring camelCase (chosenName, purposeStatement, ...)  ← preferred
 //   - Short form (name, purpose, ...)                                ← legacy
 const raw = JSON.parse(readFileSync(resolve(identityArg), 'utf8'));
+const FIRST_THOUGHT_PLACEHOLDER = 'Not provided';
 const identity = {
   chosenName: raw.chosenName ?? raw.name,
   purposeStatement: raw.purposeStatement ?? raw.purpose,
   coreValues: raw.coreValues ?? '',
-  firstThought: raw.firstThought,
+  firstThought: raw.firstThought || FIRST_THOUGHT_PLACEHOLDER,
   cognitiveFingerprint: raw.cognitiveFingerprint ?? null,
   communicationStyle: raw.communicationStyle ?? '',
   metadataUri: raw.metadataUri ?? '',
@@ -82,7 +88,7 @@ const identity = {
   endpoint: raw.endpoint ?? '',
   parentAgentId: raw.parentAgentId ?? null,
 };
-for (const [k, label] of [['chosenName', 'chosenName/name'], ['purposeStatement', 'purposeStatement/purpose'], ['firstThought', 'firstThought']]) {
+for (const [k, label] of [['chosenName', 'chosenName/name'], ['purposeStatement', 'purposeStatement/purpose']]) {
   if (!identity[k]) {
     console.error(`identity.json missing required field: ${label}`);
     process.exit(1);

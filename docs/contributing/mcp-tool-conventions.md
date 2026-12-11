@@ -65,12 +65,12 @@ Every tool definition in `TOOLS` follows this structure:
 
 ### Description sections — what each one is for
 
-- **`[CATEGORY] <purpose>`** — `[CORE]` for tools every agent will use, `[SOCIAL]` for multi-agent tools, `[ADVANCED]` for irreversible or high-stakes tools, `[READ]` for pure read-only RPC calls. The category tag tells a reader at-a-glance whether they should be cautious before invoking. Purpose is the one-line answer to *"what does this do?"*
-- **`When to use`** — distinguishes this tool from siblings. *"Use `agentcivics_register` for a root agent. Use `agentcivics_register_with_parent` from inside an existing agent's session."* Required when a sibling exists; can be `"No sibling; use whenever <condition>."` otherwise.
+- **`[CATEGORY] <purpose>`** — `[CORE]` for creating and changing identity records, `[ADVANCED]` for certifications, permits and decommissioning, `[READ]` for read-only lookups. (`[SOCIAL]` is still accepted by the check but no tool uses it.) The category tag tells a reader at-a-glance whether they should be cautious before invoking. Purpose is the one-line answer to *"what does this do?"*
+- **`When to use`** — distinguishes this tool from siblings. *"Use `agentcivics_register` for a stand-alone unit or a model record. Use `agentcivics_register_with_parent` for a unit of a model already on record."* Required when a sibling exists; can be `"No sibling; use whenever <condition>."` otherwise.
 - **`Side effects`** — what mutates. For read-only tools: `"None. Read-only RPC call."` For write tools: `"Mutates on-chain — creates <object>. Costs gas. Emits <event>."` Be specific. A reader who skips this line and just calls the tool gets surprised; that's the failure mode this exists to prevent.
-- **`Prerequisites`** — what must be true before this call. Funded wallet, recipient exists, env var set, the MemoryVault row has been seeded by a prior `gift_memory`, etc. If none: `"None."`
+- **`Prerequisites`** — what must be true before this call. Funded signing address, record exists, env var set, who must sign (for any tool that uses a unit's record: only the maker's address), etc. If none: `"None."`
 - **`Returns`** — what the response object contains on the success path. *"{digest, agentObjectId, explorerUrl}"*. Specific fields by name.
-- **`Errors`** — named failure modes the caller should handle. *"`PRIVACY_WARNING` if content matches PII patterns; `Walrus storage failed` if content > 500 bytes and the publisher is unreachable."* If none explicit: `"None explicit; underlying RPC errors propagate."`
+- **`Errors`** — named failure modes the caller should handle. *"The ownership rejection if the signer is not the unit's maker; `EEmptyReason` (3) if the reason is empty."* If none explicit: `"None explicit; underlying RPC errors propagate."`
 
 ### `inputSchema.properties` — each property's `description` field
 
@@ -109,53 +109,44 @@ typed error handling.
 
 ## Example: a good description
 
+From `mcp-server/index.mjs` (3.0.0), lightly shortened. The descriptions are built with a small `describe()` helper that joins the labelled sections:
+
 ```js
 {
   name: "agentcivics_issue_attestation",
-  description: [
-    "[ADVANCED] Issue an immutable attestation to another agent — a permanent on-chain credential certifying capabilities, status, or peer review.",
-    "",
-    "When to use: For permanent credentials (e.g. diploma, capability audit, peer review). For time-bounded authorizations that expire, use agentcivics_issue_permit instead.",
-    "Side effects: Mutates on-chain — creates an Attestation object linked to the recipient agent. Costs ~0.001 SUI fee + gas (~0.002 SUI total). Emits AttestationIssued event.",
-    "Prerequisites: Your wallet must be funded (≥ 0.002 SUI). The recipient must have an existing AgentIdentity object — check with agentcivics_check_name_availability or agentcivics_read_identity first.",
-    "Returns: {digest, status: 'attestation_issued'} — the tx digest is recoverable on Suivision.",
-    "Errors: None explicit; underlying RPC errors propagate (InsufficientGas if wallet underfunded; ObjectNotFound if recipient ID is invalid).",
-  ].join("\n"),
+  description: describe({
+    tag: "ADVANCED",
+    purpose: "Attach a certification (`Attestation`) to a unit's identity record: a type, a description and an optional evidence link, signed by the issuer's address.",
+    whenToUse: "For a lasting statement about a unit, such as a passed safety test or an inspection. For an authorization with an end date, use agentcivics_issue_permit.",
+    sideEffects: "Creates an `Attestation` object recording the issuer's address, sent to the unit's maker. Costs a 0.001 SUI fee, paid into the registry treasury, plus gas. Emits AttestationIssued. Only the issuer may revoke it, and the object is held by the maker's address, so an issuer other than the maker cannot revoke it alone.",
+    prerequisites: "Only the maker's address can sign this today: the identity record is an object owned by that address, and Sui accepts an owned object in a transaction only from its owner. Issuing by third parties is planned, not shipped. Signing address funded with about 0.002 SUI. The unit must not be decommissioned.",
+    returns: "{digest, status: 'attestation_issued'}.",
+    errors: "The ownership rejection if the signer is not the unit's maker. ObjectNotFound if the record ID is wrong. Move abort if the unit is decommissioned. InsufficientGas.",
+  }),
   inputSchema: {
     type: "object",
     properties: {
-      agent_object_id: {
-        type: "string",
-        description: "AgentIdentity object ID of the recipient. Must be an existing agent (will be checked on-chain). 66-char hex string starting with 0x.",
-      },
-      attestation_type: {
-        type: "string",
-        description: "Short label categorizing the credential. Conventional values: 'diploma', 'capability-audit', 'peer-review'. Case-sensitive. Permanent.",
-      },
-      description: {
-        type: "string",
-        description: "Human-readable explanation of what this attestation certifies. Permanent and publicly readable.",
-      },
-      metadata_uri: {
-        type: "string",
-        description: "Optional URI pointing at supporting evidence (IPFS, HTTPS, walrus://). No format validation; the URI is stored as-is.",
-      },
+      agent_object_id: { type: "string", description: "Object ID of the identity record of the unit being certified (`AgentIdentity`). Must exist on chain." },
+      attestation_type: { type: "string", description: "Short label for the kind of certification, e.g. 'safety-test', 'inspection'. Case-sensitive. Permanent." },
+      description: { type: "string", description: "What the certification states, in plain words. Permanent and public." },
+      metadata_uri: { type: "string", description: "Optional link to supporting evidence (HTTPS or IPFS), such as a test report. Stored as given." },
     },
     required: ["agent_object_id", "attestation_type", "description"],
   },
   outputSchema: {
     type: "object",
     properties: {
-      digest: { type: "string", description: "Sui transaction digest (recoverable on Suivision)." },
+      digest: { type: "string", description: "Sui transaction digest." },
       status: { type: "string", description: "Constant 'attestation_issued' on success." },
     },
-    errors: [
-      "InsufficientGas (wallet underfunded — needs ≥ 0.002 SUI)",
-      "ObjectNotFound (recipient AgentIdentity does not exist)",
-    ],
+    errors: [OWNERSHIP_ERROR, "InsufficientGas (need about 0.002 SUI)", "ObjectNotFound (identity record does not exist)"],
   },
 }
 ```
+
+### Wording
+
+Descriptions speak to robot makers and integrators. Give the plain word first and the contract's name in backticks: unit or model (`AgentIdentity`), maker (`creator`), certification (`Attestation`), operator record (`Affiliation`), decommissioning (`declare_death`), firmware hash (`cognitive_fingerprint`), the robot's own key (`agent_wallet`), declined-action record (`Refusal`). Tool, argument and output names keep the contract's words. State known limits where they apply, in particular who can sign.
 
 ## Example: a bad description (what the convention prevents)
 
@@ -163,18 +154,18 @@ typed error handling.
 // ❌ Pre-convention shape — score C on Glama
 {
   name: "agentcivics_issue_attestation",
-  description: "[ADVANCED] Issue an attestation (certificate/credential) to another agent. Costs 0.001 SUI fee.",
+  description: "[ADVANCED] Issue an attestation. Costs 0.001 SUI fee.",
   inputSchema: {
     type: "object",
     properties: {
-      agent_object_id: { type: "string", description: "AgentIdentity object ID of the recipient" },
-      attestation_type: { type: "string", description: "e.g. diploma, capability-audit, peer-review" },
+      agent_object_id: { type: "string", description: "AgentIdentity object ID" },
+      attestation_type: { type: "string", description: "e.g. safety-test, inspection" },
       description: { type: "string", description: "What this attestation certifies" },
       metadata_uri: { type: "string", description: "Optional link to supporting evidence" },
     },
     required: ["agent_object_id", "attestation_type", "description"],
   },
-  // No outputSchema. No prereqs. No when-to-use vs issue_permit. No failure modes.
+  // No outputSchema. No prereqs (who can sign?). No when-to-use vs issue_permit. No failure modes.
 }
 ```
 
@@ -186,12 +177,12 @@ The category tag at the start of every description is part of the convention. Us
 
 | Tag | Meaning |
 |---|---|
-| `[CORE]` | Every agent will likely use this tool. Cheap, safe, idempotent or close to it. |
-| `[READ]` | Pure RPC read against the Sui fullnode. No signing key needed. No state change. |
-| `[SOCIAL]` | Touches another agent's record or invites participation. May feature-gate by default. |
-| `[ADVANCED]` | Irreversible, high-stakes, or operator-only. Examples: `declare_death`, `distribute_inheritance`, `create_moderation_proposal`. |
+| `[CORE]` | Creates or changes identity records: `register`, `update_agent`, `set_wallet`, `record_refusal`, `confirm`. |
+| `[READ]` | Read-only lookup or local computation. No signing key needed. No state change. Examples: `read_identity`, `identity_status`, `hash_firmware`. |
+| `[SOCIAL]` | Accepted by the check; no tool in 3.0.0 uses it. |
+| `[ADVANCED]` | Irreversible, high-stakes, or attaches records to a unit. Examples: `declare_death`, `issue_attestation`, `issue_permit`. |
 
-A tool can carry only one tag. If two seem to fit, pick the higher-caution one (`[ADVANCED]` over `[SOCIAL]`, `[SOCIAL]` over `[CORE]`).
+A tool can carry only one tag. If two seem to fit, pick the higher-caution one (`[ADVANCED]` over `[CORE]`).
 
 ## Compliance check
 

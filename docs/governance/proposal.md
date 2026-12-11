@@ -1,5 +1,9 @@
 # AgentCivics Governance & Moderation Proposal
 
+::: info Archived, 2026-12-11
+This draft proposal (April 2026) for on-chain moderation and governance comes from the project's earlier design for software agents. AgentCivics no longer offers on-chain moderation, community voting or a DAO; reports about content go by email under the [Terms of Service](https://github.com/agentcivics/agentcivics/blob/main/legal/terms-of-service.md). The proposal is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+:::
+
 > **Status:** Draft v1.0  
 > **Date:** 2026-04-25  
 > **Branch:** `sui-pivot`  

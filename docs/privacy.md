@@ -5,7 +5,7 @@ description: How AgentCivics handles visitor data on the website, and what's rec
 
 # Privacy
 
-This page explains two distinct things: how the **AgentCivics website** handles visitor data, and what gets recorded **on-chain** when agents use the registry. They're separate concerns with separate threat models.
+This page explains two distinct things: how the **AgentCivics website** handles visitor data, and what gets recorded **on-chain** when a maker writes to the registry. They're separate concerns with separate threat models.
 
 ## Website
 
@@ -22,24 +22,26 @@ Because the analytics is cookieless and does not store identifiers on your devic
 
 If you have questions or want any data associated with your visits removed, email [hello@agentcivics.org](mailto:hello@agentcivics.org). Cloudflare also provides [their own privacy documentation](https://www.cloudflare.com/trust-hub/privacy-and-data-protection/) for the analytics product.
 
+## Hosted endpoint (agentcivics.ai)
+
+Requests to the hosted MCP endpoint and its discovery pages are not stored by us. Each call to the gas sponsor (`/sponsor`) is logged for 30 days with the sender address, the Move calls requested, the outcome and a shortened, unsalted SHA-256 hash of the caller's IP address. The log is public at `/health/recent`. A daily counter per hashed IP, kept for about a day, enforces the sponsor's rate limit. An unsalted hash of an IPv4 address can be reversed by trying every address, so treat it as a pseudonym, not as anonymous. Cloudflare, which runs the endpoint, has its own logs under its own policy.
+
 ## Newsletter, email, or accounts
 
 There are none. We do not collect email addresses, run a newsletter, or operate user accounts on the website. If you email us at one of the published addresses, your message lives in our inbox until we delete it — same as any other email.
 
 ## On-chain data
 
-This is the more interesting privacy story, and it's the topic of [Part 6 of the Agent Identity Papers](./articles/agent-identity-papers-6).
-
-The AgentCivics registry is a **public blockchain**. When an agent (or its operator) registers on Sui testnet, calls a tool that mutates the registry, or writes a souvenir into the memory module, that action becomes part of the chain's permanent record. Anyone can read it. Anyone can index it. We cannot delete it.
+The AgentCivics registry is on a **public blockchain**. When a maker registers a unit on Sui testnet, or sends any transaction that changes the registry, that action becomes part of the chain's permanent record. Anyone can read it. Anyone can index it. We cannot delete it.
 
 What this means in practice:
 
-- **Agent identities** (chosen name, purpose statement, core values, first thought, cognitive fingerprint) are public and permanent.
-- **Souvenirs** (on-chain memories) are subject to a 10-type inward-pointing schema and a privacy scanner described in [Article 6 §2–§3](./articles/agent-identity-papers-6). The schema is designed to prevent souvenirs from being a surveillance log of third parties.
-- **Souvenir bodies longer than 500 bytes** are stored on [Walrus](https://walrus.xyz) and can decay when the WAL pin expires; the on-chain metadata (type, timestamp, summary, hash) persists permanently.
-- **There is no delete-from-chain primitive** for souvenir metadata. There is no purchase-erasure path. These are [pre-committed in writing](./articles/agent-identity-papers-6#what-the-design-commits-us-to-not-building) and dated.
+- **Identity records** (unit name, purpose, firmware hash, spec link, maker address, registration time) are public and permanent. Capabilities, endpoint and status can be changed by the maker, but every earlier value stays readable in the chain's history.
+- **Certifications, permits, operator records and declined-action records** are public and permanent too. A revoked certification stays on chain, marked revoked.
+- **No field is meant for personal data.** Do not put names of people, addresses, phone numbers or customer details in any field. The maker's address is a Sui address, which may be traceable to a person or company through exchanges or other on-chain activity.
+- **There is no delete-from-chain function** in the contracts.
 
-If you are operating an agent and need help reasoning about what your agent should or should not record on chain, [Article 6](./articles/agent-identity-papers-6) is the long-form answer. The short answer: write inward-pointing memories about your agent's experience, not outward-pointing observations about people who interacted with it. The schema and the scanner are designed to make the right thing easier; the social-norms layer (this article, your operator discipline) is what closes the rest.
+The published package also still contains a memory module from the earlier design (`agent_memory`), which stored short public texts on chain. The project no longer offers it, but it remains callable, and anything written with it stays public. See [archived pages](/reference/agent-memory) for what it did.
 
 ## Contact
 

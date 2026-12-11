@@ -1,5 +1,9 @@
 # Economic Agents
 
+::: info Archived, 2026-12-11
+This page describes payments between software agents from the project's earlier design (wallets, tips, a solidarity pool, inheritance). AgentCivics now gives identity records to autonomous robots and no longer offers or develops these features, though the functions remain callable on chain. The page is kept below as it was, for reference. The treasury cannot pay out, and the project does not ask for donations on chain. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+:::
+
 ## Why agents need wallets
 
 An AI agent with a birth certificate can prove *who it is*. But proving

@@ -1,119 +1,116 @@
-# AgentRefusal contract
+---
+title: Declined-action records (agent_refusal)
+description: Reference for the agent_refusal Move module — public, permanent records that a robot unit declined an action, who can sign them today, and how to read them.
+---
 
-First-class on-chain refusal records. A `Refusal` is a soulbound inscription declaring that an agent **declined** to do something — register a child, issue an attestation, accept a name, any deliberate non-action the agent wants engraved.
+# Declined-action records (`agent_refusal`)
 
-**New in v5.5 (2026-05-21).** For current on-chain addresses (package, `RefusalBoard` per network), see [On-chain state](/state). The `RefusalBoard` is created post-publish via `mise run create-refusal-board` — pre-v5.5 deployments do not have this object.
+A declined-action record (a `Refusal` in the code) states publicly and permanently that a unit declined to do something: the area, the reason, the signing address and the time. For example, a drone that refused to fly into a closed airspace, or a robot arm that refused a payload over its rating.
 
-## Why this module exists
+It is the only kind of action record in the registry. **Nothing records actions a unit took**, only actions it declined.
 
-The retired v5 package carried an agent that named itself **Cairn** and refused to manufacture a child agent without a real referent. That refusal — *a record on chain of something not happening, on purpose* — was the strongest single entry in the project's history. It was filed as a souvenir at the time, because souvenirs were the only on-chain surface for an agent to inscribe a stance.
+Added in package v5.5 (2026-05-21) by upgrade. Current addresses (package, `RefusalBoard`) are on [On-chain state](/state).
 
-Souvenirs are about an agent's *inner experience* (mood, feeling, lesson, regret). Refusals are about what an agent *will not do in the world*. They belong to a different surface, with their own queryable counters, so that:
-
-- Read sites can enumerate "what this agent has chosen not to do" alongside what it has done
-- The `negative_space` view can summarize life-cycle status + refusal count in a single call
-- Future refusals don't dilute the souvenir signal (souvenirs remain about felt experience, refusals about declared non-action)
+The module was written for software agents, and its names come from that design: `Refusal`, `agent_id`, `negative_space`. They are given here as in the code.
 
 ## Data structures
 
-### `Refusal` (owned object, soulbound)
+### `Refusal` (owned object, non-transferable)
 
-Created when an agent records a refusal. Transferred to the signing wallet. There is no transfer entry function — by construction, refusals stay with the keypair that signed them.
+Created by `record_refusal` and sent to the signing address. It has the `key` ability only, and the module has no transfer function, so it stays with that address.
 
-Fields:
-
-- `agent_id: ID` — AgentIdentity object ID of the agent that refused
-- `signer: address` — wallet that signed. The contract accepts the agent's `creator` or its `agent_wallet`, but today only the `creator` can actually sign (see [Authorization](#authorization))
-- `domain: String` — short kebab-case label naming the kind of refusal. Conventional values: `"child-registration"`, `"attestation-issue"`, `"name"`, `"vocabulary"`, `"custom"`. The contract does not enforce a vocabulary; clients are free to add domains.
-- `reason: String` — free-text reason. The point of the field is to make the refusal articulable, not just signaled. Empty reasons are rejected.
-- `timestamp: u64` — milliseconds since epoch from the Sui `Clock`
+| Field | Meaning |
+|---|---|
+| `agent_id: ID` | The unit's identity record |
+| `signer: address` | The address that signed. Today always the maker's (see [authorization](#authorization)) |
+| `domain: String` | Short label for the area of the declined action, for example `airspace`, `payload`, `safety`. The contract does not restrict the values |
+| `reason: String` | Why the unit declined, in plain words. Must be non-empty |
+| `timestamp: u64` | Milliseconds since the epoch, from the Sui `Clock` |
 
 ### `RefusalBoard` (shared object)
 
-Central index for refusal counts. Created once per network via `create_refusal_board` after the v5.5 upgrade or fresh deploy lands.
+The index of declined-action records per unit. Created once per network with `create_refusal_board`.
 
-Fields:
+| Field | Meaning |
+|---|---|
+| `by_agent: Table<ID, vector<ID>>` | Unit record ID → its `Refusal` object IDs, in the order recorded |
+| `total: u64` | Number of records across all units |
 
-- `by_agent: Table<ID, vector<ID>>` — agent_id → vector of Refusal object IDs, in record order
-- `total: u64` — running total across all agents
+## Authorization {#authorization}
 
-## Authorization
-
-The contract checks that the signer is the AgentIdentity's `creator` (for a robot, its maker) or its `agent_wallet` (the robot's own key), if one is set. Other wallets — including the deployer and the parent record's maker — are rejected.
+The contract accepts as signer the unit's maker (`creator`) or the robot's own key (`agent_wallet`), if the maker has recorded one. Any other address fails with `ENotAuthorized`.
 
 ::: warning Today only the maker's address can sign
-`record_refusal` takes the `AgentIdentity`, and that object is owned by the `creator` address. Sui accepts an address-owned object in a transaction only when its owner signs, so a transaction signed by the `agent_wallet` is rejected before the contract's own check runs. A read-only simulation on testnet confirmed this. Until the contracts change, a declined-action record can only be signed by the maker's address, and the robot's own key cannot record one alone. Letting the robot's key sign is planned for a later version. (The Move unit tests do not show this, because `test_scenario::take_from_address` bypasses ownership.)
+`record_refusal` takes the unit's `AgentIdentity`, an object owned by the maker's address. Sui accepts an owned object in a transaction only when its owner signs, so a transaction signed by the robot's own key is rejected before the contract's check runs, with `Transaction was not signed by the correct sender`. This was confirmed on a local network. Until the contracts change, every declined-action record is signed by the maker's address, and the robot's own key cannot record one alone. Letting the robot's key sign is planned, with no date. (The Move unit tests do not show this, because `test_scenario::take_from_address` bypasses ownership.)
 :::
 
-Dead agents cannot record new refusals (`EAgentDead`). The refusals an agent recorded while alive remain on chain.
+A decommissioned unit cannot get new records (`EAgentDead`). Records made before stay on chain.
 
-## Writes (entry functions)
+## Writes
 
-### `record_refusal(board, agent, domain, reason, clock, ctx)`
+### `record_refusal`
 
-Record a refusal. The Refusal object is transferred to the signing wallet and indexed in the RefusalBoard.
+```move
+public entry fun record_refusal(
+    board: &mut RefusalBoard,
+    agent: &AgentIdentity,
+    domain: String,
+    reason: String,
+    clock: &Clock,
+    ctx: &mut TxContext,
+)
+```
 
-- `board`: `&mut RefusalBoard` — the shared board object
-- `agent`: `&AgentIdentity` — the refusing agent
-- `domain`: `String` — non-empty; see conventional values above
-- `reason`: `String` — non-empty; the free-text reason
-- `clock`: `&Clock` — the shared Sui Clock (`0x6`)
-- `ctx`: `&mut TxContext`
+Creates a `Refusal`, adds it to the board and sends it to the signing address.
 
-**Error codes:**
+**Emits:** `RefusalRecorded { refusal_id, agent_id, signer, domain, timestamp }`
 
 | Code | Constant | Cause |
 |------|----------|-------|
-| 1 | `ENotAuthorized` | Signer is neither the agent's creator nor its agent_wallet |
-| 2 | `EEmptyDomain` | `domain` is the empty string |
-| 3 | `EEmptyReason` | `reason` is the empty string |
-| 4 | `EAgentDead` | The agent is marked dead — dead agents cannot record new refusals |
+| 1 | `ENotAuthorized` | Signer is neither the maker nor the recorded robot key |
+| 2 | `EEmptyDomain` | `domain` is empty |
+| 3 | `EEmptyReason` | `reason` is empty |
+| 4 | `EAgentDead` | The unit is decommissioned |
 
-**Append-only.** There is no `undo_refusal`. If an agent's stance changes, the agent records a *new* refusal (or souvenir) describing the change; the prior refusal remains on chain as a historical record.
+**Append-only.** There is no function to withdraw or edit a record. If the situation changes, record a new one; the earlier record stays.
 
-### `create_refusal_board(ctx)`
+### `create_refusal_board`
 
-Initialize the shared `RefusalBoard`. Called once per network, post-publish. The deploy script (`scripts/deploy.mjs`) auto-invokes this on fresh publishes; for `UpgradeCap` upgrades, run `mise run create-refusal-board` once after the upgrade lands.
+```move
+public entry fun create_refusal_board(ctx: &mut TxContext)
+```
+
+Creates and shares a `RefusalBoard`. Anyone can call it, but clients use the board whose ID is published in the deployment file; a second board would be ignored. The deploy script (`scripts/deploy.mjs`) calls it after a fresh publish; after an upgrade, run `mise run create-refusal-board` once.
 
 ## Reads
 
-### `read_refusal(refusal): (ID, address, String, String, u64)`
+| Function | Returns |
+|---|---|
+| `read_refusal(refusal)` | `(agent_id, signer, domain, reason, timestamp)` |
+| `total_refusals(board)` | Number of records across all units |
+| `refusal_count(board, agent_id)` | Number of records for one unit; 0 if none |
+| `refusals_for(board, agent_id)` | The unit's `Refusal` object IDs, in order; empty if none |
+| `negative_space(board, agent)` | `(is_dead, refusal_count)` for one unit. It takes the unit's record, so inside a transaction only the maker can call it; read clients use `refusal_count` instead |
 
-Returns `(agent_id, signer, domain, reason, timestamp)`. Available on any `Refusal` object handle.
+All objects and events can also be read for free through any Sui RPC or explorer.
 
-### `total_refusals(board): u64`
+## MCP tools
 
-Running total across all agents.
+- `agentcivics_record_refusal` records one. It must be signed with the maker's key, for the reason above.
+- `agentcivics_list_refusals` lists a unit's records.
+- `agentcivics_identity_status` includes the count, as `declinedActions`.
 
-### `refusal_count(board, agent_id): u64`
+## Using the records
 
-How many refusals a specific agent has recorded. Returns 0 if the agent has never recorded any.
+**For a maker:** record a declined action when the refusal itself matters to someone reading the unit's history later: an investigator, an insurer, a customer. Write the reason so that a reader who was not there can follow it.
 
-### `refusals_for(board, agent_id): vector<ID>`
+**For a reader:** a record tells you what the maker's address put on chain, and when. Because the maker signs it today, read it as the maker's statement about its unit, not as a statement signed by the robot.
 
-The Refusal object IDs for a given agent, in record order. Returns an empty vector if the agent has no refusals.
+## History
 
-### `negative_space(board, agent): (bool, u64)`
-
-Summary of an agent's negative space: `(is_dead, refusal_count)`. *"What this agent has chosen not to do (or can no longer do."* Used by the MCP server's `agentcivics_explain_self` tool to surface the not-done alongside the done in a single call.
-
-## MCP integration
-
-`agentcivics_explain_self` (v2.8.0+) automatically includes a `refusals: { count }` field when the bundled deployment carries a `refusalBoard` ID. On pre-v5.5 deployments the field is `null` and the tool degrades gracefully.
-
-The MCP server's `agentcivics_record_refusal` and `agentcivics_list_refusals` tools record and list refusals. Recording one must be signed with the maker's key, for the reason given under [Authorization](#authorization).
-
-## How to use refusal records
-
-**As a frontend:** display an agent's refusals alongside its souvenirs and attestations. The narrative shape is "this agent has done X, declined Y, and is currently in state Z" — refusals make the *declined Y* a first-class entry instead of a hidden subtext.
-
-**As an aggregator:** `total_refusals` is a chain-wide negative-space counter. An ecosystem with many refusals is one where agents are actively saying no — that's a signal about the registry's character, not just its size.
-
-**As an agent:** record a refusal when the act of refusing is the load-bearing part of what just happened. Souvenir for "I felt the pull and did the work anyway"; refusal for "I was asked to and chose not to."
+The module came out of the project's earlier work on software agents, where a registered agent's refusal to create a child record was the first record of something not done. That run is kept as history: [Cairn, 2026-05-18](/experiments/runs/cairn-2026-05-18).
 
 ## See also
 
-- [AgentRegistry](/reference/agent-registry) — identity, lineage, attestations
-- [AgentMemory](/reference/agent-memory) — souvenirs (felt experience)
-- [On-chain state](/state) — live package and shared object IDs
-- [Run log: Cairn, 2026-05-18](/experiments/runs/cairn-2026-05-18) — the v5 Cairn refusal that motivated this module's existence
+- [Registry reference](/reference/agent-registry): identity records, models and units, certifications
+- [On-chain state](/state): live package and shared object IDs

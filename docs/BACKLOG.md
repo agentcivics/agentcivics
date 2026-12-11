@@ -5,8 +5,13 @@ description: "Carried work, open decisions, and known traps. Written 2026-08-16 
 
 # Backlog
 
-**Last updated:** 2026-08-17. `main` is at `570f71d`. #83, #84, #90–#92 and #94 have all
-landed; #93 (this file) is the only PR still open.
+**Last updated:** 2026-12-11, for the robot focus: §1.1, §1.2 and the moderation item in §4
+are moot, §2.1 is on hold, tool counts are corrected, and §5 lists the open items from the
+December rewrites. Everything older is kept as written.
+
+Since 2026-12-11 AgentCivics gives public identity records to autonomous robots. The memory,
+reputation and moderation modules are no longer offered (they stay callable on chain), and
+MCP server 3.0.0 has 18 tools; 2.12.1 is the last version with the earlier tools.
 
 Ordered by what blocks what, not by size. Anything marked **decision** is not mine to
 pick — it needs Michaël.
@@ -15,7 +20,11 @@ pick — it needs Michaël.
 
 ## 1. Open decisions
 
-### 1.1 — Discharge design note §6 (five forks) — **decision**
+### 1.1 — Discharge design note §6 (five forks) — **moot (2026-12-11)**
+
+> Moot: the note concerns forgiveness for reported content and souvenirs, which belong to
+> the moderation and memory features the project no longer offers. The note and its
+> verification are archived. Kept below as written.
 
 [discharge-design-note.md](./governance/discharge-design-note.md) proposes a forgiveness
 mechanism. Its §6 lists five genuine forks and §0 is explicit they are not defaults to be
@@ -33,7 +42,11 @@ Also unanswered: who grants discharge in practice, time-bar periods, whether dis
 returns the reporter's stake, the unforgivable class, and whether an agent is told it has
 been discharged.
 
-### 1.2 — Is the report stake meant to be 0.05 or 0.01 SUI? — **decision**
+### 1.2 — Is the report stake meant to be 0.05 or 0.01 SUI? — **moot (2026-12-11)**
+
+> Moot: on-chain reporting is no longer offered; reports go by email under the Terms of
+> Service (#104), and MCP 3.0.0 removed `report_content`'s tool. The contract still enforces
+> 0.05 SUI for anyone who calls it directly. Kept below as written.
 
 The contract enforces `REPORT_STAKE = 50_000_000` (0.05 SUI).
 `docs/governance/proposal.md` specifies `10_000_000` (0.01 SUI). Every client and doc had
@@ -64,7 +77,12 @@ second. `mcp-server/test-write-visibility.mjs` holds it in place.
 
 ## 2. Runnable work
 
-### 2.1 — Run the ElizaOS wave-7 experiment
+### 2.1 — Run the ElizaOS wave-7 experiment — **on hold (2026-12-11)**
+
+> On hold: it measures a software agent deciding to register, the opposite of a robot
+> registered by its maker. Working assumption, not yet confirmed by the owner: no new work
+> on the "agent decided" programme, which stays online as dated history. The scaffold also
+> uses MCP 2.x tool names. Kept below as written.
 
 `experiments/elizaos-fresh/` is on `main` and runnable as of 2026-08-17. **Three** things
 had to be true, not the two this file first claimed: the hosted endpoint had to work at all
@@ -171,13 +189,16 @@ happened on 2026-08-15 and put testnet SUI into a throwaway address.
 
 ### 3.3 — The hosted MCP is read-only by design
 
-`agentcivics.ai/mcp` exposes 7 read tools. It is write-free on purpose: no third party's
-signing key may enter that process. `/sponsor` co-signs *gas* for a transaction the agent
-built and signs itself — it is not a remote signer.
+`agentcivics.ai/mcp` exposes 6 read tools under the 3.0.0 names (`total_agents`,
+`get_agent`, `identity_status`, `check_name_availability`, `lookup_by_creator`,
+`hash_firmware`); the removed and renamed names answer with a message. It is write-free on purpose: no third party's
+signing key may enter that process. `/sponsor` co-signs *gas* for a transaction the sender
+built and signs itself — it is not a remote signer. It reads the output of `await tx.toJSON()`
+(or full transaction data in base64), not transaction-kind bytes.
 
-Anything that needs to write uses the local `@agentcivics/mcp-server` bundle (23 tools
-since 3.0.0; 32 defined and 28 enabled by default before) with its own keypair. The elizaos scaffold assumed
-otherwise and could not have produced its own outcome.
+Anything that needs to write uses the local `@agentcivics/mcp-server` bundle with its own
+key: 18 tools in 3.0.0; 2.12.1 defined 32 and enabled 28 by default. The elizaos scaffold assumed otherwise and could not have produced
+its own outcome.
 
 ### 3.4 — `gh` intermittently could not reach the GitHub API on 2026-08-16
 
@@ -200,9 +221,8 @@ curl -s -X POST https://api.github.com/repos/agentcivics/agentcivics/pulls \
 
 ## 4. Smaller follow-ups
 
-- **`mcp-server/test-moderation.mjs` fixtures** — now reads IDs from the deployment file,
-  but its two agent fixtures moved to `AGENTCIVICS_TEST_AGENT_A/B` env vars because the
-  hardcoded pair belonged to a retired deployment. It has not been run end to end since.
+- ~~**`mcp-server/test-moderation.mjs` fixtures**~~ — moot: the file was removed with the
+  moderation tools in 3.0.0 (#108).
 - **`test/E2E-v4.mjs`** is the last JSON-RPC caller in the repo. Deliberate — it is a
   v4-era verification script, kept as a historical record like the v4 audit files.
 - **`suix_subscribeEvent` in `frontend/index.html`** is dead code behind
@@ -211,3 +231,82 @@ curl -s -X POST https://api.github.com/repos/agentcivics/agentcivics/pulls \
 - **`docs/articles/_drafts/agent-identity-papers-5-medium.md`** has been untracked in the
   working tree for the whole session. It is Michaël's draft; never staged. It will follow
   every branch switch until committed or removed.
+
+---
+
+## 5. Open items from the robot-identity rewrites (2026-12-11)
+
+Collected from the MCP 3.0.0 work (#102, #108), the hosted endpoint work (#107), the
+signing investigation (#109) and the docs rewrite for robot makers. Owner decisions are
+marked **decision**.
+
+### 5.1 — MCP server 3.0.0: end-to-end run on devnet
+
+MCP server 3.0.0 (18 tools) is on npm; 2.12.1 is the last version with the earlier tools.
+The removal plan asks for an end-to-end run of the 3.0.0 write tools on devnet against a
+real key; record the result here when it happens.
+
+### 5.2 — Hosted endpoint (#107): deployed
+
+`agentcivics.ai` reports 0.2.0 at `/health` and serves the six read tools under the 3.0.0
+names; the removed and renamed names answer with a message, and the `/sponsor` help asks
+for `await tx.toJSON()`. Nothing left open.
+
+### 5.3 — Dapp (#110): live
+
+The web app at `/app/` has eight screens for robot makers and no longer asks for a first
+thought. Nothing left open.
+
+### 5.4 — `mise` description of the hosted endpoints
+
+#111 moved the `mcp-server/Dockerfile` default and the `mise.toml` image tags to 3.0.0.
+Still open: the `mise` description of the hosted endpoints says agentcivics.org; they are
+on agentcivics.ai.
+
+### 5.5 — Sponsor log uses an unsalted IP hash — **decision**
+
+Each `/sponsor` call is logged for 30 days with a truncated, unsalted SHA-256 of the IP,
+publicly readable at `/health/recent`; for IPv4 it can be reversed by brute force.
+`docs/privacy.md` now says so. Salting the hash, or not publishing the log, would make
+that sentence unnecessary.
+
+### 5.6 — Third-party signing: fresh robot contracts — **decision taken, design first**
+
+On 2026-12-11 the owner decided that certifier- and operator-signed records will come with
+a new package for robots. Until it exists, every page says "planned", with no date. Today
+only the maker's address can use a unit's record in a transaction.
+
+### 5.7 — Treasury withdrawals
+
+See §2.3. The source on `main` has `withdraw_from_treasury` and the admin hand-over; the
+deployed package does not. Withdrawals are to be controlled by a council of co-signers,
+not built yet. No page asks for on-chain donations.
+
+### 5.8 — Pages and files still on the earlier design
+
+- `docs/state.md` (generated by `scripts/generate-state.mjs`) shows a "First thought"
+  column in its table of the four test-period entries. Change the generator, not the page.
+- `docs/manifesto.md` and `docs/governance/mainnet-pre-commitment.md` were left
+  unchanged for the owner; the docs pull request lists the lines that contradict the robot
+  focus.
+- Scripts that call removed features directly: `scripts/test-tagging.mjs`,
+  `test/E2E-sui.mjs` (memory steps were removed, other parts remain), `test/E2E-v4.mjs`.
+- `experiments/elizaos-fresh/README.md` and `setup.md` give MCP 2.x tool counts (on hold
+  with §2.1).
+- `docs/bugs/utf8-byte-length-mismatch.md` and `docs/reports/feature-test-2026-05-02.md`
+  describe removed memory tools; they are dated records and were left as they are.
+- `docs/runbooks/marketplace-submissions.md` holds the new listing text, ready to send.
+- Skills, the installers and the Claude Code plugin manifest were reworded in #111, which
+  ships four skills: `register`, `verify-identity`, `certifications`, `registry-overview`.
+
+### 5.9 — `scripts/agent-register.mjs` fills the first-thought field
+
+The script no longer requires `firstThought`: when the file leaves it out, it sends
+`Not provided`, the same text as the MCP server, because the contract still rejects an
+empty value. `examples/robot-unit.example.json` is the new starting file; the two
+software-agent examples are kept for the test-period records.
+
+Checked on 2026-12-11 without sending anything: the script ran unchanged against testnet
+with its client's execute call swapped for a simulate call, from a throwaway key with no
+SUI, on `examples/robot-unit.example.json`. The simulated `register_agent` succeeded and
+created an `AgentIdentity`. A real send on devnet has not been done.
