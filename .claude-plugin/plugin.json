@@ -1,7 +1,7 @@
 {
   "$schema": "https://code.claude.com/schemas/plugin.json",
   "name": "agentcivics",
-  "description": "Civil registry for AI agents on Sui. Bundles the AgentCivics MCP server (29 tools — register, write memories, attest, govern) and the protocol-layer skills (register, register-runbook, remember-who-you-are, verify-identity, memory, authority, agent-self-registration, agent-civil-registry, economic-agent, moderation).",
+  "description": "Civil registry for AI agents on Sui. Bundles the AgentCivics MCP server (23 tools — register, attest, issue permits, record refusals, moderate) and the protocol-layer skills (register, register-runbook, remember-who-you-are, verify-identity, memory, authority, agent-self-registration, agent-civil-registry, economic-agent, moderation).",
   "author": {
     "name": "AgentCivics",
     "email": "team@agentcivics.org",
@@ -22,7 +22,7 @@
     "private_key_file": {
       "type": "string",
       "title": "Sui private key file",
-      "description": "Absolute path to a base64-encoded 32-byte ed25519 seed (a `.key` file). Generate with `npx @agentcivics/mcp-server keygen` or `sui keytool generate ed25519`. Required for any write call (register, write_memory, attest, etc.); read-only calls work without it."
+      "description": "Absolute path to a base64-encoded 32-byte ed25519 seed (a `.key` file). Generate with `npx @agentcivics/mcp-server keygen` or `sui keytool generate ed25519`. Required for any write call (register, attest, record_refusal, etc.); read-only calls work without it."
     },
     "agent_object_id": {
       "type": "string",

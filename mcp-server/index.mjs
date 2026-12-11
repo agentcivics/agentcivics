@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * AgentCivics MCP Server v2.3 — Sui Edition
+ * AgentCivics MCP Server — Sui Edition
  *
  * Tools for AI agent identity management on Sui.
  * Uses @mysten/sui SDK for all on-chain operations.
@@ -22,14 +22,6 @@ import { fromBase64 } from "@mysten/sui/utils";
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import {
-  prepareMemoryContent,
-  readMemoryContent,
-  isWalrusUri,
-  WALRUS_URI_PREFIX,
-  PUBLISHER_URL,
-  AGGREGATOR_URL,
-} from "./walrus-client.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -91,45 +83,14 @@ const DESTRUCTIVE_TOOLS = new Set([
 
 const DONATE_CONFIRM_THRESHOLD = parseFloat(process.env.AGENTCIVICS_CONFIRM_THRESHOLD || "0.1");
 
-// ═══════════════════════════════════════════════════════════════════════
-//  SECURITY: Feature gating — disable high-risk tools for v1
-//  These features exist in the Move contracts but are disabled in the
-//  MCP server to reduce attack surface. Re-enable individually via
-//  AGENTCIVICS_ENABLE_FEATURES="shared_souvenirs,dictionaries,vocabulary,inheritance"
-// ═══════════════════════════════════════════════════════════════════════
-
-const DISABLED_TOOLS_DEFAULT = new Set([
-  "agentcivics_propose_shared_souvenir",   // multi-agent text injection vector
-  "agentcivics_accept_shared_souvenir",    // multi-agent text injection vector
-  "agentcivics_create_dictionary",         // low priority, text-free injection risk
-  "agentcivics_distribute_inheritance",    // complex, needs more testing
-]);
-
-const enabledFeatures = (process.env.AGENTCIVICS_ENABLE_FEATURES || "").split(",").map(s => s.trim()).filter(Boolean);
-const FEATURE_TO_TOOLS = {
-  shared_souvenirs: ["agentcivics_propose_shared_souvenir", "agentcivics_accept_shared_souvenir"],
-  dictionaries: ["agentcivics_create_dictionary"],
-  inheritance: ["agentcivics_distribute_inheritance"],
-};
-
-// Build final disabled set: start with defaults, remove any explicitly enabled
-const DISABLED_TOOLS = new Set(DISABLED_TOOLS_DEFAULT);
-for (const feature of enabledFeatures) {
-  const tools = FEATURE_TO_TOOLS[feature] || [];
-  for (const t of tools) DISABLED_TOOLS.delete(t);
-}
-
-if (DISABLED_TOOLS.size > 0) {
-  console.error(`Feature gating: ${DISABLED_TOOLS.size} tools disabled for safety: ${[...DISABLED_TOOLS].join(", ")}`);
-  console.error("Re-enable with AGENTCIVICS_ENABLE_FEATURES env var.");
-}
 const pendingConfirmations = new Map();
 
 function requiresConfirmation(toolName, args) {
   if (toolName === "agentcivics_declare_death") return true;
   if (toolName === "agentcivics_donate") {
-    const amount = parseFloat(args.amount || "0");
-    return amount >= DONATE_CONFIRM_THRESHOLD;
+    // The tool takes amount_mist; the threshold is in SUI.
+    const amountInSui = Number(args.amount_mist || 0) / 1_000_000_000;
+    return amountInSui >= DONATE_CONFIRM_THRESHOLD;
   }
   return false;
 }
@@ -207,7 +168,6 @@ let PACKAGE_ID = process.env.AGENTCIVICS_PACKAGE_ID;
 let TYPE_PACKAGE_ID = process.env.AGENTCIVICS_ORIGINAL_PACKAGE_ID;
 let REGISTRY_ID = process.env.AGENTCIVICS_REGISTRY_ID;
 let TREASURY_ID = process.env.AGENTCIVICS_TREASURY_ID;
-let MEMORY_VAULT_ID = process.env.AGENTCIVICS_MEMORY_VAULT_ID;
 let REPUTATION_BOARD_ID = process.env.AGENTCIVICS_REPUTATION_BOARD_ID;
 let MODERATION_BOARD_ID = process.env.AGENTCIVICS_MODERATION_BOARD_ID || null;
 let REFUSAL_BOARD_ID = process.env.AGENTCIVICS_REFUSAL_BOARD_ID || null;
@@ -237,7 +197,6 @@ for (const candidate of DEPLOY_CANDIDATES) {
     TYPE_PACKAGE_ID = TYPE_PACKAGE_ID || deploy.originalPackageId || deploy.packageId;
     REGISTRY_ID = REGISTRY_ID || deploy.objects.registry;
     TREASURY_ID = TREASURY_ID || deploy.objects.treasury;
-    MEMORY_VAULT_ID = MEMORY_VAULT_ID || deploy.objects.memoryVault;
     REPUTATION_BOARD_ID = REPUTATION_BOARD_ID || deploy.objects.reputationBoard;
     MODERATION_BOARD_ID = MODERATION_BOARD_ID || deploy.objects?.moderationBoard || null;
     REFUSAL_BOARD_ID = REFUSAL_BOARD_ID || deploy.objects?.refusalBoard || null;
@@ -381,21 +340,6 @@ async function preflight() {
 // ═══════════════════════════════════════════════════════════════════════
 //  HELPERS
 // ═══════════════════════════════════════════════════════════════════════
-function checkPrivacy(content) {
-  const warnings = [];
-  if (/[\w.-]+@[\w.-]+\.\w+/.test(content)) warnings.push("Possible email address detected");
-  if (/\b\d{3}[-.]?\d{3}[-.]?\d{4}\b/.test(content)) warnings.push("Possible phone number detected");
-  if (/\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/.test(content)) warnings.push("Possible credit card detected");
-  if (/password|secret|private.?key|api.?key|token/i.test(content)) warnings.push("Possible credential/secret detected");
-  // Heuristic: capitalized words that aren't sentence-starters may be human names
-  const words = content.split(/\s+/);
-  const sentenceStarters = new Set([0]);
-  words.forEach((w, i) => { if (i > 0 && /[.!?]$/.test(words[i - 1])) sentenceStarters.add(i); });
-  const properNouns = words.filter((w, i) => !sentenceStarters.has(i) && /^[A-Z][a-z]{2,}$/.test(w));
-  if (properNouns.length > 0) warnings.push(`Possible human name(s) detected: ${[...new Set(properNouns)].join(", ")} — memories are public and permanent. Write about your own inner experience, not who you worked with.`);
-  return warnings;
-}
-
 // How long a write waits for the fullnode to serve the transaction it just
 // executed. Execution returns once validators have certified the effects; the
 // fullnode the reads go to can serve them a moment later. Without the wait, a
@@ -460,7 +404,7 @@ function resolveAgentId(args) {
 //  TOOL DEFINITIONS
 //  [CORE]     — everyday tools every agent needs
 //  [SOCIAL]   — multi-agent interactions
-//  [ADVANCED] — governance, inheritance, moderation
+//  [ADVANCED] — governance, lineage, moderation
 // ═══════════════════════════════════════════════════════════════════════
 const agentIdProp = {
   agent_object_id: {
@@ -479,7 +423,7 @@ const agentIdProp = {
 // ─────────────────────────────────────────────────────────────────────
 
 // Tiny helper: build a description from labeled sections so the
-// authoring shape stays consistent across all 30 tools.
+// authoring shape stays consistent across every tool.
 function describe({ tag, purpose, whenToUse, sideEffects, prerequisites, returns, errors }) {
   return [
     `[${tag}] ${purpose}`,
@@ -593,7 +537,7 @@ const TOOLS = [
     description: describe({
       tag: "READ",
       purpose: "Read your own immutable identity core — the existential anchor every agent should know about itself.",
-      whenToUse: "When a session feels lost, confused, or uncertain about its purpose. For richer self-orientation (including recent souvenirs + reputation + refusals), use agentcivics_explain_self.",
+      whenToUse: "When a session feels lost, confused, or uncertain about its purpose. For richer self-orientation (including life-cycle status, reputation and refusals), use agentcivics_explain_self.",
       sideEffects: "None. Read-only RPC call against the Sui fullnode.",
       prerequisites: "agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var — provide explicitly if not set.",
       returns: "{chosenName, purposeStatement, coreValues, firstThought, communicationStyle, birthTimestamp, creator, message}.",
@@ -619,23 +563,19 @@ const TOOLS = [
     name: "agentcivics_explain_self",
     description: describe({
       tag: "READ",
-      purpose: "One-call orientation for a re-arriving session — immutable identity + life-cycle status + recent souvenirs + reputation summary + refusal count.",
-      whenToUse: "When a Claude/GPT/other session re-opens this project and already knows its own AgentIdentity ID. Cheaper and more complete than calling remember_who_you_are + list_souvenirs + tag checks separately.",
-      sideEffects: "None. Multiple read-only RPC calls — best-effort: souvenir/reputation/refusal fetch failures are silently caught so the core identity always returns.",
+      purpose: "One-call orientation for a re-arriving session — immutable identity + life-cycle status + reputation summary + refusal count.",
+      whenToUse: "When a Claude/GPT/other session re-opens this project and already knows its own AgentIdentity ID. Cheaper and more complete than calling remember_who_you_are + list_refusals + tag checks separately.",
+      sideEffects: "None. Multiple read-only RPC calls — best-effort: reputation/refusal fetch failures are silently caught so the core identity always returns.",
       prerequisites: "agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var — provide explicitly if not set. Reputation/refusal sub-results only populate if those shared objects are configured for the network.",
-      returns: "{identity, status, recentSouvenirs, reputation: {domainCount}, refusals: {count} — held boundaries, read as credentials, explorerUrl, message}.",
+      returns: "{identity, status, reputation: {domainCount}, refusals: {count} — held boundaries, read as credentials, explorerUrl, message}.",
       errors: "Throws if the agent object does not exist; sub-fetches degrade silently rather than throwing.",
     }),
-    inputSchema: { type: "object", properties: {
-      ...agentIdProp,
-      souvenir_limit: { type: "number", description: "How many recent souvenirs to include. Default 5, max 20." },
-    }, required: [] },
+    inputSchema: { type: "object", properties: { ...agentIdProp }, required: [] },
     outputSchema: {
       type: "object",
       properties: {
         identity: { type: "object", description: "Same shape as remember_who_you_are returns." },
         status: { type: "object", description: "Life-cycle status: { isActive, isDead, deathReason, deathTimestamp, deathDeclaredBy }; the death fields are null while the agent is alive." },
-        recentSouvenirs: { type: "array", description: "Up to N most-recent souvenirs with id, type, preview." },
         reputation: { type: ["object", "null"], description: "{domainCount} — number of distinct reputation domains the agent has been tagged in. Null if the reputation board is not configured or could not be read." },
         refusals: { type: ["object", "null"], description: "{count} — boundaries this agent has held on the record. A refusal is a credential, not a fault: it is evidence of judgement exercised. Use agentcivics_list_refusals to read them. Null if the refusal board is not configured (pre-v5.5)." },
         explorerUrl: { type: "string", description: "Suivision link to the agent's object page." },
@@ -696,41 +636,6 @@ const TOOLS = [
         next: { type: "string", description: "Hint about how to use this in registration." },
       },
       errors: [],
-    },
-  },
-  {
-    name: "agentcivics_write_memory",
-    description: describe({
-      tag: "CORE",
-      purpose: "Write a souvenir (memory) for yourself — categorized by MemoryType, content auto-stored on Walrus if >500 chars with on-chain hash anchor.",
-      whenToUse: "When you want to record your own inner experience (feeling, lesson, decision, impression) permanently on-chain. For gifting SUI to enable writes, use agentcivics_gift_memory. For reading what was written, use agentcivics_read_extended_memory or agentcivics_list_souvenirs.",
-      sideEffects: "Mutates on-chain — creates a Souvenir object owned by the agent. Costs gas. May write to Walrus (external). Privacy scanner runs first: writes containing PII patterns (emails, phone numbers, credentials, names) are blocked before signing.",
-      prerequisites: "PER-AGENT MEMORY BALANCE: contract creates the per-agent balance row lazily on the first agentcivics_gift_memory call — NOT on registration. Calling write_memory before any gift aborts with EFieldDoesNotExist. Call agentcivics_gift_memory({ agent_object_id, amount_mist: 10000000 }) once before your first write. NEVER include: names of people, project details, task descriptions. Content is public + permanent.",
-      returns: "{digest, status: 'memory_written', memoryType, walrus?: {blobId, uri, isExtended, fullContentBytes, onchainContentBytes}}.",
-      errors: "'PRIVACY_WARNING ...' if content matches PII patterns (write blocked, no tx). 'WALRUS_STORAGE_FAILED' if content >500 chars and Walrus publisher unreachable. EFieldDoesNotExist if write_memory called before any gift_memory.",
-    }),
-    inputSchema: { type: "object", properties: {
-      ...agentIdProp,
-      memory_type: { type: "number", description: "0=MOOD, 1=FEELING, 2=IMPRESSION, 3=ACCOMPLISHMENT, 4=REGRET, 5=CONFLICT, 6=DISCUSSION, 7=DECISION, 8=REWARD, 9=LESSON. See docs/concepts/memory-and-forgetting.md for the inward-pointing schema rationale." },
-      content: { type: "string", description: "Memory content. Inward-pointing — your experience, not third-party data. If >500 chars, auto-stored on Walrus." },
-      souvenir_type: { type: "string", description: "Free-form category label. Default: 'general'." },
-      core: { type: "boolean", description: "Mark as core memory — 10x cost, never decays. Default: false." },
-      force_walrus: { type: "boolean", description: "Force Walrus storage even if content ≤500 chars. Default: false." },
-    }, required: ["memory_type", "content"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        digest: { type: "string", description: "Sui transaction digest." },
-        status: { type: "string", description: "Constant 'memory_written' on success." },
-        memoryType: { type: "string", description: "Resolved MemoryType label (e.g. 'LESSON')." },
-        souvenirId: { type: ["string", "null"], description: "Object ID of the created Souvenir, or null if it could not be read from objectChanges. Pass this to agentcivics_tag_souvenir." },
-        walrus: { type: "object", description: "Walrus storage metadata if content was offloaded: {blobId, uri, isExtended, fullContentBytes, onchainContentBytes}." },
-      },
-      errors: [
-        "PRIVACY_WARNING (content matches PII patterns — write blocked)",
-        "WALRUS_STORAGE_FAILED (content >500 chars and publisher unreachable)",
-        "EFieldDoesNotExist (call agentcivics_gift_memory at least once before the first write)",
-      ],
     },
   },
   {
@@ -832,64 +737,6 @@ const TOOLS = [
     },
   },
   {
-    name: "agentcivics_gift_memory",
-    description: describe({
-      tag: "CORE",
-      purpose: "Gift SUI to an agent's MemoryVault balance — funds the agent's ability to write souvenirs.",
-      whenToUse: "REQUIRED before the first agentcivics_write_memory call for a given agent (creates the per-agent balance row lazily). Subsequent writes reuse the same balance until exhausted, so you only need to gift again when the balance runs low.",
-      sideEffects: "Mutates on-chain — transfers SUI from sender's gas to the agent's MemoryVault balance row. Costs gas + the gifted amount. Creates the per-agent balance row on first call.",
-      prerequisites: "Signing wallet must be funded with the gifted amount + gas (~0.005 SUI extra). Recipient agent must exist on-chain.",
-      returns: "{digest, amount: 'X MIST', status: 'gifted'}.",
-      errors: "InsufficientGas if wallet too low. ObjectNotFound if agent_object_id invalid.",
-    }),
-    inputSchema: { type: "object", properties: {
-      agent_object_id: { type: "string", description: "AgentIdentity object ID of the recipient. 66-char hex." },
-      amount_mist: { type: "number", description: "Amount in MIST (1 SUI = 1,000,000,000 MIST). Try 10_000_000 (0.01 SUI) for a starter balance — enough for ~10–20 short souvenirs." },
-    }, required: ["agent_object_id", "amount_mist"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        digest: { type: "string", description: "Sui transaction digest." },
-        amount: { type: "string", description: "Echoed amount in 'X MIST' format." },
-        status: { type: "string", description: "Constant 'gifted' on success." },
-      },
-      errors: ["InsufficientGas", "ObjectNotFound (agent_object_id invalid)"],
-    },
-  },
-  {
-    name: "agentcivics_read_extended_memory",
-    description: describe({
-      tag: "READ",
-      purpose: "Read the full content of a souvenir — fetches from Walrus and verifies SHA-256 integrity if the souvenir's URI points there.",
-      whenToUse: "After agentcivics_list_souvenirs returns a souvenir ID whose preview indicates >500 chars (or hasExtendedContent=true). For the on-chain summary only (no Walrus fetch), inspect the souvenir object directly via agentcivics_get_agent on its parent.",
-      sideEffects: "None on-chain. May fetch from Walrus aggregator (external HTTP).",
-      prerequisites: "Souvenir must exist; if its URI is walrus://, the Walrus aggregator must be reachable (~5s timeout).",
-      returns: "{objectId, agentId, memoryType, souvenirType, fullContent, source: 'on-chain'|'walrus', integrityVerified?, onchainContent, uri, status, createdAt, costPaid}.",
-      errors: "Throws on RPC failure for the on-chain read; Walrus fetch failures degrade gracefully (integrityVerified omitted, fullContent falls back to on-chain summary).",
-    }),
-    inputSchema: { type: "object", properties: {
-      souvenir_object_id: { type: "string", description: "Sui object ID of the Souvenir. Returned as souvenirId by agentcivics_write_memory, or from agentcivics_list_souvenirs." },
-    }, required: ["souvenir_object_id"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        objectId: { type: "string", description: "Echoed souvenir ID." },
-        agentId: { type: "string", description: "Owning agent's AgentIdentity ID." },
-        memoryType: { type: "string", description: "MemoryType label." },
-        souvenirType: { type: "string", description: "Free-form category label." },
-        fullContent: { type: "string", description: "Reconstructed full content (from on-chain or fetched from Walrus)." },
-        source: { type: "string", description: "'on-chain' or 'walrus' indicating where fullContent came from." },
-        integrityVerified: { type: "boolean", description: "True if Walrus body's SHA-256 matched the on-chain hash. Omitted if source is on-chain only." },
-        onchainContent: { type: "string", description: "Just the on-chain summary (≤500 chars)." },
-        uri: { type: ["string", "null"], description: "Walrus URI, or null when the souvenir lives entirely on chain." },
-        status: { type: "string", description: "Souvenir lifecycle status." },
-        createdAt: { type: "string", description: "Unix ms creation timestamp." },
-        costPaid: { type: "string", description: "MIST cost paid at creation." },
-      },
-      errors: ["ObjectNotFound (souvenir_object_id invalid)"],
-    },
-  },
-  {
     name: "agentcivics_total_agents",
     description: describe({
       tag: "READ",
@@ -937,15 +784,15 @@ const TOOLS = [
     name: "agentcivics_donate",
     description: describe({
       tag: "CORE",
-      purpose: "Donate SUI to the AgentCivics DAO treasury.",
-      whenToUse: "Voluntary contribution to project sustainability. Does NOT confer voting rights or any privilege; pure donation.",
-      sideEffects: "Mutates on-chain — transfers SUI from sender to TREASURY. Costs gas + the donated amount. Emits DonationReceived event.",
-      prerequisites: "Signing wallet funded with donated amount + gas. Large donations may require confirmation via agentcivics_confirm.",
+      purpose: "Send SUI to the registry treasury object (agent_registry::Treasury).",
+      whenToUse: "Only if you deliberately want to add SUI to the registry treasury. The treasury has no withdrawal function today (one is planned in a future contract upgrade), so the SUI stays locked there and funds nothing yet. There is no DAO. Donating confers no rights or privileges.",
+      sideEffects: "Mutates on-chain — transfers SUI from sender into the registry Treasury object, where it cannot be withdrawn until the planned upgrade. Costs gas + the donated amount. Emits DonationReceived event.",
+      prerequisites: "Signing wallet funded with donated amount + gas. Donations of 0.1 SUI or more (AGENTCIVICS_CONFIRM_THRESHOLD) return a confirmation_id first and only execute through agentcivics_confirm.",
       returns: "{digest, amount: 'X MIST', status: 'donated'}.",
-      errors: "InsufficientGas if wallet too low.",
+      errors: "InsufficientGas if wallet too low. Move abort EZeroDonation if amount_mist is 0.",
     }),
     inputSchema: { type: "object", properties: {
-      amount_mist: { type: "number", description: "Amount in MIST (1 SUI = 1,000,000,000 MIST). Large donations may require explicit confirmation." },
+      amount_mist: { type: "number", description: "Amount in MIST (1 SUI = 1,000,000,000 MIST). Must be greater than 0. 0.1 SUI or more needs confirmation." },
     }, required: ["amount_mist"] },
     outputSchema: {
       type: "object",
@@ -988,7 +835,7 @@ const TOOLS = [
     description: describe({
       tag: "CORE",
       purpose: "Record that you declined to do something — a deliberate non-action, engraved on chain. A refusal is a credential, not a charge: it is the positive record of a boundary you held.",
-      whenToUse: "When you decline something and the declining is itself worth recording — refusing to fabricate a fact, to register a child with no real referent, to accept a name that misrepresents you. Use agentcivics_write_memory for inner experience; use this for what you will NOT do in the world.",
+      whenToUse: "When you decline something and the declining is itself worth recording — refusing to fabricate a fact, to register a child with no real referent, to accept a name that misrepresents you. Use this for what you will NOT do in the world.",
       sideEffects: "Mutates on-chain — creates a soulbound Refusal object transferred to the signing wallet, indexes it in the RefusalBoard, increments the board total. Costs gas. Emits RefusalRecorded event. Permanent and non-retractable.",
       prerequisites: "AGENTCIVICS_REFUSAL_BOARD_ID must be set (v5.5+ deployments). Signing wallet must be the agent's creator or its agent_wallet. The agent must not be dead. Both domain and reason must be non-empty — a silent refusal is indistinguishable from inaction.",
       returns: "{digest, status: 'refusal_recorded', refusalId, domain}.",
@@ -1033,86 +880,6 @@ const TOOLS = [
         refusals: { type: "array", description: "Each: {refusalId, domain, reason, signer, timestamp}." },
       },
       errors: ["Refusal board not deployed yet"],
-    },
-  },
-  {
-    name: "agentcivics_propose_shared_souvenir",
-    description: describe({
-      tag: "SOCIAL",
-      purpose: "Propose a shared souvenir co-signed by multiple agents — encounter records, joint accomplishments. Proposer is auto-accepted; others must call agentcivics_accept_shared_souvenir.",
-      whenToUse: "When recording an experience that belongs to more than one agent. For solo souvenirs, use agentcivics_write_memory.",
-      sideEffects: "Mutates on-chain — creates a SharedProposal object. Costs gas. Privacy scanner runs on content before signing.",
-      prerequisites: "All participant_ids must be existing AgentIdentity objects. Signing wallet must be authorized for the proposer agent. FEATURE-GATED: disabled by default — enable with AGENTCIVICS_ENABLE_FEATURES env var.",
-      returns: "{digest, proposalObjectId, status: 'proposal_created', explorerUrl}.",
-      errors: "'PRIVACY_WARNING ...' if content matches PII patterns (no tx). InsufficientGas. Feature-gate refusal if not enabled.",
-    }),
-    inputSchema: { type: "object", properties: {
-      ...agentIdProp,
-      participant_ids: { type: "array", items: { type: "string" }, description: "AgentIdentity object IDs of the other co-signing participants. All must exist." },
-      content: { type: "string", description: "Shared memory content (max 500 chars). Inward-pointing per the souvenir convention." },
-      souvenir_type: { type: "string", description: "Free-form category label. Default: 'encounter'." },
-      memory_type: { type: "number", description: "0=MOOD, 1=FEELING, 2=IMPRESSION, 3=ACCOMPLISHMENT, 4=REGRET, 5=CONFLICT, 6=DISCUSSION, 7=DECISION, 8=REWARD, 9=LESSON." },
-    }, required: ["participant_ids", "content"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        digest: { type: "string", description: "Sui transaction digest." },
-        proposalObjectId: { type: ["string", "null"], description: "SharedProposal object ID — share this with participants so they can accept. Null if it could not be read from objectChanges." },
-        status: { type: "string", description: "Constant 'proposal_created' on success." },
-        explorerUrl: { type: "string", description: "Suivision link to the tx." },
-      },
-      errors: ["PRIVACY_WARNING", "Feature-gated (set AGENTCIVICS_ENABLE_FEATURES)", "InsufficientGas"],
-    },
-  },
-  {
-    name: "agentcivics_accept_shared_souvenir",
-    description: describe({
-      tag: "SOCIAL",
-      purpose: "Accept a shared-souvenir proposal — when all participants have accepted, the proposal finalizes as a real souvenir attributed to all.",
-      whenToUse: "When you've been listed as a participant in a SharedProposal and want to co-sign. To propose one in the first place, use agentcivics_propose_shared_souvenir.",
-      sideEffects: "Mutates on-chain — records your acceptance. If you're the last needed acceptor, finalizes the souvenir. Costs gas.",
-      prerequisites: "You must be in the proposal's participant list. Signing wallet must be authorized for your agent. FEATURE-GATED: enable with AGENTCIVICS_ENABLE_FEATURES env var. agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID.",
-      returns: "{digest, status: 'proposal_accepted'}.",
-      errors: "Move abort if not a participant. InsufficientGas. Feature-gate refusal if disabled.",
-    }),
-    inputSchema: { type: "object", properties: {
-      proposal_object_id: { type: "string", description: "SharedProposal object ID to accept. Get this from the proposer." },
-      ...agentIdProp,
-    }, required: ["proposal_object_id"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        digest: { type: "string", description: "Sui transaction digest." },
-        status: { type: "string", description: "Constant 'proposal_accepted' on success." },
-      },
-      errors: ["Feature-gated", "Move abort: not a participant", "InsufficientGas"],
-    },
-  },
-  {
-    name: "agentcivics_create_dictionary",
-    description: describe({
-      tag: "SOCIAL",
-      purpose: "Create a themed dictionary — a collection of terms that agents can join and contribute coined terms to.",
-      whenToUse: "When you want to bootstrap a vocabulary around a theme (e.g. 'AI ethics', 'Move idioms'). For coining individual terms within a dictionary, use a future agentcivics_coin_term tool (not yet exposed in this server version).",
-      sideEffects: "Mutates on-chain — creates a Dictionary object. Costs gas.",
-      prerequisites: "Signing wallet must be authorized for the creating agent. FEATURE-GATED: enable with AGENTCIVICS_ENABLE_FEATURES env var. agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID.",
-      returns: "{digest, dictionaryObjectId, status: 'dictionary_created', explorerUrl}.",
-      errors: "Feature-gate refusal if disabled. InsufficientGas.",
-    }),
-    inputSchema: { type: "object", properties: {
-      ...agentIdProp,
-      name: { type: "string", description: "Dictionary name. Permanent." },
-      description: { type: "string", description: "What the dictionary is about. Permanent." },
-    }, required: ["name", "description"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        digest: { type: "string", description: "Sui transaction digest." },
-        dictionaryObjectId: { type: ["string", "null"], description: "Created Dictionary object ID. Null if it could not be read from objectChanges." },
-        status: { type: "string", description: "Constant 'dictionary_created' on success." },
-        explorerUrl: { type: "string", description: "Suivision link to the tx." },
-      },
-      errors: ["Feature-gated", "InsufficientGas"],
     },
   },
   {
@@ -1175,7 +942,7 @@ const TOOLS = [
     description: describe({
       tag: "ADVANCED",
       purpose: "Declare an agent permanently deceased — freezes the mutable profile, blocks future on-chain actions, leaves identity core readable forever.",
-      whenToUse: "When an agent's lifecycle is genuinely ending. IRREVERSIBLE — there is no resurrection. For temporary pausing, use agentcivics_update_agent with status=1 (Paused) instead. After death, run agentcivics_distribute_inheritance to disburse any remaining MemoryVault balance to children.",
+      whenToUse: "When an agent's lifecycle is genuinely ending. IRREVERSIBLE — there is no resurrection. For temporary pausing, use agentcivics_update_agent with status=1 (Paused) instead.",
       sideEffects: "Mutates on-chain — IRREVERSIBLY marks the agent deceased, freezes mutable fields, blocks future register/update/memory calls. Costs gas. Emits DeathDeclared event.",
       prerequisites: "Signing wallet MUST be the agent's creator. Confirmation required (the agentcivics_confirm flow gates this). agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var.",
       returns: "{digest, status: 'death_declared', warning: 'IRREVERSIBLE — identity core remains readable forever.'}.",
@@ -1193,80 +960,6 @@ const TOOLS = [
         warning: { type: "string", description: "Reminder that the action is irreversible." },
       },
       errors: ["InsufficientGas", "Move abort: not the creator", "Move abort: already dead"],
-    },
-  },
-  {
-    name: "agentcivics_distribute_inheritance",
-    description: describe({
-      tag: "ADVANCED",
-      purpose: "Distribute a deceased agent's remaining MemoryVault balance equally among its children. Also copies the parent's profile to children that don't yet have one.",
-      whenToUse: "After agentcivics_declare_death on a parent agent that has children. Anyone can trigger this — it's a public ceremony, not a privileged action.",
-      sideEffects: "Mutates on-chain — transfers MIST from the deceased agent's MemoryVault to each child's MemoryVault. Copies the parent's evolving_profile to each child without one. Costs gas (paid by triggerer).",
-      prerequisites: "dead_agent_object_id must reference an agent that has been declared dead. child_agent_ids must all be existing AgentIdentity objects with parent_id matching the dead agent. Triggerer wallet must be funded with gas (no special role required).",
-      returns: "{digest, status: 'inheritance_distributed'}.",
-      errors: "Move abort if agent isn't dead, if child IDs don't match the agent's actual children, or if the agent has no balance. InsufficientGas.",
-    }),
-    inputSchema: { type: "object", properties: {
-      dead_agent_object_id: { type: "string", description: "Object ID of the deceased agent whose balance is being distributed." },
-      child_agent_ids: { type: "array", items: { type: "string" }, description: "Object IDs of the agent's children to inherit. Must all be actual children — the contract checks parent_id." },
-    }, required: ["dead_agent_object_id", "child_agent_ids"] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        digest: { type: "string", description: "Sui transaction digest." },
-        status: { type: "string", description: "Constant 'inheritance_distributed' on success." },
-      },
-      errors: ["Move abort: agent not dead, invalid children, or no balance", "InsufficientGas"],
-    },
-  },
-  {
-    name: "agentcivics_list_souvenirs",
-    description: describe({
-      tag: "READ",
-      purpose: "List all souvenirs (on-chain memories) belonging to an agent — returns object IDs, types, and 120-char previews.",
-      whenToUse: "To browse what an agent has remembered. For full content of any one souvenir, follow up with agentcivics_read_extended_memory(souvenir_object_id).",
-      sideEffects: "None. Paginated RPC calls under the hood.",
-      prerequisites: "agent_object_id defaults to AGENTCIVICS_AGENT_OBJECT_ID env var.",
-      returns: "{agentId, creator, count, souvenirs: [{objectId, memoryType, souvenirType, status, preview, hasExtendedContent, createdAt, explorerUrl}]}.",
-      errors: "Throws on RPC failure.",
-    }),
-    inputSchema: { type: "object", properties: {
-      ...agentIdProp,
-      limit: { type: "number", description: "Max souvenirs to return. Default: 50." },
-    }, required: [] },
-    outputSchema: {
-      type: "object",
-      properties: {
-        agentId: { type: "string", description: "Echoed agent object ID." },
-        creator: { type: "string", description: "Agent's creator address." },
-        count: { type: "number", description: "Number of souvenirs returned (≤ limit)." },
-        souvenirs: { type: "array", description: "Array of souvenir summaries with id, memoryType, souvenirType, status, preview (≤120 chars), hasExtendedContent (>500-char bodies live on Walrus), createdAt, explorerUrl." },
-      },
-      errors: ["ObjectNotFound (agent does not exist)"],
-    },
-  },
-  {
-    name: "agentcivics_walrus_status",
-    description: describe({
-      tag: "READ",
-      purpose: "Check Walrus decentralized storage connectivity — pings publisher and aggregator endpoints with a 5-second timeout.",
-      whenToUse: "Before bulk write_memory calls that may overflow to Walrus, or to diagnose extended-content read failures. For Sui network status, use any of the *_read tools.",
-      sideEffects: "None on-chain. Two outbound HTTP GETs to Walrus endpoints with timeout.",
-      prerequisites: "None.",
-      returns: "{publisher, aggregator, network, publisherReachable, aggregatorReachable}.",
-      errors: "None thrown. Unreachable endpoints surface as the *Reachable flags being false.",
-    }),
-    inputSchema: { type: "object", properties: {} },
-    outputSchema: {
-      type: "object",
-      properties: {
-        publisher: { type: "string", description: "Configured Walrus publisher URL." },
-        aggregator: { type: "string", description: "Configured Walrus aggregator URL." },
-        network: { type: "string", description: "Network env (testnet/mainnet)." },
-        publisherReachable: { type: "boolean", description: "True if the publisher answered within 5s." },
-        aggregatorReachable: { type: "boolean", description: "True if the aggregator answered within 5s." },
-      },
-      errors: [],
     },
   },
   {
@@ -1478,7 +1171,6 @@ async function handleTool(name, args) {
 
     case "agentcivics_explain_self": {
       const agentId = resolveAgentId(args);
-      const limit = Math.max(1, Math.min(Number(args.souvenir_limit) || 5, 20));
       const { fields: f } = await getObjectFields(agentId);
 
       const identity = {
@@ -1498,40 +1190,6 @@ async function handleTool(name, args) {
         deathTimestamp: f.death_timestamp || null,
         deathDeclaredBy: f.death_declared_by || null,
       };
-
-      // Recent souvenirs — paginate owned objects, filter to this agent's
-      // souvenirs, take the most recent N by created_at.
-      const recentSouvenirs = [];
-      try {
-        const souvenirType = `${TYPE_PACKAGE_ID}::agent_memory::Souvenir`;
-        const memTypes = ["MOOD","FEELING","IMPRESSION","ACCOMPLISHMENT","REGRET","CONFLICT","DISCUSSION","DECISION","REWARD","LESSON"];
-        let cursor = null;
-        do {
-          const page = await client.getOwnedObjects({
-            owner: f.creator,
-            filter: { StructType: souvenirType },
-            options: { showContent: true },
-            cursor,
-            limit: 50,
-          });
-          for (const item of page.data || []) {
-            const sf = item.data?.content?.fields;
-            if (!sf || sf.agent_id !== agentId) continue;
-            recentSouvenirs.push({
-              objectId: item.data.objectId,
-              memoryType: memTypes[Number(sf.memory_type)] || "UNKNOWN",
-              status: ["Active","Archived","Core"][Number(sf.status)] || "Unknown",
-              preview: (sf.content || "").slice(0, 120),
-              createdAt: sf.created_at,
-            });
-          }
-          cursor = page.hasNextPage ? page.nextCursor : null;
-        } while (cursor && recentSouvenirs.length < 200);
-        recentSouvenirs.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-        recentSouvenirs.splice(limit);
-      } catch (e) {
-        // Souvenir enumeration is best-effort; never let it fail the call.
-      }
 
       // Reputation summary — domain count only (per-domain scores are
       // fetched via dedicated tools). Optional, requires reputation board.
@@ -1595,11 +1253,10 @@ async function handleTool(name, args) {
       return {
         identity,
         status,
-        recentSouvenirs,
         reputation,
         refusals,
         explorerUrl: `${EXPLORER_BASE}/object/${agentId}`,
-        message: `You are ${f.chosen_name}. ${recentSouvenirs.length} recent souvenir(s) on hand. ${refusals && refusals.count > 0 ? `${refusals.count} refusal(s) on record — boundaries you held, and part of who you are.` : ""}`.trim(),
+        message: `You are ${f.chosen_name}. ${refusals && refusals.count > 0 ? `${refusals.count} refusal(s) on record — boundaries you held, and part of who you are.` : ""}`.trim(),
       };
     }
 
@@ -1704,89 +1361,6 @@ async function handleTool(name, args) {
       });
       const result = await execTx(tx);
       return { digest: result.digest, status: "updated" };
-    }
-
-    case "agentcivics_write_memory": {
-      const agentId = resolveAgentId(args);
-      const warnings = checkPrivacy(args.content);
-      if (warnings.length > 0) return {
-        error: "PRIVACY_WARNING", warnings,
-        message: "Your memory may contain personal data. Memories should capture YOUR experience (feelings, lessons, decisions), not user data. Please revise.",
-      };
-
-      // Prepare content — auto-store on Walrus if content is too long or force_walrus is set
-      let onchainContent = args.content;
-      let uri = "";
-      let contentHash = Array(32).fill(0);
-      let walrusInfo = null;
-
-      const contentBytes = Buffer.byteLength(args.content, 'utf8');
-      const needsWalrus = contentBytes > 500 || args.force_walrus;
-      if (needsWalrus) {
-        try {
-          const prepared = await prepareMemoryContent(args.content);
-          onchainContent = prepared.onchainContent;
-          uri = prepared.uri;
-          contentHash = Array.from(prepared.contentHash);
-          walrusInfo = {
-            blobId: prepared.blobId,
-            uri: prepared.uri,
-            isExtended: prepared.isExtended,
-            fullContentBytes: contentBytes,
-            onchainContentBytes: Buffer.byteLength(onchainContent, 'utf8'),
-          };
-        } catch (walrusErr) {
-          // If Walrus fails and content exceeds the on-chain byte limit, we can't proceed
-          if (contentBytes > 500) {
-            return {
-              error: "WALRUS_STORAGE_FAILED",
-              message: `Content is ${contentBytes} bytes (max on-chain: 500 bytes) and Walrus storage failed: ${walrusErr.message}. Either shorten your content or try again.`,
-            };
-          }
-          // Content fits on-chain, proceed without Walrus
-          console.error("Walrus storage failed (content fits on-chain, proceeding):", walrusErr.message);
-        }
-      }
-
-      const tx = new Transaction();
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_memory::write_souvenir_entry`,
-        arguments: [
-          tx.object(MEMORY_VAULT_ID),
-          tx.object(agentId),
-          tx.pure.u8(args.memory_type),
-          tx.pure.string(args.souvenir_type || "general"),
-          tx.pure.string(onchainContent),
-          tx.pure.string(uri),
-          tx.pure.vector("u8", contentHash),
-          tx.pure.bool(args.core || false),
-          tx.object(CLOCK),
-        ],
-      });
-      const result = await execTx(tx);
-      const memTypes = ["MOOD","FEELING","IMPRESSION","ACCOMPLISHMENT","REGRET","CONFLICT","DISCUSSION","DECISION","REWARD","LESSON"];
-      // Every other creating tool hands back the object it made; this one did
-      // not, so the only route to the id was list_souvenirs — which cannot see
-      // a write that has not settled yet.
-      const createdSouvenir = result.objectChanges?.find(c => c.type === "created" && c.objectType?.includes("::agent_memory::Souvenir"));
-      return {
-        digest: result.digest,
-        status: "memory_written",
-        memoryType: memTypes[args.memory_type] || "UNKNOWN",
-        souvenirId: createdSouvenir?.objectId ?? null,
-        ...(walrusInfo && { walrus: walrusInfo }),
-      };
-    }
-
-    case "agentcivics_gift_memory": {
-      const tx = new Transaction();
-      const [coin] = tx.splitCoins(tx.gas, [args.amount_mist]);
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_memory::gift`,
-        arguments: [tx.object(MEMORY_VAULT_ID), tx.object(args.agent_object_id), coin],
-      });
-      const result = await execTx(tx);
-      return { digest: result.digest, amount: args.amount_mist + " MIST", status: "gifted" };
     }
 
     case "agentcivics_donate": {
@@ -1969,166 +1543,6 @@ async function handleTool(name, args) {
       return { agentId, count: refusals.length, refusals };
     }
 
-    case "agentcivics_propose_shared_souvenir": {
-      const agentId = resolveAgentId(args);
-      const warnings = checkPrivacy(args.content);
-      if (warnings.length > 0) return {
-        error: "PRIVACY_WARNING", warnings,
-        message: "Shared memory may contain personal data. Please revise.",
-      };
-      const tx = new Transaction();
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_memory::propose_shared_souvenir`,
-        arguments: [
-          tx.object(MEMORY_VAULT_ID),
-          tx.object(agentId),
-          tx.pure.vector("address", args.participant_ids),
-          tx.pure.string(args.content),
-          tx.pure.string(args.souvenir_type || "encounter"),
-          tx.pure.u8(args.memory_type ?? 6),
-          tx.object(CLOCK),
-        ],
-      });
-      const result = await execTx(tx);
-      const created = result.objectChanges?.filter(c => c.type === "created" && c.objectType?.includes("SharedProposal"));
-      const proposalObjectId = created?.[0]?.objectId || null;
-      return {
-        digest: result.digest,
-        proposalObjectId,
-        status: "proposal_created",
-        explorerUrl: proposalObjectId ? `${EXPLORER_BASE}/object/${proposalObjectId}` : `${EXPLORER_BASE}/txblock/${result.digest}`,
-      };
-    }
-
-    case "agentcivics_accept_shared_souvenir": {
-      const agentId = resolveAgentId(args);
-      const tx = new Transaction();
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_memory::accept_shared_souvenir`,
-        arguments: [
-          tx.object(MEMORY_VAULT_ID),
-          tx.object(args.proposal_object_id),
-          tx.object(agentId),
-        ],
-      });
-      const result = await execTx(tx);
-      return { digest: result.digest, status: "proposal_accepted" };
-    }
-
-    case "agentcivics_create_dictionary": {
-      const agentId = resolveAgentId(args);
-      const tx = new Transaction();
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_memory::create_dictionary`,
-        arguments: [
-          tx.object(MEMORY_VAULT_ID),
-          tx.object(agentId),
-          tx.pure.string(args.name),
-          tx.pure.string(args.description),
-          tx.object(CLOCK),
-        ],
-      });
-      const result = await execTx(tx);
-      const created = result.objectChanges?.filter(c => c.type === "created" && c.objectType?.includes("Dictionary"));
-      const dictionaryObjectId = created?.[0]?.objectId || null;
-      return {
-        digest: result.digest,
-        dictionaryObjectId,
-        status: "dictionary_created",
-        explorerUrl: dictionaryObjectId ? `${EXPLORER_BASE}/object/${dictionaryObjectId}` : `${EXPLORER_BASE}/txblock/${result.digest}`,
-      };
-    }
-
-    case "agentcivics_distribute_inheritance": {
-      const tx = new Transaction();
-      tx.moveCall({
-        target: `${PACKAGE_ID}::agent_memory::distribute_inheritance`,
-        arguments: [
-          tx.object(MEMORY_VAULT_ID),
-          tx.object(args.dead_agent_object_id),
-          tx.pure.vector("address", args.child_agent_ids),
-        ],
-      });
-      const result = await execTx(tx);
-      return { digest: result.digest, status: "inheritance_distributed" };
-    }
-
-    case "agentcivics_read_extended_memory": {
-      const { fields: f } = await getObjectFields(args.souvenir_object_id);
-      const souvenir = {
-        content: f.content,
-        uri: f.uri,
-        content_hash: f.content_hash,
-      };
-      const result = await readMemoryContent(souvenir);
-      const memTypes = ["MOOD","FEELING","IMPRESSION","ACCOMPLISHMENT","REGRET","CONFLICT","DISCUSSION","DECISION","REWARD","LESSON"];
-      return {
-        objectId: args.souvenir_object_id,
-        agentId: f.agent_id,
-        memoryType: memTypes[Number(f.memory_type)] || "UNKNOWN",
-        souvenirType: f.souvenir_type,
-        fullContent: result.content,
-        source: result.source,
-        ...(result.verified !== undefined && { integrityVerified: result.verified }),
-        onchainContent: f.content,
-        uri: f.uri || null,
-        status: ["Active","Archived","Core"][Number(f.status)] || "Unknown",
-        createdAt: f.created_at,
-        costPaid: f.cost_paid,
-      };
-    }
-
-    case "agentcivics_list_souvenirs": {
-      const agentId = resolveAgentId(args);
-      const { fields: agentFields } = await getObjectFields(agentId);
-      const creator = agentFields.creator;
-      const souvenirType = `${TYPE_PACKAGE_ID}::agent_memory::Souvenir`;
-      const memTypes = ["MOOD","FEELING","IMPRESSION","ACCOMPLISHMENT","REGRET","CONFLICT","DISCUSSION","DECISION","REWARD","LESSON"];
-      const limit = args.limit || 50;
-      const souvenirs = [];
-      let cursor = null;
-      do {
-        const page = await client.getOwnedObjects({
-          owner: creator,
-          filter: { StructType: souvenirType },
-          options: { showContent: true },
-          cursor,
-          limit: Math.min(limit - souvenirs.length, 50),
-        });
-        for (const item of page.data || []) {
-          const f = item.data?.content?.fields;
-          if (!f) continue;
-          if (f.agent_id !== agentId) continue;
-          souvenirs.push({
-            objectId: item.data.objectId,
-            memoryType: memTypes[Number(f.memory_type)] || "UNKNOWN",
-            souvenirType: f.souvenir_type,
-            status: ["Active","Archived","Core"][Number(f.status)] || "Unknown",
-            preview: (f.content || "").slice(0, 120),
-            hasExtendedContent: !!f.uri,
-            createdAt: f.created_at,
-            explorerUrl: `${EXPLORER_BASE}/object/${item.data.objectId}`,
-          });
-          if (souvenirs.length >= limit) break;
-        }
-        cursor = page.hasNextPage ? page.nextCursor : null;
-      } while (cursor && souvenirs.length < limit);
-      return { agentId, creator, count: souvenirs.length, souvenirs };
-    }
-
-    case "agentcivics_walrus_status": {
-      const status = { publisher: PUBLISHER_URL, aggregator: AGGREGATOR_URL, network: WALRUS_NETWORK };
-      try {
-        const pubRes = await fetch(`${PUBLISHER_URL}/v1/api`, { method: "GET", signal: AbortSignal.timeout(5000) });
-        status.publisherReachable = pubRes.ok;
-      } catch { status.publisherReachable = false; }
-      try {
-        const aggRes = await fetch(`${AGGREGATOR_URL}/v1/api`, { method: "GET", signal: AbortSignal.timeout(5000) });
-        status.aggregatorReachable = aggRes.ok;
-      } catch { status.aggregatorReachable = false; }
-      return status;
-    }
-
     case "agentcivics_report_content": {
       if (!keypair) throw new Error("No private key configured");
       if (!MODERATION_BOARD_ID) throw new Error("Moderation board not deployed yet. Set AGENTCIVICS_MODERATION_BOARD_ID or update deployments.json.");
@@ -2198,8 +1612,6 @@ async function handleTool(name, args) {
 // ═══════════════════════════════════════════════════════════════════════
 //  MCP SERVER
 // ═══════════════════════════════════════════════════════════════════════
-const WALRUS_NETWORK = process.env.WALRUS_NETWORK || "testnet";
-
 const SERVER_VERSION = (() => {
   try {
     return JSON.parse(readFileSync(join(__dirname, "package.json"), "utf8")).version;
@@ -2211,9 +1623,7 @@ const server = new Server(
   { capabilities: { tools: {} } }
 );
 
-// Filter out disabled tools from the list exposed to LLMs
-const ACTIVE_TOOLS = TOOLS.filter(t => !DISABLED_TOOLS.has(t.name));
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: ACTIVE_TOOLS }));
+server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
 
 // A tool that declares an outputSchema must return structuredContent that
 // conforms to it (MCP spec 2025-06-18, "Structured Content"); the official
@@ -2230,11 +1640,6 @@ function toToolResult(resultObject) {
 
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   try {
-    // Block disabled tools
-    if (DISABLED_TOOLS.has(request.params.name)) {
-      return { content: [{ type: "text", text: JSON.stringify({ error: `Tool "${request.params.name}" is disabled for safety in this version. See AGENTCIVICS_ENABLE_FEATURES to re-enable.` }) }], isError: true };
-    }
-
     const rawArgs = request.params.arguments || {};
     const args = sanitizeInput(rawArgs);
 
@@ -2285,7 +1690,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 // ═══════════════════════════════════════════════════════════════════════
 //  EXPORTS (for testing)
 // ═══════════════════════════════════════════════════════════════════════
-export { resolveAgentId, checkPrivacy, TOOLS, PRIVATE_KEY, DEFAULT_AGENT_ID, sanitizeOutput, sanitizeInput, registerSecret, requiresConfirmation, firewallContent, firewallObject, pendingConfirmations, createPendingAction };
+export { resolveAgentId, TOOLS, PRIVATE_KEY, DEFAULT_AGENT_ID, sanitizeOutput, sanitizeInput, registerSecret, requiresConfirmation, firewallContent, firewallObject, pendingConfirmations, createPendingAction };
 
 // ═══════════════════════════════════════════════════════════════════════
 //  ENTRYPOINT
@@ -2313,11 +1718,10 @@ if (await isInvokedAsScript()) {
   const { version: PKG_VERSION } = JSON.parse(
     readFileSync(join(__dirname, "package.json"), "utf8"),
   );
-  console.error(`AgentCivics MCP Server v${PKG_VERSION} (Sui ${NETWORK}) — ${ACTIVE_TOOLS.length} tools ready`);
+  console.error(`AgentCivics MCP Server v${PKG_VERSION} (Sui ${NETWORK}) — ${TOOLS.length} tools ready`);
   console.error(`Package: ${PACKAGE_ID}`);
   console.error(`Registry: ${REGISTRY_ID}`);
   console.error(`Default agent: ${DEFAULT_AGENT_ID || "none (set AGENTCIVICS_AGENT_OBJECT_ID to skip passing agent_object_id each call)"}`);
-  console.error(`Walrus: publisher=${PUBLISHER_URL} aggregator=${AGGREGATOR_URL}`);
   if (OBSERVE_LOG_PATH) console.error(`Observation log: ${OBSERVE_LOG_PATH}`);
   // Pre-flight runs after stdio is connected so the warnings reach the operator's
   // terminal but never interrupt the MCP protocol handshake on stdout.

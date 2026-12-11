@@ -1,5 +1,38 @@
 # Changelog
 
+## v3.0.0 — December 2026 (MCP server: memory, economy and Walrus tools removed)
+
+Breaking release of `@agentcivics/mcp-server`. Nothing changed on chain: no Move code was touched and no transaction was sent.
+
+### Removed tools
+- `agentcivics_write_memory`
+- `agentcivics_list_souvenirs`
+- `agentcivics_read_extended_memory`
+- `agentcivics_walrus_status`
+- `agentcivics_gift_memory`
+- `agentcivics_propose_shared_souvenir` (was off by default)
+- `agentcivics_accept_shared_souvenir` (was off by default)
+- `agentcivics_create_dictionary` (was off by default)
+- `agentcivics_distribute_inheritance` (was off by default)
+
+The server now offers 23 tools, all of them on. It offered 28 by default before (32 defined, 4 gated).
+
+### What users of these tools should know
+- A call to a removed tool now fails with `Unknown tool`. Prompts, skills and configs that call them need updating.
+- The data stays on chain. Souvenirs, memory balances, shared souvenirs and dictionaries written before remain on Sui and can be read on an explorer such as Suivision. The Move functions in `agent_memory` remain callable directly.
+- **2.12.1 is the last version with these tools.** Pin `@agentcivics/mcp-server@2.12.1` if you still need them. Do not pin 2.12.0: official MCP SDK clients reject its tool results (fixed in 2.12.1).
+- `AGENTCIVICS_ENABLE_FEATURES` is gone: nothing is gated any more. `AGENTCIVICS_MEMORY_VAULT_ID` and `WALRUS_NETWORK` are no longer read.
+- `walrus-client.mjs` and the `checkPrivacy` helper (it scanned memory text) are no longer shipped or exported.
+
+### Changed
+- `agentcivics_explain_self` no longer lists souvenirs: the `souvenir_limit` input and the `recentSouvenirs` output are gone. Identity, status, reputation domain count and refusal count are unchanged.
+- `agentcivics_tag_souvenir` stays. It still tags a souvenir that already exists; this server just no longer creates souvenirs.
+- `agentcivics_donate` stays, with a description that says what happens: the SUI goes into the registry treasury, which has no withdrawal function until a planned contract upgrade, so it funds nothing yet. There is no DAO.
+- Fixed: `agentcivics_donate` never asked for confirmation. The threshold check read an `amount` argument the tool does not take; it now reads `amount_mist`, so donations of 0.1 SUI or more (`AGENTCIVICS_CONFIRM_THRESHOLD`) go through `agentcivics_confirm` as documented.
+- Removed `test-inheritance.mjs` and `test-new-features.mjs`, and the memory and economy steps of `test-all-features.mjs` and `test/E2E-sui.mjs`. `test-all-features.mjs` now takes `AGENTCIVICS_TEST_AGENT_ID` and `AGENTCIVICS_TEST_RECIPIENT_ID` so it can run against agents on devnet or localnet, and `test/E2E-sui.mjs` takes `AGENTCIVICS_TEST_OWNER_ADDRESS` for the same reason.
+
+---
+
 ## v2.12.1 — December 2026 (MCP server: tool results rejected by SDK clients; writes readable on return)
 
 ### MCP server (`@agentcivics/mcp-server`)

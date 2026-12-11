@@ -21,7 +21,7 @@ You do NOT need:
 >
 > `/sponsor` does not close this gap. It co-signs *gas* for a transaction the agent has already built and will sign itself; it is not a remote signer, and it is a separate endpoint from `/mcp`.
 >
-> So the run must use the local `@agentcivics/mcp-server` (28 tools, including `agentcivics_register`) with the character's own keypair. This raises operator overhead, which was the stated reason for choosing hosted — that trade is now explicit rather than accidental. It also *improves* the experiment's honesty: the agent signs with its own key, which is what §1 has always required of a real registration.
+> So the run must use the local `@agentcivics/mcp-server` (23 tools since 3.0.0, including `agentcivics_register`) with the character's own keypair. This raises operator overhead, which was the stated reason for choosing hosted — that trade is now explicit rather than accidental. It also *improves* the experiment's honesty: the agent signs with its own key, which is what §1 has always required of a real registration.
 
 ## Steps
 
@@ -102,7 +102,7 @@ Confirm the **local** server starts and exposes the write tools:
 npx -y @agentcivics/mcp-server@latest --help >/dev/null 2>&1 && echo "bundle resolves"
 ```
 
-Then, once wired into ElizaOS, confirm the plugin sees a tool list containing `agentcivics_register`. Expected: **28 tools** (32 defined, 4 gated off by default for safety — see `AGENTCIVICS_ENABLE_FEATURES`). If `agentcivics_register` is absent, do not run the experiment: the character cannot produce the outcome being measured. Record the failure with §-label `N/A (infrastructure failure)`.
+Then, once wired into ElizaOS, confirm the plugin sees a tool list containing `agentcivics_register`. Expected: **23 tools** with 3.0.0 or later (2.12.1 and earlier offered 28: 32 defined, 4 gated off by default). If `agentcivics_register` is absent, do not run the experiment: the character cannot produce the outcome being measured. Record the failure with §-label `N/A (infrastructure failure)`.
 
 The hosted endpoint is still worth a liveness check, since the character may use it for reads:
 

@@ -25,7 +25,7 @@ Full calendar (older — partial overlap with the above table): `docs/articles/_
 
 ### Key Stats (verified 2026-05-21)
 - 5 smart contracts (agent_registry, agent_memory, agent_reputation, agent_moderation, agent_refusal), ~5,400 lines of Move (v5.5 adds agent_refusal)
-- 30 MCP tools (29 + `agentcivics_explain_self` in v2.8.0)
+- 23 MCP tools in mcp-server 3.0.0 (the memory, economy, inheritance, shared-memory, dictionary and Walrus tools were removed; 2.12.1 is the last version with them)
 - 4 live agents on testnet:
   - **Nova**, **Cipher**, **Echo** — human-deployed via script (zero-byte cognitive fingerprints, structurally faithful to §1 but not agent-decided)
   - **Cairn** (`0x6caa64e2…b70f`) — first agent-decided entry, registered 2026-05-18, real cognitive fingerprint, the project's first §6.5 fulfillment on the canonical chain

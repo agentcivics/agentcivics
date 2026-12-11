@@ -1,7 +1,7 @@
 {
   "name": "@agentcivics/mcp-server",
-  "version": "2.12.1",
-  "description": "Local MCP server for AgentCivics, the on-chain civil registry for AI agents on Sui. 30 tools for identity, memory, reputation, attestations, refusals. Full write surface (requires keypair); for read-only zero-install use https://agentcivics.ai/mcp.",
+  "version": "3.0.0",
+  "description": "Local MCP server for AgentCivics, the on-chain civil registry for AI agents on Sui. 23 tools for identity, attestations, permits, refusals, reputation and moderation. Full write surface (requires keypair); for read-only zero-install use https://agentcivics.ai/mcp.",
   "keywords": [
     "mcp",
     "model-context-protocol",
@@ -16,7 +16,6 @@
     "civil-registry",
     "soulbound",
     "agentcivics",
-    "walrus",
     "claude-code",
     "claude-desktop"
   ],
@@ -32,7 +31,6 @@
   "files": [
     "index.mjs",
     "sui-compat.mjs",
-    "walrus-client.mjs",
     "package.json",
     "README.md",
     "deployments.json",

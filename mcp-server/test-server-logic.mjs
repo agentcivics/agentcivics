@@ -30,8 +30,7 @@ delete process.env.AGENTCIVICS_PRIVATE_KEY;
 delete process.env.AGENTCIVICS_PRIVATE_KEY_FILE;
 delete process.env.AGENTCIVICS_AGENT_OBJECT_ID;
 
-const { resolveAgentId, checkPrivacy, TOOLS, parseFingerprint } = await import("./index.mjs");
-const { truncateForOnchain, MAX_ONCHAIN_CONTENT } = await import("./walrus-client.mjs");
+const { resolveAgentId, TOOLS, parseFingerprint } = await import("./index.mjs");
 
 // ═══════════════════════════════════════════════════════════════════════
 //  1. resolveAgentId
@@ -58,57 +57,7 @@ test("throws when args is empty and no env default", () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════
-//  2. checkPrivacy
-// ═══════════════════════════════════════════════════════════════════════
-console.log("\n── checkPrivacy ─────────────────────────────────────");
-
-test("clean content returns no warnings", () => {
-  const w = checkPrivacy("Today I helped a user debug their code. It felt satisfying.");
-  assert.equal(w.length, 0);
-});
-
-test("detects email address", () => {
-  const w = checkPrivacy("The user was john@example.com");
-  assert.ok(w.some(m => m.includes("email")));
-});
-
-test("detects phone number", () => {
-  const w = checkPrivacy("Call me at 555-123-4567");
-  assert.ok(w.some(m => m.includes("phone")));
-});
-
-test("detects credit card pattern", () => {
-  const w = checkPrivacy("card: 4111 1111 1111 1111");
-  assert.ok(w.some(m => m.includes("credit card")));
-});
-
-test("detects password keyword", () => {
-  const w = checkPrivacy("the password was hunter2");
-  assert.ok(w.some(m => m.includes("credential")));
-});
-
-test("detects api key keyword", () => {
-  const w = checkPrivacy("stored an api_key in memory");
-  assert.ok(w.some(m => m.includes("credential")));
-});
-
-test("detects proper noun (human name) mid-sentence", () => {
-  const w = checkPrivacy("Today I helped Mike fix the deployment pipeline");
-  assert.ok(w.some(m => m.includes("name")), "should warn about proper noun Mike");
-});
-
-test("does not flag sentence-starting capitalized word as a name", () => {
-  const w = checkPrivacy("Something shifted in how I understand my purpose.");
-  assert.ok(!w.some(m => m.includes("name")), "sentence-starter should not be flagged");
-});
-
-test("does not flag clean introspective content at all", () => {
-  const w = checkPrivacy("I felt uncertain, then clarity came. Precision matters more than speed.");
-  assert.equal(w.length, 0);
-});
-
-// ═══════════════════════════════════════════════════════════════════════
-//  3. TOOLS schema validation
+//  2. TOOLS schema validation
 // ═══════════════════════════════════════════════════════════════════════
 console.log("\n── TOOLS schema ─────────────────────────────────────");
 
@@ -130,7 +79,7 @@ test("core tools have [CORE] or [READ] tag in description", () => {
   // is acceptable here — the assertion is that these tools are
   // categorized, not specifically that they're called [CORE].
   const coreTool = ["agentcivics_register", "agentcivics_remember_who_you_are",
-    "agentcivics_write_memory", "agentcivics_read_identity", "agentcivics_get_agent"];
+    "agentcivics_read_identity", "agentcivics_get_agent"];
   for (const name of coreTool) {
     const t = TOOLS.find(t => t.name === name);
     assert.ok(t, `${name} not found`);
@@ -142,7 +91,7 @@ test("core tools have [CORE] or [READ] tag in description", () => {
 });
 
 test("self-referential tools do NOT require agent_object_id", () => {
-  const selfTools = ["agentcivics_remember_who_you_are", "agentcivics_write_memory",
+  const selfTools = ["agentcivics_remember_who_you_are",
     "agentcivics_read_identity", "agentcivics_get_agent", "agentcivics_update_agent",
     "agentcivics_set_wallet", "agentcivics_declare_death"];
   for (const name of selfTools) {
@@ -156,7 +105,7 @@ test("self-referential tools do NOT require agent_object_id", () => {
 });
 
 test("recipient tools DO require agent_object_id", () => {
-  const recipientTools = ["agentcivics_gift_memory", "agentcivics_issue_attestation", "agentcivics_issue_permit"];
+  const recipientTools = ["agentcivics_issue_attestation", "agentcivics_issue_permit"];
   for (const name of recipientTools) {
     const t = TOOLS.find(t => t.name === name);
     assert.ok(t, `${name} not found`);
@@ -245,21 +194,6 @@ test("parseFingerprint rejects wrong-length or non-hex inputs", () => {
   assert.throws(() => parseFingerprint("0x" + "f".repeat(63)), /32 bytes/);
 });
 
-test("agentcivics_write_memory does not require agent_object_id but requires memory_type and content", () => {
-  const t = TOOLS.find(t => t.name === "agentcivics_write_memory");
-  assert.ok(!t.inputSchema.required.includes("agent_object_id"));
-  assert.ok(t.inputSchema.required.includes("memory_type"));
-  assert.ok(t.inputSchema.required.includes("content"));
-});
-
-test("memory_type description enumerates all 10 types", () => {
-  const t = TOOLS.find(t => t.name === "agentcivics_write_memory");
-  const desc = t.inputSchema.properties.memory_type.description;
-  for (const type of ["MOOD","FEELING","IMPRESSION","ACCOMPLISHMENT","REGRET","CONFLICT","DISCUSSION","DECISION","REWARD","LESSON"]) {
-    assert.ok(desc.includes(type), `memory_type missing ${type}`);
-  }
-});
-
 test("agentcivics_update_agent status description lists all valid values", () => {
   const t = TOOLS.find(t => t.name === "agentcivics_update_agent");
   const desc = t.inputSchema.properties.status.description;
@@ -267,99 +201,7 @@ test("agentcivics_update_agent status description lists all valid values", () =>
 });
 
 // ═══════════════════════════════════════════════════════════════════════
-//  4. truncateForOnchain — UTF-8 byte safety
-// ═══════════════════════════════════════════════════════════════════════
-console.log("\n── truncateForOnchain (UTF-8 byte safety) ───────────");
-
-test("ASCII content under 500 bytes is returned unchanged", () => {
-  const content = "a".repeat(499);
-  assert.equal(truncateForOnchain(content), content);
-});
-
-test("ASCII content exactly 500 bytes is returned unchanged", () => {
-  const content = "a".repeat(500);
-  assert.equal(truncateForOnchain(content), content);
-});
-
-test("multi-byte content under 500 bytes is returned unchanged", () => {
-  // em dash = 3 bytes; 10 em dashes + 450 ASCII = 10*3 + 450 = 480 bytes
-  const content = "—".repeat(10) + "a".repeat(450);
-  assert.equal(Buffer.byteLength(content, "utf8"), 480);
-  assert.equal(truncateForOnchain(content), content);
-});
-
-test("truncated result is always ≤ 500 UTF-8 bytes", () => {
-  // Bug scenario: 487 JS chars, 509 UTF-8 bytes (em dashes)
-  const content = "There are moments — rare ones — when what you build is exactly what you needed without knowing it. Each tool I tested revealed something — list_souvenirs showed me my past — write_memory let me mark this moment — tag_souvenir gave my experience a domain. The system has gaps — no reputation reader — no pre-flight byte check — but what exists is solid. The bug I found was my own doing: writing with em dashes — without thinking about bytes — the fix was simple — shipping it felt right.";
-  assert.ok(content.length < 500, "test content should be under 500 JS chars");
-  assert.ok(Buffer.byteLength(content, "utf8") > 500, "test content should be over 500 UTF-8 bytes");
-  const result = truncateForOnchain(content);
-  assert.ok(Buffer.byteLength(result, "utf8") <= MAX_ONCHAIN_CONTENT,
-    `truncated result is ${Buffer.byteLength(result, "utf8")} bytes, expected ≤ ${MAX_ONCHAIN_CONTENT}`);
-});
-
-test("truncated result ends with the Walrus suffix", () => {
-  const content = "—".repeat(200); // 600 UTF-8 bytes
-  const result = truncateForOnchain(content);
-  assert.ok(result.endsWith("… [full content on Walrus]"));
-});
-
-test("truncated result contains no UTF-8 replacement characters (no cut multi-byte sequences)", () => {
-  // Content with em dashes right at the truncation boundary
-  const content = "a".repeat(460) + "—".repeat(20); // 460 + 60 = 520 bytes
-  const result = truncateForOnchain(content);
-  assert.ok(!result.includes("�"), `result should not contain replacement char`);
-  assert.ok(Buffer.byteLength(result, "utf8") <= MAX_ONCHAIN_CONTENT);
-});
-
-test("ASCII content over 500 bytes is truncated and result is exactly ≤ 500 bytes", () => {
-  const content = "a".repeat(600);
-  const result = truncateForOnchain(content);
-  assert.ok(Buffer.byteLength(result, "utf8") <= MAX_ONCHAIN_CONTENT);
-  assert.ok(result.endsWith("… [full content on Walrus]"));
-});
-
-test("emoji content (4 bytes each) is truncated safely", () => {
-  const content = "🚀".repeat(130); // 130 * 4 = 520 bytes, 130 JS chars
-  assert.ok(content.length < 500);
-  assert.ok(Buffer.byteLength(content, "utf8") > 500);
-  const result = truncateForOnchain(content);
-  assert.ok(Buffer.byteLength(result, "utf8") <= MAX_ONCHAIN_CONTENT);
-  assert.ok(!result.includes("�"), "result should not contain replacement char");
-});
-
-// ═══════════════════════════════════════════════════════════════════════
-//  5. TOOLS — agentcivics_list_souvenirs
-// ═══════════════════════════════════════════════════════════════════════
-console.log("\n── agentcivics_list_souvenirs tool schema ───────────");
-
-test("agentcivics_list_souvenirs exists in TOOLS", () => {
-  const t = TOOLS.find(t => t.name === "agentcivics_list_souvenirs");
-  assert.ok(t, "agentcivics_list_souvenirs not found in TOOLS");
-});
-
-test("agentcivics_list_souvenirs has [CORE] or [READ] tag", () => {
-  const t = TOOLS.find(t => t.name === "agentcivics_list_souvenirs");
-  assert.ok(
-    t.description.includes("[CORE]") || t.description.includes("[READ]"),
-    "missing [CORE] or [READ] tag",
-  );
-});
-
-test("agentcivics_list_souvenirs does not require agent_object_id", () => {
-  const t = TOOLS.find(t => t.name === "agentcivics_list_souvenirs");
-  assert.ok(!t.inputSchema.required?.includes("agent_object_id"),
-    "should not require agent_object_id (defaults from env)");
-});
-
-test("agentcivics_list_souvenirs has optional limit property", () => {
-  const t = TOOLS.find(t => t.name === "agentcivics_list_souvenirs");
-  assert.ok(t.inputSchema.properties.limit, "missing limit property");
-  assert.equal(t.inputSchema.properties.limit.type, "number");
-});
-
-// ═══════════════════════════════════════════════════════════════════════
-//  6. Key file loading
+//  3. Key file loading
 // ═══════════════════════════════════════════════════════════════════════
 console.log("\n── Key file loading ──────────────────────────────────");
 
@@ -440,9 +282,9 @@ test("sanitizeInput passes clean arguments unchanged", () => {
 });
 
 test("sanitizeInput handles non-string values", () => {
-  const args = sanitizeInput({ amount: 42, force_walrus: true, name: "Nova" });
+  const args = sanitizeInput({ amount: 42, confirmed: true, name: "Nova" });
   assert.equal(args.amount, 42);
-  assert.equal(args.force_walrus, true);
+  assert.equal(args.confirmed, true);
   assert.equal(args.name, "Nova");
 });
 
@@ -469,15 +311,31 @@ test("sanitizeOutput redacts base64 private keys", () => {
 // ═══════════════════════════════════════════════════════════════════════
 //  Feature gating tests
 // ═══════════════════════════════════════════════════════════════════════
-console.log("\n🚧 Feature gating tests");
+console.log("\n🚧 Removed tools and confirmation tests");
 
 const { requiresConfirmation, firewallContent, firewallObject } = await import("./index.mjs");
 
-test("disabled tools are not in ACTIVE_TOOLS list", () => {
-  const toolNames = TOOLS.map(t => t.name);
-  // These should be in TOOLS (full list) but check they exist
-  assert.ok(toolNames.includes("agentcivics_propose_shared_souvenir"), "shared souvenir should exist in TOOLS");
-  assert.ok(toolNames.includes("agentcivics_create_dictionary"), "dictionary should exist in TOOLS");
+test("tools removed in 3.0.0 are not offered", () => {
+  const offeredToolNames = new Set(TOOLS.map(t => t.name));
+  const removedToolNames = ["write_memory", "list_souvenirs", "read_extended_memory", "walrus_status",
+    "gift_memory", "propose_shared_souvenir", "accept_shared_souvenir", "create_dictionary",
+    "distribute_inheritance"].map(shortName => `agentcivics_${shortName}`);
+  for (const removedToolName of removedToolNames) {
+    assert.ok(!offeredToolNames.has(removedToolName), `${removedToolName} should no longer be offered`);
+  }
+});
+
+test("explain_self no longer lists souvenirs", () => {
+  const explainSelf = TOOLS.find(t => t.name === "agentcivics_explain_self");
+  assert.ok(!explainSelf.inputSchema.properties.souvenir_limit, "souvenir_limit should be gone");
+  assert.ok(!explainSelf.outputSchema.properties.recentSouvenirs, "recentSouvenirs should be gone");
+});
+
+test("donate says the treasury cannot be withdrawn from and that no DAO exists", () => {
+  const donate = TOOLS.find(t => t.name === "agentcivics_donate");
+  assert.ok(!donate.description.includes("DAO treasury"), "should not call the treasury a DAO treasury");
+  assert.ok(donate.description.includes("no withdrawal function"), "should say the treasury has no withdrawal function");
+  assert.ok(donate.description.includes("There is no DAO"), "should say there is no DAO");
 });
 
 test("agentcivics_confirm tool exists", () => {
@@ -491,8 +349,8 @@ test("requiresConfirmation flags declare_death", () => {
 });
 
 test("requiresConfirmation flags large donations", () => {
-  assert.ok(requiresConfirmation("agentcivics_donate", { amount: "1.0" }), "1 SUI donate should require confirmation");
-  assert.ok(!requiresConfirmation("agentcivics_donate", { amount: "0.01" }), "0.01 SUI donate should not require confirmation");
+  assert.ok(requiresConfirmation("agentcivics_donate", { amount_mist: 1_000_000_000 }), "1 SUI donate should require confirmation");
+  assert.ok(!requiresConfirmation("agentcivics_donate", { amount_mist: 10_000_000 }), "0.01 SUI donate should not require confirmation");
 });
 
 test("requiresConfirmation does not flag read operations", () => {

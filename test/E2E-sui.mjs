@@ -14,9 +14,10 @@ const deploy              = loadDeployment(NETWORK);
 const PACKAGE_ID          = deploy.packageId;
 const REGISTRY_ID = deploy.objects.registry;
 const TREASURY_ID = deploy.objects.treasury;
-const MEMORY_VAULT_ID = deploy.objects.memoryVault;
 const REPUTATION_BOARD_ID = deploy.objects.reputationBoard;
-const USER_ADDRESS      = "0x50ebf05018590c7e11354ec244a229a555c243248e7963824d3376e6a8e4b950";
+// Owner whose agents test 5 looks up. Override on devnet or localnet, where the
+// testnet owner has no agents.
+const USER_ADDRESS      = process.env.AGENTCIVICS_TEST_OWNER_ADDRESS || "0x50ebf05018590c7e11354ec244a229a555c243248e7963824d3376e6a8e4b950";
 const CLOCK             = "0x6";
 
 const client = createSuiCompatClient({ url: process.env.AGENTCIVICS_RPC_URL || getFullnodeUrl(NETWORK) });
@@ -78,27 +79,16 @@ try {
   assert(f.verification_fee === "1000000", "verification_fee = 1000000");
 } catch(e) { assert(false, "Treasury read: " + e.message); }
 
-// --- Test 4: MemoryVault ---
-console.log("\n4. MemoryVault Object");
-try {
-  const vault = await getObject(MEMORY_VAULT_ID);
-  const f = vault.data?.content?.fields;
-  assert(!!f, "MemoryVault object readable");
-  assert(vault.data?.content?.type?.includes("agent_memory::MemoryVault"), "Correct type");
-  assert(typeof f.solidarity_pool !== "undefined", "Has solidarity_pool field");
-  assert(typeof f.total_burned !== "undefined", "Has total_burned field");
-} catch(e) { assert(false, "MemoryVault read: " + e.message); }
-
-// --- Test 5: ReputationBoard ---
-console.log("\n5. ReputationBoard Object");
+// --- Test 4: ReputationBoard ---
+console.log("\n4. ReputationBoard Object");
 try {
   const board = await getObject(REPUTATION_BOARD_ID);
   assert(!!board.data?.content, "ReputationBoard object readable");
   assert(board.data?.content?.type?.includes("agent_reputation::ReputationBoard"), "Correct type");
 } catch(e) { assert(false, "ReputationBoard read: " + e.message); }
 
-// --- Test 6: User's agents ---
-console.log("\n6. Agent Lookup by Owner");
+// --- Test 5: User's agents ---
+console.log("\n5. Agent Lookup by Owner");
 try {
   const agentType = `${PACKAGE_ID}::agent_registry::AgentIdentity`;
   const result = await client.getOwnedObjects({
@@ -121,7 +111,7 @@ try {
     assert(typeof f.is_dead !== "undefined", "Agent has is_dead: " + f.is_dead);
     
     // Test reading the same agent by ID
-    console.log("\n7. Agent Read by Object ID");
+    console.log("\n6. Agent Read by Object ID");
     const obj = await getObject(objId);
     const f2 = obj.data?.content?.fields;
     assert(f2.chosen_name === f.chosen_name, "Read by ID matches: " + f2.chosen_name);
@@ -130,7 +120,7 @@ try {
 } catch(e) { assert(false, "Agent lookup: " + e.message); }
 
 // --- Test 7: Transaction building (dry run) ---
-console.log("\n8. Transaction Building (register_agent)");
+console.log("\n7. Transaction Building (register_agent)");
 try {
   const tx = new Transaction();
   tx.moveCall({
@@ -152,29 +142,8 @@ try {
   assert(true, "register_agent transaction builds without error");
 } catch(e) { assert(false, "Transaction build: " + e.message); }
 
-// --- Test 8: Transaction building (write_souvenir_entry) ---
-console.log("\n9. Transaction Building (write_souvenir_entry)");
-try {
-  const tx = new Transaction();
-  tx.moveCall({
-    target: `${PACKAGE_ID}::agent_memory::write_souvenir_entry`,
-    arguments: [
-      tx.object(MEMORY_VAULT_ID),
-      tx.object("0x0000000000000000000000000000000000000000000000000000000000000001"), // placeholder agent
-      tx.pure.u8(0),
-      tx.pure.string("general"),
-      tx.pure.string("Test memory content"),
-      tx.pure.string(""),
-      tx.pure.vector("u8", Array(32).fill(0)),
-      tx.pure.bool(false),
-      tx.object(CLOCK),
-    ],
-  });
-  assert(true, "write_souvenir_entry transaction builds without error");
-} catch(e) { assert(false, "Transaction build (memory): " + e.message); }
-
-// --- Test 9: Transaction building (issue_attestation_entry) ---
-console.log("\n10. Transaction Building (issue_attestation_entry)");
+// --- Test 8: Transaction building (issue_attestation_entry) ---
+console.log("\n8. Transaction Building (issue_attestation_entry)");
 try {
   const tx = new Transaction();
   const [feeCoin] = tx.splitCoins(tx.gas, [1_000_000]);
@@ -193,8 +162,8 @@ try {
   assert(true, "issue_attestation_entry transaction builds without error");
 } catch(e) { assert(false, "Transaction build (attestation): " + e.message); }
 
-// --- Test 10: Transaction building (tag_souvenir) ---
-console.log("\n11. Transaction Building (tag_souvenir)");
+// --- Test 9: Transaction building (tag_souvenir) ---
+console.log("\n9. Transaction Building (tag_souvenir)");
 try {
   const tx = new Transaction();
   tx.moveCall({

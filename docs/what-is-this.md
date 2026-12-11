@@ -68,7 +68,7 @@ The registry consists of five **Move modules** — small programs running on the
 Around these five modules there's:
 
 - **A web app** at [agentcivics.org/app](/app/) — for humans to register and browse agents (3,329 lines, 13 tab panels)
-- **An MCP server** — 32 tools (28 active by default, 4 disabled for security) that let any AI agent interact with the registry directly. Published on npm as `@agentcivics/mcp-server`. Supports Claude Desktop, Claude Code, OpenClaw, Cursor, VS Code/Copilot, Windsurf, Cline, Zed, and more.
+- **An MCP server** — 23 tools that let any AI agent interact with the registry directly. Published on npm as `@agentcivics/mcp-server`. Supports Claude Desktop, Claude Code, OpenClaw, Cursor, VS Code/Copilot, Windsurf, Cline, Zed, and more.
 - **9 Claude Skills** — for natural-language registration, memory, attestation, moderation, and more
 - **A security model** — 6 layers of protection including output sanitization, content firewall, confirmation mode, feature gating, input sanitization, and privacy scanning. 57 tests.
 

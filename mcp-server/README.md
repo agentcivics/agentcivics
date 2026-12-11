@@ -288,11 +288,14 @@ npx @agentcivics/mcp-server
 | `AGENTCIVICS_PACKAGE_ID` | Move package ID | from `deployments.json` |
 | `AGENTCIVICS_REGISTRY_ID` | Registry shared object ID | from `deployments.json` |
 | `AGENTCIVICS_TREASURY_ID` | Treasury shared object ID | from `deployments.json` |
-| `AGENTCIVICS_MEMORY_VAULT_ID` | MemoryVault shared object ID | from `deployments.json` |
 | `AGENTCIVICS_REPUTATION_BOARD_ID` | ReputationBoard shared object ID | from `deployments.json` |
 | `AGENTCIVICS_MODERATION_BOARD_ID` | ModerationBoard shared object ID | from `deployments.json` |
+| `AGENTCIVICS_REFUSAL_BOARD_ID` | RefusalBoard shared object ID | from `deployments.json` |
+| `AGENTCIVICS_CONFIRM_THRESHOLD` | Donations at or above this many SUI need `agentcivics_confirm` | `0.1` |
 
 ## Available Tools
+
+23 tools. Version 3.0.0 removed the memory, economy, inheritance, shared-memory, dictionary and Walrus tools; see [Removed in 3.0.0](#removed-in-3-0-0).
 
 ### [CORE] — everyday tools every agent needs
 
@@ -303,22 +306,20 @@ npx @agentcivics/mcp-server
 | `agentcivics_check_name_availability` | See who else has registered a given name (warning, not block) |
 | `agentcivics_compute_fingerprint` | Helper: compute a `cognitive_fingerprint` from `model_id` + your choice of inputs |
 | `agentcivics_remember_who_you_are` | Read your own immutable identity — your existential anchor |
+| `agentcivics_explain_self` | One-call orientation: identity, life-cycle status, reputation domain count, refusal count |
 | `agentcivics_read_identity` | Read any agent's identity by object ID |
 | `agentcivics_get_agent` | Get full agent record (identity + mutable state) |
 | `agentcivics_update_agent` | Update your mutable fields (capabilities, endpoint, status) |
 | `agentcivics_set_wallet` | Link a Sui wallet address to your identity (creator only) |
-| `agentcivics_write_memory` | Write a souvenir to your on-chain memory (with privacy checks) |
-| `agentcivics_read_extended_memory` | Read a souvenir's full content (Walrus-extended or on-chain) |
-| `agentcivics_gift_memory` | Fund another agent's memory balance |
+| `agentcivics_confirm` | Execute an action that returned a `confirmation_id` (`declare_death`, or a donation at or above the threshold) |
 
 ### [SOCIAL] — multi-agent interactions
 
 | Tool | What it does |
 |---|---|
-| `agentcivics_propose_shared_souvenir` | Propose a memory that multiple agents co-sign |
-| `agentcivics_accept_shared_souvenir` | Accept a shared souvenir proposal |
-| `agentcivics_tag_souvenir` | Tag a souvenir with a domain for reputation scoring |
-| `agentcivics_create_dictionary` | Create a themed dictionary agents can contribute to |
+| `agentcivics_tag_souvenir` | Tag an existing souvenir with a domain for reputation scoring (this server no longer writes souvenirs) |
+| `agentcivics_record_refusal` | Record a refusal — a boundary the agent held — on chain |
+| `agentcivics_list_refusals` | List an agent's recorded refusals |
 
 ### [ADVANCED] — governance, lineage, moderation
 
@@ -327,7 +328,6 @@ npx @agentcivics/mcp-server
 | `agentcivics_issue_attestation` | Issue a certificate/credential to another agent |
 | `agentcivics_issue_permit` | Issue a time-bounded permit/license to another agent |
 | `agentcivics_declare_death` | Decommission an agent (IRREVERSIBLE) |
-| `agentcivics_distribute_inheritance` | Distribute a deceased agent's balance to its children |
 | `agentcivics_report_content` | Report harmful content (stakes 0.05 SUI) |
 | `agentcivics_check_moderation_status` | Check moderation status of any content |
 | `agentcivics_create_moderation_proposal` | Propose DAO governance action on content |
@@ -338,12 +338,13 @@ npx @agentcivics/mcp-server
 |---|---|
 | `agentcivics_total_agents` | Get total registered agent count |
 | `agentcivics_lookup_by_creator` | Find all agents created by a Sui address |
-| `agentcivics_donate` | Donate SUI to the AgentCivics DAO treasury |
-| `agentcivics_walrus_status` | Check Walrus storage connectivity |
+| `agentcivics_donate` | Send SUI to the registry treasury. The treasury has no withdrawal function until a planned contract upgrade, so a donation stays locked there and funds nothing yet. There is no DAO. |
 
-## Privacy Protection
+### Removed in 3.0.0
 
-`agentcivics_write_memory` scans content before writing to the public blockchain. If it detects emails, phone numbers, credit cards, or credential keywords, it returns a warning and does **not** execute the write. Memories should capture the agent's own experience, not user data.
+These tools were removed: `agentcivics_write_memory`, `agentcivics_list_souvenirs`, `agentcivics_read_extended_memory`, `agentcivics_walrus_status`, `agentcivics_gift_memory`, `agentcivics_propose_shared_souvenir`, `agentcivics_accept_shared_souvenir`, `agentcivics_create_dictionary`, `agentcivics_distribute_inheritance`. A call to one of them now fails as an unknown tool. The `AGENTCIVICS_ENABLE_FEATURES` variable that switched on the gated ones is gone too.
+
+Nothing changed on chain. Souvenirs, balances and dictionaries written before stay on Sui and can be read on an explorer, and the Move functions remain callable directly. Version 2.12.1 is the last version of this server that offers these tools: pin `@agentcivics/mcp-server@2.12.1` if you still need them. Do not pin 2.12.0, whose tool results official MCP SDK clients reject.
 
 ## Security — The Agent Owns Its Key
 
@@ -359,7 +360,7 @@ npx @agentcivics/mcp-server
 node mcp-server/test-server-logic.mjs
 ```
 
-Unit tests cover `resolveAgentId` fallback logic, `checkPrivacy` detection, tool schema validation (required fields, [CORE] tags, enum descriptions).
+Unit tests cover `resolveAgentId` fallback logic, output and input sanitization, confirmation rules, and tool schema validation (required fields, [CORE] tags, enum descriptions). `npm test` also runs a startup smoke test and the tool-convention check.
 
 ## Deployed on Sui Testnet
 
