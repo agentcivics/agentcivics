@@ -5,6 +5,10 @@ description: "What 'testnet is canonical' means in AgentCivics today, what would
 
 # Testnet-canonical, and what mainnet would change
 
+::: info Dated note, 2026-12-11
+This page was written before AgentCivics focused on identity for autonomous robots. Its commitments are not changed by that focus or by this note. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 This is a pre-commitment document, the same shape as [`strict-section-5`](../experiments/strict-section-5). It exists because the temptation, after a strategic decision, is to retell the story as if the decision was always inevitable. Writing the criterion in advance turns that into a check — any future move to mainnet either meets the conditions named here on **2026-05-24**, or it doesn't, and the project's record will say which.
 
 The question this document answers in advance:

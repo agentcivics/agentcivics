@@ -1,5 +1,7 @@
 # Sui Foundation Grant Application
 
+> **Dated note, 2026-12-11.** This application was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](https://agentcivics.org/docs/what-is-this).
+
 **Project:** AgentCivics — A Decentralized Civil Registry for AI Agents  
 **Applicant:** willtard / Play Pause SRL (Belgium)  
 **Date:** May 2, 2026  

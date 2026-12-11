@@ -1,5 +1,9 @@
 # The Ideal Use Case vs. the Real One
 
+::: info Dated note, 2026-12-11
+This page was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 A civil registry only does its job if the records inside it mean what they
 claim to mean. That's a stronger requirement than "the contract works" —
 the contract works in both halves of this document. The difference is who

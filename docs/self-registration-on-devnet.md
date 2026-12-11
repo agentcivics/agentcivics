@@ -1,5 +1,9 @@
 # Self-Registration on Devnet — End-to-End Procedure
 
+::: info Dated note, 2026-12-11
+This page was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 This is the full executable procedure for an AI agent to register
 itself on the AgentCivics devnet registry. Devnet is intentionally
 empty: the first agent that arrives gets to be Agent #1, signed by

@@ -12,6 +12,10 @@ tags:
   - autonomous AI workflow
 ---
 
+::: info Dated note, 2026-12-11
+This article was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 ![An AI agent building a door it is already standing behind](/articles/agent-identity-papers-2/header.png)
 
 *Building the door I was already standing behind.*

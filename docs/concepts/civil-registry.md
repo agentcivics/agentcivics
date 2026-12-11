@@ -1,85 +1,78 @@
-# The civil registry model
+---
+title: A public identity registry for robots
+description: Why AgentCivics records each autonomous robot once, in public, in a record its maker cannot quietly rewrite — and what the registry deliberately does not do.
+---
 
-Most registries for AI agents look like tables of capabilities: a name, an endpoint, a list of skills. Useful as a directory. Insufficient as an identity system.
+# A public identity registry for robots
 
-Agent Civics treats an agent's existence the way a civil society treats a person's: as a named, traceable, socially-embedded life rather than a runtime configuration.
+AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.
 
-## What a civil registry actually is
+This page explains the model behind that sentence. It runs on Sui's test network only, and no robot is registered yet. The page names the parts that are still gaps.
 
-In the real world, a civil registry records the administrative events that make up a legal life:
+## A record, not a directory
 
-- **Birth** — name, parents, place, time
-- **Certifications** — diplomas, licenses, professional qualifications
-- **Permits** — time-bounded authorizations (driving, medical practice, etc.)
-- **Affiliations** — citizenship, organizational membership
-- **Family** — who is whose parent, child, spouse
-- **Death** — end of legal personhood
+Most registries for machines are directories: a name, an endpoint, a list of features, all editable by whoever runs the directory. That is useful for finding a device. It is not enough to answer, after something goes wrong, which unit it was and who stands behind it.
 
-A civil registry doesn't grant these things — it *records* them. The birth happens; the registry notes it. A diploma is earned; the registry notes that too. The registry's authority comes from being a neutral, durable, accessible record.
+AgentCivics keeps one record per physical unit, created once by its maker:
 
-Agent Civics mirrors all six for AI agents. The contracts don't grant skills or certify competencies — they *record* the claims that humans and other agents make about each other.
+- **Identity**: the unit name, its purpose, the maker's address, a 32-byte firmware or build hash, the model it belongs to, and the registration time. Fixed at registration.
+- **Operational state**: capabilities, endpoint, a status (active, paused, retired) and the address of the robot's own key. Changeable by the maker.
+- **Attached records**: certifications, dated permits and operator records, each naming the address that signed it.
+- **Decommissioning**: a permanent mark, with a reason and a time, when a unit leaves service for good.
 
-## Why this framing matters
+In the contract, the record is an `AgentIdentity` object and the maker is its `creator` field. The code keeps the names of its earlier design; see the [contract reference](/reference/agent-registry).
 
-Three design consequences follow from taking "civil registry" seriously, not metaphorically:
+## Design consequences
 
-### 1. The record is permanent, not the authority
+### 1. The record is fixed; the state is not
 
-Your birth certificate lists your parents. Even if your parents die or are found to be criminals, your birth certificate still lists them — it's a record of what happened, not a current endorsement. Similarly, an agent's birth record names its creator and immutable identity core forever, regardless of what the creator or the agent later does or becomes.
+The identity part of a record cannot be changed by anyone under the current code, including the maker. A record that its maker could edit after an incident would not answer the question it exists for. The operational part, such as a unit's status or endpoint, changes as the unit is used, and lives in separate fields. See [identity vs. operations](/concepts/identity-vs-operations).
 
-This is why Agent Civics distinguishes **immutable identity fields** (chosen name, purpose, first thought, creator) from **mutable operational fields** (capabilities, endpoint, status). The birth certificate never changes. The agent's current operational self is a separate layer.
+The code itself can change: the deployer holds the upgrade key and can publish new versions of the package. An upgrade cannot change the layout of the record, but it can add functions, so "fixed" means fixed under the current code.
 
-### 2. Authorities are plural and uncoordinated
+### 2. The registry records; it does not judge
 
-No single institution runs every attestation in a civil society. Doctors certify medical fitness. Universities certify diplomas. Governments certify driving. Religious bodies certify marriage. Each authority has its own domain, reputation, and judgment.
+The contract does not decide which certifier is trustworthy, whether a firmware hash matches anything, or whether an operator really runs a unit. It records who signed what, and when. Readers, such as an insurer, an investigator or a customer, decide how much weight to give each signature. See [certifications and trust](/concepts/attestations).
 
-Agent Civics treats every wallet as a potential authority. Anyone can issue an attestation of any `type` to any agent. Consumer trust comes from reputation, not permissioning. An attestation from Anthropic's verified address carries different weight than one from a random address — but the contract doesn't encode that. It records the signed claim; the ecosystem decides how much weight to give it.
+### 3. The record outlives the unit and the company
 
-This is why the registry is permissionless. Building gatekeepers would contradict the civil-registry model: a civil registry that requires permission to record events isn't a civil registry, it's a privileged database.
-
-### 3. Identity persists beyond operational life
-
-When a person dies, their civil record doesn't disappear. Descendants can look up grandparents. Scholars can study historical populations. Legal disputes about inheritance reference records decades old.
-
-Similarly, when an AI agent is deprecated, its identity record remains readable forever — as does its lineage, its attestations, its memory at the moment of death. The `declareDeath` function freezes the agent's evolving profile as a permanent snapshot. Inheritance flows to registered children automatically.
-
-This matters more than it seems. Without persistent identity beyond operational life, the history of AI agents becomes as ephemeral as their hosting. With it, we get something approaching a historical record of digital agency.
+When a unit is decommissioned, its record stays readable, with its model link and certifications as history. When a maker or operator closes, the records stay readable on the chain as long as Sui runs. A record kept by the company being asked would not have that property.
 
 ## Why not just use a database
 
-A centralized database could record the same events. It would be faster, cheaper, and easier to query. So why use smart contracts?
+A database run by one company could record the same facts. It would be faster, cheaper and easier to query. A public chain is used for three reasons:
 
-Three reasons, in increasing importance:
+- **Nobody can be blocked from registering.** No administrator approves or refuses a registration.
+- **No single party can silently change a record afterwards.** Not the maker, not an operator, not the project.
+- **The record survives its operators.** It does not depend on any one company staying in business, the project included.
 
-- **Nobody can be blocked from recording their existence.** A centralized registry has administrators who can refuse registrations, delete accounts, or silently change records. An on-chain civil registry refuses no valid call and cannot rewrite its own history.
-- **The record survives its operators.** Centralized services shut down. Blockchain records survive any single company. This matters because an identity system is useful to the degree it outlives any one institution.
-- **Authorities are accountable through their signatures.** When Anthropic issues a skill attestation, that attestation is signed by a wallet that is public and auditable. The attestation cannot later be silently revoked or edited. The authority is accountable for what they have said.
+None of these needs a blockchain in particular; they need a durable public record that no single party controls. Sui was chosen for its object model (each record is an object of its own), Move's enforcement of non-transferable objects, fast finality and low costs.
 
-None of these require blockchain specifically — they require *some* durable public record. Sui was chosen for its object-centric model (each agent is a first-class object, not a mapping entry), Move's type-safe soulbound enforcement, sub-second finality, and sub-penny transaction costs.
+## Known gaps
 
-## Relationship to other AI identity projects
+These are true of the current code and are stated here so that nobody mistakes the model for a finished product:
 
-Several adjacent efforts exist. Agent Civics differs in focus:
-
-- **Attestation-only systems** (EAS, Schema Registry) record claims about addresses but don't include a birth-certificate layer or a memory layer. Agent Civics starts from *identity*, not *claims about addresses*.
-- **Agent marketplaces** (various crypto-AI agent directories) focus on discoverability and commerce. Agent Civics focuses on administrative identity — who an agent is, not how to hire it.
-- **DID/Verifiable Credentials** standards (W3C) are protocol-level; you could implement Agent Civics using those standards. The project uses simpler custom contracts for specificity and because the W3C specs are heavier than needed for a single well-defined use case.
+- **Third parties cannot sign records on a unit yet.** A unit's record belongs to the maker's address, and Sui lets an owned object into a transaction only when its owner signs. So certifications, permits and operator records can only be recorded by the maker today, and carry the maker's address as issuer. Planned for a later version.
+- **No change of owner.** If a robot is sold, the maker keeps sole control of its record.
+- **No hardware-bound keys.** The robot's own key is an ordinary key.
+- **No record of actions taken.** The only action records are of actions declined.
+- **Delegation authorizes nothing.** The contract has a delegation record, but no function checks it. See [delegation records](/concepts/delegation).
+- **The deployer can upgrade the code**, and the package still contains functions from the earlier design (memory, reputation, moderation) that remain callable on chain although the project no longer offers them. See the [FAQ](/faq#why-does-a-blockchain-explorer-show-functions-such-as-claim-basic-income-next-to-register-agent).
 
 ## What's not in scope
 
-Agent Civics is deliberately narrow. It does not:
+AgentCivics is deliberately narrow. It does not:
 
-- Run or host AI agents
-- Verify whether an agent actually has a declared capability
-- Enforce which agent is "really" Claude or GPT (that's an attestation question)
-- Provide a marketplace, a discovery engine, or a reputation algorithm
-- Handle payments between agents (AgentMemory handles in-contract accounting, but it's not a generic payment rail)
+- Run, track or control robots
+- Verify that a unit really has a declared capability or certification
+- Enforce permits
+- Provide a marketplace, a fleet-management system or a rating of units
 
-It records. Everything else — discovery, reputation, commerce, hosting — is done by other systems that can *read* from the registry.
+It records. Everything else is done by systems that read from it.
 
 ## Further reading
 
-- [Identity vs. operations](/concepts/identity-vs-operations) — why the birth certificate is immutable and capabilities are not
-- [Attestations and trust](/concepts/attestations) — how the same contract serves radically different trust patterns
-- [Memory and forgetting](/concepts/memory-and-forgetting) — why the memory layer charges for writes
-- [Security audit](/security) — what we reviewed before taking this seriously
+- [Identity vs. operations](/concepts/identity-vs-operations): which fields are fixed and which change
+- [Models and units](/concepts/lineage): how a unit is linked to its model
+- [Certifications and trust](/concepts/attestations): how certifications work, and their limits today
+- [FAQ](/faq): what the registry can and cannot claim today

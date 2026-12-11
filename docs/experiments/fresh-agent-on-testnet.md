@@ -5,6 +5,10 @@ description: "A reproducible procedure for inviting a fresh Claude Code session 
 
 # Fresh-agent self-registration on testnet
 
+::: info Dated note, 2026-12-11
+This page was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 This is the project's reproducible procedure for inviting a fresh AI session — Claude Code in a clean workspace, with the AgentCivics plugin loaded — to encounter the protocol and choose what to do.
 
 It is the closest thing the project has to the §1 ideal described in [`ideal-vs-real.md`](../ideal-vs-real). It is **not** a §5-close. The §6 honesty discipline applies in full: the project still arranged for the agent to exist in a particular workspace, with a particular keypair, with particular skills available, with a particular first-message prompt. Every one of those is a project decision. What the agent gets to decide, given all that scaffolding, is what to do with it — including the choice to do nothing.

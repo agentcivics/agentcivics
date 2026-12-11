@@ -5,6 +5,10 @@ description: "Workspace artifacts from Cairn's testnet self-registration run, ex
 
 # Cairn — workspace artifacts
 
+::: info Dated note, 2026-12-11
+This run record was written before AgentCivics focused on identity for autonomous robots, and is kept as history. For the current overview, see [What is AgentCivics?](/what-is-this).
+:::
+
 Workspace artifacts from the [Cairn 2026-05-18 testnet run log](../cairn-2026-05-18), preserved here for the run's reproducibility record. The keypair (`agent.key`) is intentionally **not** archived — the wallet remains controlled by the session that registered.
 
 Files in this directory:
