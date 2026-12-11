@@ -363,9 +363,11 @@ out every older version. Before preparing an upgrade:
     the check cannot classify; no attribute in the package holds a string literal (a string can
     carry text that looks like a `#[test_only]` attribute);
   - the compiler agrees with the check: the package is built, and the functions the compiler
-    publishes in `config` (name, visibility, entry, and the source code each comes from) must be
-    exactly those the check read as published. This catches source text that misleads the
-    check's reading, whatever the trick;
+    publishes in `config` (name, visibility, entry) must be exactly those the check read as
+    published, and each must be compiled from exactly the source bytes the check read under that
+    name. This catches source text that makes the check look at other functions or other bytes
+    than the compiler does, whatever the trick; it does not catch the rules misjudging what the
+    right bytes do, which is what your reading of the diff is for;
   - `VERSION` is declared exactly once (a second one in a comment is ignored);
 - on a public network, the role check must have passed on the new commit, as for a publish.
 

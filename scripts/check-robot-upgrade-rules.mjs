@@ -31,10 +31,15 @@
  *
  * 0b. The compiler agrees. The package is built (a plain `sui move build`,
  *    no network), and the functions the compiler publishes in `config`
- *    (name, visibility, entry, and the source code each comes from, from the
- *    build's debug information) must be exactly those this check read as
- *    published. Any trick that makes the check misread the source then fails,
- *    whatever it is.
+ *    (name, visibility, entry) must be exactly those this check read as
+ *    published, and the source bytes the build's debug information gives for
+ *    each must be exactly the bytes of the item this check read under that
+ *    name. So a trick that makes the check see other functions than the
+ *    compiler publishes, or read a function from other bytes than the compiler
+ *    compiles, fails, whatever the trick. It fails as well when the debug
+ *    information is missing or does not cover every compiled function. What
+ *    this does not catch: the rules misjudging what the right bytes of a
+ *    function do. That is the council's reading of the diff.
  *
  * 1. Frozen functions. `authorize_upgrade`, `commit_upgrade` and
  *    `deposit_upgrade_cap` skip the version guard, so every published version
@@ -139,29 +144,48 @@ const READABLE_ITEM_KINDS = new Set(['module', 'use', 'struct', 'constant', 'fun
  * breaks. Move block comments do not nest: the first `*\/` ends one.
  */
 export function withoutComments(source) {
+  return withoutCommentsMapped(source).text;
+}
+
+/**
+ * The source without comments, and for each character of the result the
+ * position in `source` it comes from (a comment's stand-in spaces point at
+ * the comment's start).
+ */
+function withoutCommentsMapped(source) {
   let output = '';
+  const positions = [];
+  const emit = (text, position) => {
+    for (let offset = 0; offset < text.length; offset += 1) positions.push(position + offset);
+    output += text;
+  };
+  const emitAt = (text, position) => {
+    for (let offset = 0; offset < text.length; offset += 1) positions.push(position);
+    output += text;
+  };
   let index = 0;
   while (index < source.length) {
     const twoCharacters = source.slice(index, index + 2);
     if (twoCharacters === '//') {
+      const start = index;
       while (index < source.length && source[index] !== '\n') index += 1;
-      output += ' ';
+      emitAt(' ', start);
     } else if (twoCharacters === '/*') {
       const end = source.indexOf('*/', index + 2);
       const comment = end === -1 ? source.slice(index) : source.slice(index, end + 2);
-      output += ` ${comment.replace(/[^\n]/g, '')} `;
+      emitAt(` ${comment.replace(/[^\n]/g, '')} `, index);
       index = end === -1 ? source.length : end + 2;
     } else if (source[index] === '"') {
       let end = index + 1;
       while (end < source.length && source[end] !== '"') end += source[end] === '\\' ? 2 : 1;
-      output += source.slice(index, end + 1);
+      emit(source.slice(index, end + 1), index);
       index = end + 1;
     } else {
-      output += source[index];
+      emit(source[index], index);
       index += 1;
     }
   }
-  return output;
+  return { text: output, positions };
 }
 
 /** Collapses runs of white space to one space. */
@@ -240,9 +264,13 @@ export function moduleItems(sourceWithoutComments) {
   const items = [];
   let depth = 0;
   let current = '';
+  let currentStart = 0;
+  let nextIndex = 0;
   const finishItem = () => {
     const text = current.trim();
+    const textStart = currentStart + (current.length - current.trimStart().length);
     current = '';
+    currentStart = nextIndex;
     if (!text) return;
     const { attributes, rest, hasStringLiteral } = leadingAttributes(text);
     // Test-only when one attribute is itself named test_only, test or
@@ -252,7 +280,9 @@ export function moduleItems(sourceWithoutComments) {
     const isTestOnly = attributes.some((attribute) => attributeNames(attribute).some((name) => ['test_only', 'test', 'random_test'].includes(name)));
     const functionMatch = rest.match(/^((?:public(?:\s*\(\s*\w+\s*\))?\s+|entry\s+|native\s+|macro\s+)*)fun\s+(\w+)/);
     const constantMatch = rest.match(/^const\s+(\w+)\s*:\s*(\w+)\s*=\s*([^;]+);$/);
-    const item = { attributes, attributeHasStringLiteral: hasStringLiteral, isTestOnly, text: rest, kind: 'other' };
+    // Where the item's code (after its attributes) starts and ends in the input, end excluded.
+    const codeStart = textStart + text.length - rest.length;
+    const item = { attributes, attributeHasStringLiteral: hasStringLiteral, isTestOnly, text: rest, kind: 'other', codeStart, codeEnd: textStart + text.length };
     if (functionMatch) {
       const modifiers = functionMatch[1];
       item.kind = 'function';
@@ -285,9 +315,11 @@ export function moduleItems(sourceWithoutComments) {
       while (end < sourceWithoutComments.length && sourceWithoutComments[end] !== '"') end += sourceWithoutComments[end] === '\\' ? 2 : 1;
       current += sourceWithoutComments.slice(index, end + 1);
       index = end;
+      nextIndex = index + 1;
       continue;
     }
     current += character;
+    nextIndex = index + 1;
     if (character === '{') depth += 1;
     if (character === '}') {
       depth -= 1;
@@ -522,11 +554,21 @@ function buildConfigModule(packageDirectory) {
     if (!packageName) throw new Error('the build has no config module');
     return {
       moduleBase64: readFileSync(join(buildDirectory, packageName, 'bytecode_modules', 'config.mv')).toString('base64'),
-      debugInfo: JSON.parse(readFileSync(join(buildDirectory, packageName, 'debug_info', 'config.json'), 'utf8')),
+      debugInfo: readDebugInfo(join(buildDirectory, packageName, 'debug_info', 'config.json')),
       sourceBytes: readFileSync(join(copiedPackage, 'sources', 'config.move')),
     };
   } finally {
     rmSync(scratchDirectory, { recursive: true, force: true });
+  }
+}
+
+/** The build's debug information for config, or a plain error saying why it cannot be read. */
+function readDebugInfo(path) {
+  if (!existsSync(path)) throw new Error('the build wrote no debug information for config (debug_info/config.json), so the check cannot tell which source code each compiled function comes from; refused');
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    throw new Error(`the build's debug information for config is not readable JSON (${error.message}); refused`);
   }
 }
 
@@ -587,14 +629,33 @@ export function compilerProblems(packageDirectory = DEFAULT_PACKAGE_DIRECTORY) {
     else remaining.splice(index, 1);
   }
   for (const readFunction of remaining) problems.push(`this check read \`${readFunction}\` as published code in config, but the compiler does not publish it so: the source text misleads the check; refused`);
-  // The code behind each name: the compiler's source span against the item this check read.
-  const sourceSpan = ({ start, end }) => built.sourceBytes.subarray(start, end).toString('utf8');
-  for (const compiledFunction of Object.values(built.debugInfo.function_map ?? {})) {
-    const name = sourceSpan(compiledFunction.definition_location);
-    const compiledText = collapsed(withoutComments(sourceSpan(compiledFunction.location)));
-    const readItem = readItems.filter((item) => item.name === name);
-    if (readItem.length === 1 && !collapsed(readItem[0].text).includes(compiledText)) {
-      problems.push(`the compiler publishes a different ${name} than the one this check read (another definition of the same name, hidden from the check): the source text misleads the check; refused`);
+  // The code behind each name: the source bytes the compiler says each
+  // function comes from must be exactly the bytes of the item this check
+  // read under that name (from its first keyword to its closing brace).
+  const functionMap = built.debugInfo.function_map;
+  if (!functionMap || typeof functionMap !== 'object') {
+    problems.push("the build's debug information for config has no function_map, so the check cannot tell which source code each compiled function comes from; refused");
+    return problems;
+  }
+  const mappedFunctions = Object.values(functionMap);
+  if (mappedFunctions.length !== compiled.length) {
+    problems.push(`the build's debug information for config lists ${mappedFunctions.length} functions, but the compiled module has ${compiled.length}; refused`);
+  }
+  const sourceText = built.sourceBytes.toString('utf8');
+  const { text: strippedSource, positions } = withoutCommentsMapped(sourceText);
+  const byteOffset = (characterIndex) => Buffer.byteLength(sourceText.slice(0, characterIndex), 'utf8');
+  const readRanges = new Map();
+  for (const item of moduleItems(strippedSource).filter((candidate) => !candidate.isTestOnly && candidate.kind === 'function' && !candidate.isMacro)) {
+    const range = { start: byteOffset(positions[item.codeStart]), end: byteOffset(positions[item.codeEnd - 1] + 1) };
+    readRanges.set(item.name, [...(readRanges.get(item.name) ?? []), range]);
+  }
+  for (const compiledFunction of mappedFunctions) {
+    const { start, end } = compiledFunction.definition_location ?? {};
+    const name = built.sourceBytes.subarray(start, end).toString('utf8');
+    const ranges = readRanges.get(name) ?? [];
+    const span = compiledFunction.location ?? {};
+    if (ranges.length !== 1 || ranges[0].start !== span.start || ranges[0].end !== span.end) {
+      problems.push(`the compiler publishes ${name || 'a function'} from bytes ${span.start}–${span.end} of config.move, but this check read ${ranges.length === 1 ? `bytes ${ranges[0].start}–${ranges[0].end}` : `${ranges.length} definitions`} under that name: the source text misleads the check; refused`);
     }
   }
   return problems;

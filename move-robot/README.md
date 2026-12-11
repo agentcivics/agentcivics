@@ -259,8 +259,9 @@ council's reading, not a replacement for it. It runs in CI and in the tool
   refused in `config.move`, and strings inside attributes anywhere in the
   package.
 - The script builds the package and compares the functions the compiler
-  publishes in `config` (name, visibility, entry, and the source code each
-  comes from) with the ones it read as published; any difference fails.
+  publishes in `config` (name, visibility, entry, and the exact source
+  bytes each is compiled from) with the ones it read as published; any
+  difference fails, and so does missing debug information.
 - `VERSION` must be declared once and be above the last published version,
   read from `move-robot/deployments.<network>.json` (a council member
   commits that file after a publish or an upgrade). Nothing is published

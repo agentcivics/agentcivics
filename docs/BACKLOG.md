@@ -189,7 +189,7 @@ three conditions.
    takes `Config` other than as `&Config` does not open with the version guard
    and the admin check; if `config.move` has a macro, a `use fun` or another
    name for `Config`, or an attribute holds a string; if the functions the
-   compiler publishes in `config` (names, visibility, entry, source code)
+   compiler publishes in `config` (names, visibility, entry, exact source bytes)
    differ from the ones it read; and if an upgrade does not raise `VERSION`
    above the last published version. CI and the deploy tool both run it.
 3. **Gas.** Every step pays gas with every coin the council holds, so

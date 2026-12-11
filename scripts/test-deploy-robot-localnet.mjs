@@ -282,8 +282,8 @@ const userSuiConfigBefore = snapshotUserSuiConfig();
 const repositoryStatusBefore = execFileSync('git', ['status', '--porcelain', '--ignored', '--', 'move-robot'], { cwd: REPOSITORY_ROOT, encoding: 'utf8' });
 
 // ── the run ──────────────────────────────────────────────────────────────
-function expectRulesCheck(description, packageDirectory, { exit, says }) {
-  const completed = spawnSync('node', [RULES_CHECK, '--package-dir', packageDirectory], { cwd: REPOSITORY_ROOT, encoding: 'utf8' });
+function expectRulesCheck(description, packageDirectory, { exit, says, script = RULES_CHECK }) {
+  const completed = spawnSync('node', [script, '--package-dir', packageDirectory], { cwd: REPOSITORY_ROOT, encoding: 'utf8' });
   const output = `${completed.stdout}${completed.stderr}`;
   const passed = completed.status === exit && output.includes(says);
   results.push({ section: 'Upgrade rules', description, runBy: 'CI check', expected: exit === 0 ? 'pass' : 'fail', outcome: completed.status === 0 ? 'pass' : `fail (exit ${completed.status})`, passed, detail: output.trim() });
@@ -307,6 +307,29 @@ function upgradeRuleRows() {
   for (const [name, versionNumber, transform, says, published] of UPGRADE_RULE_BREAKERS) {
     const directory = packageVersion(`rules-${name}`, versionNumber, '', { transform });
     expectRulesCheck(`${name}: fails`, published ? withPublishedRecord(directory, 1) : directory, { exit: 1, says });
+  }
+  // The compiler cross-check on its own: a copy of the check with the
+  // attribute fix switched off (the old reading, which ends an attribute at
+  // any `]`, and no refusal of strings in attributes). The source rules then
+  // misread these packages; the cross-check must still fail each one.
+  const checkSource = readFileSync(RULES_CHECK, 'utf8');
+  const fixedReading = '    const { attributes, rest, hasStringLiteral } = leadingAttributes(text);';
+  if (!checkSource.includes(fixedReading)) throw new Error('test bug: the attribute reading in the check changed; update the fix-off copy');
+  const fixOffCheck = at('check-robot-upgrade-rules.fix-off.mjs');
+  writeFileSync(fixOffCheck, checkSource.replace(fixedReading, [
+    '    const attributes = [];',
+    '    let rest = text;',
+    '    const hasStringLiteral = false;',
+    '    for (let match = rest.match(/^#\\[([^\\]]*)\\]\\s*/); match; match = rest.match(/^#\\[([^\\]]*)\\]\\s*/)) {',
+    '      attributes.push(match[1].trim());',
+    '      rest = rest.slice(match[0].length);',
+    '    }',
+  ].join('\n')));
+  expectRulesCheck('attribute fix switched off: the package as merged still passes', PACKAGE_DIRECTORY, { exit: 0, says: "The compiler's functions of config match", script: fixOffCheck });
+  for (const prefix of ['third review, V05', 'third review, V07', 'third review, V08', 'fourth review, V09']) {
+    const [name, versionNumber, transform] = UPGRADE_RULE_BREAKERS.find(([candidate]) => candidate.startsWith(prefix));
+    const directory = packageVersion(`rules-fix-off-${prefix.split(', ')[1]}`, versionNumber, '', { transform });
+    expectRulesCheck(`attribute fix switched off, ${prefix}: the compiler cross-check alone fails it`, directory, { exit: 1, says: 'the source text misleads the check', script: fixOffCheck });
   }
 }
 
@@ -362,6 +385,17 @@ const UPGRADE_RULE_BREAKERS = [
   ['third review, V08: a changed accept_admin behind the attribute, the original hidden from the compiler by the reverse trick', 2, (source) => source
     .replace('public fun accept_admin(config: &mut Config, ctx: &TxContext) {', '#[ext(n = b"] #[ext(("), test_only]\npublic fun accept_admin(config: &mut Config, ctx: &TxContext) {')
     .replace('public fun set_certification_fee(', THIRD_REVIEW_CHANGED_ACCEPT_ADMIN + '\n\npublic fun set_certification_fee('), 'an attribute holds a string literal', false],
+  // The fourth review's V09: a visible decoy whose byte string holds the text of a hidden, unguarded
+  // set_permit_fee; an earlier cross-check accepted it because it only asked whether the compiled
+  // function's text appeared somewhere inside the function the check read.
+  ['fourth review, V09: a hidden unguarded set_permit_fee whose text sits in a byte string of a visible decoy', 2, (source) => source.replace(
+    'public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) {\n    assert_current_version(config);\n    assert_admin(config, ctx);\n    assert!(fee_mist <= MAX_FEE_MIST, EFeeTooHigh);\n    let previous_fee = config.permit_fee;\n    config.permit_fee = fee_mist;\n    emit_fee_changed(config, FEE_KIND_PERMIT, previous_fee, fee_mist, ctx);\n}',
+    [
+      '#[ext(n = b"] #[ext(("), test_only]',
+      'public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) { assert_current_version(config); assert_admin(config, ctx); assert!(fee_mist <= MAX_FEE_MIST, EFeeTooHigh); let _copy = b"public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) { config.permit_fee = fee_mist; }"; config.permit_fee = fee_mist; }',
+      '#[ext(note = b"] #[test_only, ext(x")]',
+      'public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) { config.permit_fee = fee_mist; }',
+    ].join('\n')), 'an attribute holds a string literal', false],
   ['own variant: a use fun gives the fee setter a method name', 2, (source) => source.replace('use sui::event;', 'use sui::event;\nuse fun set_permit_fee as Config.quiet_fee;'), 'an alias of Config or a `use fun`', false],
 ];
 
