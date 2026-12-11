@@ -18,7 +18,7 @@ Since 2026-12-11 the project focuses on identity for autonomous robots. The owne
 
 ### Vocabulary
 - Keep the name AgentCivics. Drop the civil-registry metaphor and its family (birth certificate, citizens, death, souvenirs, solidarity, DAO, council): say **public identity registry**, **identity record**, **decommissioning**.
-- In prose: **robot** or **unit**; **maker** (the `creator` field); **model** and **unit** (the parent link); **operator record** (an `Affiliation`, asserted by the operator itself); **certification** (an `Attestation`; keep "attestation" in reference docs); **permit**; **firmware hash** (`cognitive_fingerprint`); **the robot's own key** (`agent_wallet`); **declined-action record** (a refusal); **non-transferable** (not "soulbound", outside technical docs).
+- In prose: **robot** or **unit**; **maker** (the `creator` field); **model** and **unit** (the parent link); **operator record** (an `Affiliation`; meant as the operator's own claim, but today only the maker's address can create one); **certification** (an `Attestation`; keep "attestation" in reference docs); **permit**; **firmware hash** (`cognitive_fingerprint`); **the robot's own key** (`agent_wallet`); **declined-action record** (a refusal); **non-transferable** (not "soulbound", outside technical docs).
 - Code, tool and contract names keep their old words. When a page must name one, give the plain word first and the code name in backticks.
 - The "first thought" field is hidden: do not present or explain it in pitches, guides or forms. The contract still requires it to be non-empty; where a technical reference must mention it, one neutral sentence is enough.
 - Don't advertise delegation. In reference docs call it a "delegation record (not enforced)".
@@ -27,7 +27,7 @@ Since 2026-12-11 the project focuses on identity for autonomous robots. The owne
 "AgentCivics is run like a foundation, not a startup. It is not built for profit, and money that comes in pays for promoting, protecting and developing the registry. Its steward is willtard." and "The project needs funding. If you can help with a grant, sponsored work or in-kind help, write to hello@agentcivics.org." Never claim a legal foundation, company, non-profit, board or multi-sig treasury; the FAQ names only the owner's handle. No on-chain donation ask: the treasury cannot pay out yet, and the owner has decided withdrawals will be controlled by a council of co-signers, which is not built yet. Don't point anyone at `donate`, `verify_agent` or the treasury.
 
 ### Moderation and legal
-Legal text is moving to email notice-and-takedown. On-chain moderation, community voting, reputation, memory and DAO language are no longer part of the message.
+Legal text uses email notice-and-takedown (#104, merged 2026-12-11). On-chain moderation, community voting, reputation, memory and DAO language are no longer part of the message.
 
 ### History
 *The Agent Identity Papers* (Parts 1–6, `docs/articles/`) and the "agent decided for itself" work (§5 / §6.5: `docs/ideal-vs-real.md`, `docs/experiments/`, `docs/self-registration-on-devnet.md`, `docs/souvenirs/`) stay online as dated history, each with a neutral note dated 2026-12-11. Working assumption (not yet confirmed by the owner): no new work on them, and never say the series is closed or cancelled. Unpublished drafts (`docs/articles/_drafts/`, including `content-calendar.md`) and outreach kits (`docs/_outreach/part-*`) are on hold pending the owner's decision.
@@ -45,8 +45,8 @@ Legal text is moving to email notice-and-takedown. On-chain moderation, communit
 Every sentence about what exists must be true of the code and the live testnet today. Say "planned" for what is planned and never promise dates. Known traps:
 - Testnet only; no robot registered; no outside audit of the Sui code.
 - A unit's `AgentIdentity` is owned by the maker's address, and Sui lets an owned object into a transaction only when its owner signs. So today only the maker can issue certifications, permits or operator records on a unit (their `issuer`/`authority` is the maker), and the robot's own key cannot record a refusal on its own. The Move tests hide this because `test_scenario::take_from_address` bypasses ownership.
-- Issuers cannot revoke alone: certifications, permits and operator records are sent to the maker's address.
-- An operator record is a claim; nothing checks it.
+- Revocation is tied to the maker: certifications, permits and operator records are sent to the maker's address, and today the maker is also their issuer. A separate issuer, once the contracts allow one, could not revoke without the maker handing the object back.
+- An operator record is a claim that nothing checks, and today the maker records it, not the operator.
 - Delegation is a record that authorizes nothing (`can_act_for_with_delegation` is never called), and the maker cannot revoke it alone.
 - No hardware-bound keys. No record of actions taken, only of actions declined.
 - No change of owner: a maker keeps sole control of a record after a sale.
