@@ -38,16 +38,16 @@ refuses to publish from an address where one key would be enough.
 | A computer you control, with your own Sui key on it | Your key never leaves this machine. You only ever send out your **public** key and **signatures**. |
 | The Sui command-line tool, version **1.86.0** (`sui --version`) | The same version CI uses. A different compiler version can build different bytes, and then your checks will (rightly) refuse. |
 | Node.js 20 and a checkout of this repository, with `npm ci` run in it | The tool is `scripts/deploy-robot.mjs`. Check out the **commit announced** for the step. |
-| A council folder **outside** the checkout, for example `~/robot-council/` | Your council file, your deployment record, envelopes and signatures go here. The tool refuses to write them inside the repository. |
-| Your own key directory, set with `SUI_CONFIG_DIR` | The tool asks `sui keytool` to sign with the key in that directory. It never reads the key itself. |
-| A second channel to the other members (a call, a chat you trust) | To compare the council address and every transaction digest, outside the files you exchange. |
-| For the member who prepares a publish or an upgrade on a public network: the GitHub CLI (`gh`), logged in | The tool asks GitHub whether the role check passed on that exact commit. |
+| A council folder **outside** the checkout, for example `~/robot-council/` | Your council file, your deployment record, envelopes and signatures go here. You exchange files from this folder with the others. The tool refuses to write them inside the repository. |
+| Your own key directory, set with `SUI_CONFIG_DIR`, **outside the council folder**, for example `~/robot-council-key/` | The tool asks `sui keytool` to sign with the key in that directory. It never reads the key itself. Keep it apart from the folder whose files you send to others, so a key file is never shared by mistake. |
+| A second channel to the other members (a call, a chat you trust) | To compare the council address, the next council's address and every transaction digest, outside the files you exchange. |
+| For a publish or an upgrade on a public network, **every member** (whoever prepares, inspects, signs or executes): the GitHub command-line tool (`gh`), logged in with `gh auth login` | The tool asks GitHub itself, with your login, whether the commit is on `main` of `agentcivics/agentcivics` and whether the role check passed on it. Without `gh`, or with a login GitHub refuses, it refuses. If GitHub is unavailable, wait and try again; there is no way around this check. |
 
 All commands below run from the root of the checkout.
 
 ```sh
-export SUI_CONFIG_DIR=~/robot-council/my-key        # your own key directory
-COUNCIL_DIR=~/robot-council                         # your council folder
+export SUI_CONFIG_DIR=~/robot-council-key           # your own key directory, never shared
+COUNCIL_DIR=~/robot-council                         # your council folder, whose files you exchange
 ```
 
 On a public network, name it every time: `--network testnet`. The tool has no default
@@ -60,6 +60,12 @@ network, never reads it from `sui client active-env`, and **refuses mainnet outr
    ```sh
    sui client new-address ed25519 council-member
    ```
+   In an empty key directory, this command first asks to create a configuration. Answering
+   yes creates **two** keys and prints **two** recovery phrases: first a key with an automatic
+   name, then the one named `council-member`. **Your address is the one named
+   `council-member`**: `sui client addresses` lists each name with its address. The other key
+   is not used for the council. Its phrase controls only that unused key; keep it apart from
+   your council phrase so the two are never mixed up.
 2. **Each member reads out their public key**, and only that:
    ```sh
    node scripts/deploy-robot.mjs my-key --address <your address>
@@ -75,14 +81,20 @@ network, never reads it from `sui client active-env`, and **refuses mainnet outr
    the same address. The tool refuses a threshold of 1, and a member whose weight alone reaches
    the threshold.
 
-Each member keeps **their own** `council.json`. When you receive someone else's council file
-(for example the next council's), run `council-address` with its keys yourself and compare.
-The tool also recomputes the address from the keys every time it loads a council file, and
-refuses a file whose address does not follow from its keys.
+Each member keeps **their own** `council.json`. The tool recomputes the address from the keys
+every time it loads a council file, and refuses a file whose address does not follow from its
+keys. That check proves only that the file is consistent, **not whose keys are in it**: anyone
+can make a consistent file from their own keys. So a council file you receive from someone
+else (the next council's, for a hand-over) is never trusted on its own. Its address is read out
+to you by that council's own members over the second channel, and you type it (see
+[Hand the admin role to a new council](#hand-the-admin-role-to-a-new-council)).
 
-**Gas.** The council address pays for its own transactions, from one coin. The tool sets a
-gas budget of 5 SUI for a publish or an upgrade and 0.2 SUI for every other step, and the
-coin must hold at least the budget. Only the gas actually used is charged.
+**Gas.** The council address pays for its own transactions, from **one coin**: its largest.
+The tool sets a gas budget of 5 SUI for a publish or an upgrade and 0.2 SUI for every other
+step, and refuses to prepare a step when no single coin of the council holds the budget. Only
+the gas actually used is charged. Before the publish, **fund the council address with one
+transfer of at least 5.2 SUI** (the publish's budget, then the deposit's), from any wallet. Ten
+transfers of 1 SUI would not do: they make ten coins, and none holds 5 SUI.
 
 ## 2. How every step works
 
@@ -117,9 +129,13 @@ take them from the envelope. The tool then:
 
 - rebuilds the same transaction **from your own data**: your council file, your own
   deployment record (read from the chain), your own build of the package from your checkout,
-  and the options you typed. If one byte differs from the envelope, it refuses;
-- checks that the bytes name **your network's chain**, are not expired, and that every coin
-  and object they use exists on your network at exactly that version;
+  and the options you typed. If one byte of the commands differs from the envelope, it refuses;
+- checks that the bytes name **your network's chain**; that they have a start epoch no later
+  than the current one and an end epoch **no later than the next one**; that their gas price
+  is the network's reference price and their gas budget the step's; and that they pay gas from
+  exactly one coin, **the one the tool chooses now**: the council's largest coin, at its
+  current version;
+- checks that every object they use exists on your network at exactly that version;
 - refuses if the digest you typed after `--approve` is not the digest of these bytes;
 - only then asks `sui keytool` to sign. It writes a signature file, which holds no key.
 
@@ -146,11 +162,20 @@ combines the signatures and submits the transaction.
    function and the amounts.
 4. For a publish or an upgrade: the **package digest** matches the one the others announced
    from their own builds of the same commit.
-5. You are not signing a second envelope for a step you already signed. If a step must be
+5. For a hand-over: the address you type after `--next-council-address` is the one the next
+   council's members read out to you, not one copied from a file.
+6. You are not signing a second envelope for a step you already signed. If a step must be
    prepared again, say so to the council first (see [What can go wrong](#what-can-go-wrong)).
 
-Signed bytes are valid only on the network they name, and only in the epoch they were
-prepared in and the next one (on testnet, an epoch is about a day). After that, prepare again.
+Signed bytes are valid only on the network they name, and at most until the end of the epoch
+after the one they were prepared in (on testnet, an epoch is about a day, so up to about two
+days). **Until then, anyone who holds the bytes and enough signatures can submit them**, with
+or without this tool, even if the council has given up on the step. Two things end them
+sooner: every step the council executes spends the council's largest coin, which the bytes
+name, so executing any later step makes them stale; and the end epoch. To drop a step that
+already has enough signatures, execute the next step, or wait out the end epoch, before
+anything else depends on it not happening. If the epoch changes between prepare and sign, the
+reference gas price may change with it: then prepare again.
 
 ## 3. The steps
 
@@ -159,12 +184,22 @@ prepared in and the next one (on testnet, an epoch is about a day). After that, 
 The package must be the one CI tested. On a public network, the tool refuses to prepare,
 sign or execute a publish unless:
 
-- the checkout is clean (no uncommitted change in `move-robot/`, `scripts/` or the package files);
-- the commit is on `main`, so it went through review;
+- the checkout is clean (no uncommitted change in `move-robot/`, `scripts/` or the package
+  files; the council's public record `move-robot/deployments.<network>.json` is left out);
+- GitHub says the commit is on `main` of `agentcivics/agentcivics`, so it went through review.
+  The tool asks GitHub, not your local copy, whose remote could point anywhere;
 - the robot workflow ran **on this exact commit**, as a push to `main` or a manual run, and its
   step "Role check on a throwaway local network" succeeded. A pull-request run does not count:
-  it tests the merge of the branch into `main`, not this commit. To get a manual run:
-  `gh workflow run robot-contracts.yml --ref main`, wait for it to pass, then prepare.
+  it tests the merge of the branch into `main`, not this commit.
+
+The preparer announces the **commit** with the step. Every member checks it out by its hash
+(`git checkout <commit>`) before inspecting. The push run of the merge commit that changed the
+robot package normally carries the evidence. If the workflow skipped the role check on the
+announced commit (because no robot file changed in it), start a manual run **while that commit
+is still the tip of `main`**: `gh workflow run robot-contracts.yml --ref main`. Then check that
+the run is on the announced commit (`gh run list --workflow robot-contracts.yml --limit 1
+--json headSha,status,conclusion`), and wait for it to pass. A manual run started after `main`
+moved tests another commit, and the tool will not accept it.
 
 ```sh
 node scripts/deploy-robot.mjs prepare publish --network testnet \
@@ -242,9 +277,23 @@ It reads the chain and checks:
 Verify records what it saw in your deployment file. Every later step checks the chain again
 and refuses if the package, the admin or the version changed since your verify.
 
-On a public network, a passing verify also writes `move-robot/deployments.<network>.json` in
-the checkout. That file belongs in the pull request that records the publish. It is the only
-file the tool ever writes inside the repository, and a local run never writes it.
+**The council's public record.** The tool writes nothing inside the checkout. After the publish,
+and after each upgrade and migrate, **the member who executed the step** runs verify with
+`--public-record`, which writes the record outside the checkout:
+
+```sh
+node scripts/deploy-robot.mjs verify --network testnet \
+  --council $COUNCIL_DIR/council.json --deployment $COUNCIL_DIR/deployment.json \
+  --public-record $COUNCIL_DIR/deployments.testnet.json
+```
+
+That member copies it to `move-robot/deployments.testnet.json` on a new branch from `main`,
+commits it, and opens a pull request. Another member runs the same verify with
+`--public-record` on their own machine and compares the two files: at the same commit they are
+identical. Once merged, CI's upgrade-rules check reads the published version from it. Until it
+is merged, the council can keep working: the clean-checkout check ignores this one file, so a
+member may hold it uncommitted. Go back to the announced commit (`git checkout <commit>`)
+before preparing or signing the next step.
 
 ### The old package's upgrade key
 
@@ -274,9 +323,17 @@ out every older version. Before preparing an upgrade:
 
 - the new commit must raise `VERSION` in `move-robot/sources/config.move` above the last
   published version. The tool refuses otherwise, and so does CI;
-- the new commit must not change `authorize_upgrade`, `commit_upgrade`, `assert_admin` or
-  `accept_admin`. These stay callable in every published version, so a mistake there would be
-  permanent. The tool refuses such an upgrade, and so does CI;
+- the new commit must not change `authorize_upgrade`, `commit_upgrade`, `assert_admin`,
+  `accept_admin`, `now` or `assert_current_version`. The first two stay callable in every
+  published version and the others are what they rely on, so a mistake there would be
+  permanent;
+- in `config.move`, only `accept_admin` may write the admin; only `deposit_upgrade_cap` may put
+  the upgrade key in, and only `authorize_upgrade` and `commit_upgrade` may borrow it mutably;
+  nothing may take it out, swap or destroy it; and every other function that takes
+  `&mut Config` must check the version first, so `migrate` locks it out of older versions.
+  `VERSION` must be declared exactly once (a second one in a comment is ignored).
+  `scripts/check-robot-upgrade-rules.mjs` checks all of this. The tool refuses an upgrade that
+  breaks a rule, and so does CI;
 - on a public network, the role check must have passed on the new commit, as for a publish.
 
 Check out the new commit, then:
@@ -301,30 +358,52 @@ writes, so nobody sees an outage.
 ### Hand the admin role to a new council
 
 The admin role, and with it the upgrade key, moves in two steps. Form the new council first
-(section 1), and fund its address.
+(section 1), and fund its address (one coin of at least 0.2 SUI).
 
-1. **The current council proposes.** Each current member receives the new council's file and
-   recomputes its address (section 1, step 4):
+1. **The next council's address reaches each current member over the second channel.** At
+   least two members of the next council read out its full address (all 66 characters, never a
+   prefix) to each current member, by voice or in a chat that is not the channel the files
+   travel through. Each current member writes it down from what they heard.
+2. **The current council proposes.** Each current member also receives the next council's file.
+   Everyone, the preparer and every signer, types the address they heard after
+   `--next-council-address`:
    ```sh
    node scripts/deploy-robot.mjs prepare propose-admin --network testnet \
      --council $COUNCIL_DIR/council.json --deployment $COUNCIL_DIR/deployment.json \
-     --to-council $COUNCIL_DIR/next-council.json --out $COUNCIL_DIR/propose.envelope.json
+     --to-council $COUNCIL_DIR/next-council.json --next-council-address <the address read out to you> \
+     --out $COUNCIL_DIR/propose.envelope.json
    ```
-   The tool refuses a single-key address as the next admin. A new proposal replaces an
-   earlier one. To withdraw a proposal before it is accepted, use the step `cancel-admin`.
-2. **Each member of the new council builds their own record and verifies it against the
-   current council**:
+   The tool refuses if the file does not give exactly that address. This is the check that
+   matters: a file made from someone else's keys is consistent, so recomputing its address from
+   its keys would pass, and the role would go to them. The tool shows every member of the
+   proposed council with their full address, never a prefix, because a prefix can be matched by
+   a key made for the purpose. It also refuses a single-key address as the next admin.
+
+   A proposal **replaces** any proposal still pending when it executes: the tool says which one
+   is pending when you prepare. `cancel-admin` withdraws **whichever proposal is pending when it
+   executes**; its bytes name no address, so check the pending proposal (verify prints it) right
+   before you sign a cancel.
+3. **Each member of the new council builds their own record and verifies it against the
+   current council.** First check out the commit of the **latest published version** (the
+   current council announces it; it is the `verifiedCommit` of
+   `move-robot/deployments.<network>.json` on `main`), because verify compares the code on chain
+   with your build:
    ```sh
    node scripts/deploy-robot.mjs verify --network testnet --council $COUNCIL_DIR/current-council.json \
      --deployment $COUNCIL_DIR/deployment.json --from-publish <publish digest>
    ```
-3. **The new council accepts**, signed by its own members:
+   The current council's file reaches you the way the next council's file reached them: its
+   address is read out to you by at least two of its members, and verify then checks that this
+   address is the admin on chain.
+4. **The new council accepts**, signed by its own members. The preparer **and every signer**
+   name the current council's file with `--current-council`, because the step is checked against
+   the council that is admin today:
    ```sh
    node scripts/deploy-robot.mjs prepare accept-admin --network testnet \
      --council $COUNCIL_DIR/council.json --current-council $COUNCIL_DIR/current-council.json \
      --deployment $COUNCIL_DIR/deployment.json --out $COUNCIL_DIR/accept.envelope.json
    ```
-4. Every member of the new council runs verify with their own council file. From then on the
+5. Every member of the new council runs verify with their own council file. From then on the
    former council can do nothing: the tool refuses its steps, and the contract would too.
 
 ## What can go wrong
@@ -336,10 +415,14 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
 | Any | `sign` refuses: "not the bytes that were announced" | Do not sign. The envelope is not the one announced. Ask for the digest again over the second channel. |
 | Any | "These bytes are for another network" | The envelope was made for another network, or your node is on another one. Check `--network` (and `--rpc`). Never sign bytes for a network you did not intend. |
 | Any | "stale bytes: prepare again" | The council spent the coin the bytes pay with, or an object changed, or the bytes expired. Prepare again and announce the new digest. Destroy the old envelope and its signatures. |
+| Any | "signs nothing valid past epoch", "no end epoch", "not the network's reference price", "the coin the tool chooses now" | The bytes would stay valid longer than the tool allows, or pay differently from what your own tool chooses. Do not sign. If the epoch changed since the bytes were prepared, prepare again; otherwise the envelope was changed. |
+| Any | "No single coin of the council holds the gas budget" | Send the council one coin of at least the budget, in one transfer. |
 | Any | Two envelopes for the same step were signed | Tell the council. Execute **one** of them; the other then fails as stale. Never submit two conflicting envelopes at the same time: the network can lock the council's gas coin until the end of the epoch. |
 | Execute | "the council needs 2" | Not enough valid signatures. Collect another member's signature. Nothing was sent. |
 | Execute | "it was made over other bytes" | A member signed another envelope. That member signs this one. |
-| Publish | The role check evidence is missing | Run the robot workflow on that commit by hand (`gh workflow run robot-contracts.yml --ref main`), wait for it to pass, try again. Do not publish without it. |
+| Publish, upgrade | The role check evidence is missing | While the announced commit is the tip of `main`, run the robot workflow by hand (`gh workflow run robot-contracts.yml --ref main`), check the run is on that commit, wait for it to pass, try again. Do not publish without it. |
+| Publish, upgrade | "is not on main", "GitHub does not know commit" | The checked-out commit is not the reviewed one on `main`. Check out the announced commit. |
+| Publish, upgrade | "gh is not installed", "Log in again", "wait and try again" | Install the GitHub command-line tool and run `gh auth login`. If GitHub is unavailable, wait; do not work around the check. |
 | Publish → deposit | Anything else happens between the two | If the loose key is still with the council and unused, deposit it now. If it was moved, used or made immutable, the registry is closed for good: publish again, and tell the owner. |
 | Deposit | "belongs to package …" | You named another package's key, possibly the old package's. Stop, and check which key is which. |
 | Verify | "The latest package is the one built from this checkout" fails | Your checkout is not the commit that was published, or your Sui version differs. Check out the announced commit and check `sui --version`. If it still fails, stop: what is on chain is not what was reviewed. |
@@ -347,6 +430,7 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
 | Upgrade | "Raise VERSION" | The new commit forgot to raise `VERSION`. Fix it in a pull request; do not work around it. |
 | Upgrade | A frozen function changed | The new commit changes one of the four functions that stay callable forever. Stop; that change needs its own review. |
 | Upgrade → migrate | The council stops after the upgrade | Nothing breaks: the old version keeps working. Run migrate when ready. |
+| Hand-over | "This is not their council file" | The file you were given does not give the address the next council's members read out to you. Do not sign. Ask the next council's members for their address again, over the second channel, and ask where the file came from. |
 | Hand-over | Members of the old council are unreachable after the proposal | The proposal waits. It can be cancelled by the current council, or accepted by the new one. |
 | Keys | Enough members lose their keys that the threshold cannot be reached | The admin role, and with it the upgrade key, is stuck for good. Keep recovery phrases offline, and hand over to a new council before members leave. |
 
@@ -361,8 +445,14 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
   modules each member builds from the announced commit, and verify compares the code on chain
   with each member's own build.
 - **A signature replayed on another network.** The bytes name their chain, and the validators
-  of any other chain reject them. They also expire after the next epoch, and they spend
-  objects that exist on one network only.
+  of any other chain reject them. They also spend objects that exist on one network only.
+- **Signed bytes kept for later.** Members sign only bytes that end at most one epoch after the
+  current one and pay from the council's largest coin, which every later step spends. Within
+  that window, signed bytes can still be submitted by anyone who holds them (see
+  [How every step works](#_2-how-every-step-works)).
+- **A council file made from someone else's keys.** For a hand-over, every member types the
+  next council's address as its members read it out, and the tool refuses a file that does not
+  give it.
 - **Two half-finished runs mixed up.** Each member's record is built from one publish digest.
   An envelope for another deployment does not rebuild the same, and the tool says "two runs
   mixed up". The deposit refuses any key the publish did not create.
@@ -391,10 +481,25 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
 networks: three members per council, each with their own key directory, and every step run
 through the commands above. It covers forming the council, publish, deposit and verify by
 every member; two upgrades, each followed by migrate; a hand-over to a second council
-(propose, cancel, propose again, accept), which then upgrades; and every refusal listed on
-this page. CI runs it on every pull request that touches the robot package or this tool.
+(propose, cancel, propose again, accept), which then upgrades; and the refusals in its result
+table. Each refusal row passes only if the tool refused for the stated reason. They include a
+consistent council file made from other keys, bytes rewritten to last 1000 epochs, to have no
+end epoch, to pay from another coin or at another gas price, and a verify against code that
+differs from the chain's.
 
-It has **not** been run on devnet, testnet or mainnet. In particular, one thing local
-networks cannot prove: that testnet accepts transactions which name their chain (a
-`ValidDuring` expiration). The read-only protocol configuration of testnet and mainnet has
-that feature turned on, but no rehearsal has used it there yet.
+It also rehearses the public-network gates on a local network (`--rehearse-public-gates yes`),
+from a clean clone of the checkout, with GitHub's answers given by a stand-in for `gh`: a
+commit GitHub does not know, one not on `main`, one with no role check, `gh` missing, a refused
+login, GitHub not answering; then a publish, the public record written outside the checkout,
+and a fee set afterwards with the record in the checkout. The stand-in means the rehearsal
+tests the tool's handling of GitHub's answers, not GitHub itself. CI runs the whole test on every
+pull request that touches the robot package or this tool.
+
+Not every refusal on this page has a row: for example, losing keys or a lying node cannot be
+rehearsed this way.
+
+It has **not** been run on devnet, testnet or mainnet. In particular, local networks cannot
+prove that testnet accepts transactions which name their chain (a `ValidDuring` expiration),
+or how many epochs ahead it accepts. The read-only protocol configuration of testnet and
+mainnet has that feature turned on, but no rehearsal has used it there yet. The tool's own
+limit (at most one epoch ahead) holds whatever the network accepts.

@@ -175,23 +175,33 @@ three conditions.
    hand-over, fees. Before signing, each member's machine rebuilds the
    transaction from that member's own data and refuses any difference. The
    deposit refuses any key but the one the publish created. Every later step
-   is refused until verify passes. The procedure for the members is
+   is refused until verify passes. For a hand-over, each member types the next
+   council's address as its members read it out. The procedure for the members is
    [the robot package council procedure](./runbooks/robot-package-council.md).
 2. **Freeze the upgrade path.** `scripts/check-robot-upgrade-rules.mjs` fails
-   if `authorize_upgrade`, `commit_upgrade`, `assert_admin` or `accept_admin`
-   changes. It also fails if an upgrade does not raise `VERSION` above the
-   last published version. CI and the deploy tool both run it.
+   if `authorize_upgrade`, `commit_upgrade`, `assert_admin`, `accept_admin`,
+   `now` or `assert_current_version` changes; if any function but
+   `accept_admin` writes the admin; if any function but the deposit, authorize
+   and commit touches the upgrade key, or anything takes it out; if a function
+   that takes `&mut Config` skips the version check; and if an upgrade does not
+   raise `VERSION` above the last published version. CI and the deploy tool
+   both run it.
 
 `scripts/test-deploy-robot-localnet.mjs` runs the whole procedure on two
-throwaway local networks in CI. The robot job now always reports, so it can
-be made a required check.
+throwaway local networks in CI, and rehearses the public-network gates there
+with a stand-in for GitHub. An independent review of the tooling was answered
+in the same pull request.
+
+The robot job reports on every pull request to `main`. It skips its checks when
+no file it depends on changed (renames and non-ASCII names included). Whether
+to make it a required check is still open (below).
 
 **Still open:**
 
 - **A rehearsal on devnet** (design §13, row 2). Not run, and the owner has
   not been asked about it yet. It would show, before testnet, that a
   public network accepts the tool's chain-bound transactions (a
-  `ValidDuring` expiration).
+  `ValidDuring` expiration), and that the GitHub checks work for every member.
 - **The robot job as a required check on `main`.** That is a
   branch-protection setting, which the owner makes. The job's name is
   `Robot package — build, Move tests, role check`.

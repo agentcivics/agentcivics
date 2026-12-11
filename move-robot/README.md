@@ -232,17 +232,22 @@ members sign on separate machines: publish, deposit, verify, upgrade,
 migrate, the admin hand-over and the fees. The procedure for the council's
 members is [docs/runbooks/robot-package-council.md](../docs/runbooks/robot-package-council.md).
 
-Two checks guard upgrades, in CI and in the tool
+These checks guard upgrades, in CI and in the tool
 (`node scripts/check-robot-upgrade-rules.mjs`):
 
-- `authorize_upgrade`, `commit_upgrade`, `assert_admin` and `accept_admin`
-  must stay exactly as merged (comments and spacing aside), because the
-  first two stay callable in every published version and rely on the
-  other two. Changing one means changing the pinned text in that script,
-  in the same pull request.
-- `VERSION` must be above the last published version, read from
-  `move-robot/deployments.<network>.json`. Nothing is published yet, so
-  today this check passes and says so.
+- `authorize_upgrade`, `commit_upgrade`, `assert_admin`, `accept_admin`,
+  `now` and `assert_current_version` must stay exactly as merged (comments
+  and spacing aside), because the first two stay callable in every
+  published version and rely on the others. Changing one means changing
+  the pinned text in that script, in the same pull request. In
+  `config.move`, only `accept_admin` may write the admin; only
+  `deposit_upgrade_cap`, `authorize_upgrade` and `commit_upgrade` may touch
+  the upgrade key, and nothing may take it out; every other function that
+  takes `&mut Config` must check the version first.
+- `VERSION` must be declared once and be above the last published version,
+  read from `move-robot/deployments.<network>.json` (a council member
+  commits that file after a publish or an upgrade). Nothing is published
+  yet, so today this check passes and says so.
 
 `node scripts/test-deploy-robot-localnet.mjs` runs the whole council
 procedure on two throwaway local networks (ports 9520/9521 and 9530/9531),
