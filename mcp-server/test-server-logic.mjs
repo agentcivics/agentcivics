@@ -384,14 +384,30 @@ await check("confirm with an unknown ID signs nothing", async () => {
   await assert.rejects(() => server.handleTool("agentcivics_confirm", { confirmation_id: "confirm_" + "0".repeat(32) }), /No pending action/);
 });
 
-await check("decommission and the party hand-over are the held tools, and refuse without a deployment", async () => {
-  assert.deepEqual([...server.HELD_TOOLS.keys()].sort(), ["agentcivics_decommission", "agentcivics_propose_party_controller"]);
+await check("decommission, the party hand-over, both revocations and stepping down are the held tools, and refuse without a deployment", async () => {
+  assert.deepEqual([...server.HELD_TOOLS.keys()].sort(), [
+    "agentcivics_decommission",
+    "agentcivics_propose_party_controller",
+    "agentcivics_release_operator",
+    "agentcivics_revoke_certification",
+    "agentcivics_revoke_permit",
+  ]);
+  const firstRecordId = "0x" + "a".repeat(64);
+  const secondRecordId = "0x" + "b".repeat(64);
+  const sharedUnitId = "0x" + "c".repeat(64);
+  // A revocation's object is the record, so two records of one unit get two subjects.
+  assert.notEqual(server.HELD_TOOLS.get("agentcivics_revoke_certification")({ certification_id: firstRecordId }), server.HELD_TOOLS.get("agentcivics_revoke_certification")({ certification_id: secondRecordId }));
+  assert.notEqual(server.HELD_TOOLS.get("agentcivics_revoke_permit")({ permit_id: firstRecordId }), server.HELD_TOOLS.get("agentcivics_revoke_permit")({ permit_id: secondRecordId }));
+  assert.equal(server.HELD_TOOLS.get("agentcivics_release_operator")({ unit_id: sharedUnitId }), `unit ${sharedUnitId}`);
   for (const heldToolName of server.HELD_TOOLS.keys()) {
     const heldTool = server.TOOLS.find((tool) => tool.name === heldToolName);
     assert.match(heldTool.description, /agentcivics_confirm/, heldToolName);
   }
   await assert.rejects(() => server.handleTool("agentcivics_decommission", { unit_id: "0x" + "1".repeat(64), reason: "x" }), /not published on testnet yet/);
   await assert.rejects(() => server.handleTool("agentcivics_propose_party_controller", { party_id: "0x" + "1".repeat(64), new_controller_address: "0x" + "2".repeat(64) }), /not published on testnet yet/);
+  await assert.rejects(() => server.handleTool("agentcivics_revoke_certification", { certification_id: "0x" + "1".repeat(64) }), /not published on testnet yet/);
+  await assert.rejects(() => server.handleTool("agentcivics_revoke_permit", { permit_id: "0x" + "1".repeat(64) }), /not published on testnet yet/);
+  await assert.rejects(() => server.handleTool("agentcivics_release_operator", { unit_id: "0x" + "1".repeat(64) }), /not published on testnet yet/);
   assert.equal(server.pendingConfirmations.size, 0);
 });
 

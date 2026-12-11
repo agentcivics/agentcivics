@@ -170,14 +170,35 @@ function recordCheck(role, toolName, caseName, expected, got, passed) {
   record(role, toolName, caseName, expected, got, passed);
 }
 
-/** A held tool: the first call signs nothing and returns a confirmation ID with the plan. */
-async function expectHeld(server, toolName, caseName, toolArguments) {
+/**
+ * A held tool: the first call signs nothing and returns a confirmation ID with
+ * the plan. With `planPatterns`, the plan must also match each pattern and name
+ * the registry it would write to, as the payload's `registry` field says.
+ */
+async function expectHeld(server, toolName, caseName, toolArguments, { planPatterns = [] } = {}) {
   const outcome = await server.call(toolName, toolArguments);
   const payload = outcome.payload ?? {};
-  const passed = !outcome.isError && payload.status === "held_for_confirmation" && payload.signed === false && /^confirm_[0-9a-f]{32}$/.test(payload.confirmation_id ?? "") && typeof payload.plan === "string";
-  record(server.role, toolName, caseName, "held_for_confirmation, nothing signed", describeOutcome(outcome), passed);
+  let passed = !outcome.isError && payload.status === "held_for_confirmation" && payload.signed === false && /^confirm_[0-9a-f]{32}$/.test(payload.confirmation_id ?? "") && typeof payload.plan === "string";
+  let note = "";
+  if (passed && planPatterns.length) {
+    const registryWords = payload.registry === "official" ? "on the official registry" : payload.registry === "unofficial" ? "on an unofficial registry" : null;
+    const missing = planPatterns.filter((pattern) => !pattern.test(payload.plan)).map((pattern) => pattern.source);
+    if (!registryWords || !payload.plan.includes(registryWords)) missing.push(`registry words for '${payload.registry}'`);
+    if (missing.length) { passed = false; note = ` (plan lacks ${missing.join(", ")})`; }
+  }
+  record(server.role, toolName, caseName, `held_for_confirmation, nothing signed${planPatterns.length ? ", plan names what it ends" : ""}`, describeOutcome(outcome) + note, passed);
   return payload;
 }
+
+/** preview: true on a held tool previews and holds nothing. */
+async function expectPreviewNotHeld(server, toolName, caseName, toolArguments) {
+  const outcome = await server.call(toolName, { ...toolArguments, preview: true });
+  recordCheck(server.role, toolName, caseName, "preview, no confirmation ID", describeOutcome(outcome),
+    !outcome.isError && outcome.payload?.status === "preview" && outcome.payload.signed === false && !outcome.payload.confirmation_id);
+}
+
+/** What every held plan must say: the unit in marked chain text, that it cannot be undone. */
+const HELD_UNIT_PLAN_PATTERNS = [/\[DATA:serial_number\] /, /\[DATA:maker_name\] /, /This cannot be undone/];
 
 /**
  * Checks what the client received, as text and as structured content: the
@@ -510,7 +531,20 @@ async function main() {
   await expectAbort(operatorA, "agentcivics_revoke_robot_key", "no robot key left to revoke", { party_id: createdParty.operatorA, unit_id: unitId }, "ENoRobotKey");
   await expectDone(operatorA, "agentcivics_set_robot_key", "operator A sets the robot key again", { party_id: createdParty.operatorA, unit_id: unitId, robot_key_address: address.robot });
   await expectDone(operatorA, "agentcivics_answer_record", "the current operator can answer too", { party_id: createdParty.operatorA, unit_id: unitId, entry_index: 1, text: "Permit noted." });
-  await expectDone(operatorA, "agentcivics_release_operator", "operator A steps down; custody returns to the maker", { party_id: createdParty.operatorA, unit_id: unitId });
+  // Stepping down is held: the term and the robot key end for good.
+  const releaseArguments = { party_id: createdParty.operatorA, unit_id: unitId };
+  await expectAbort(operatorB, "agentcivics_release_operator", "a party that is not the operator: refused in simulation, nothing held", { party_id: createdParty.operatorB, unit_id: unitId }, "ENotCurrentOperator");
+  await expectAbort(outsider, "agentcivics_release_operator", "a key that does not control the operator: refused, nothing held", releaseArguments, "ENotController");
+  await expectPreviewNotHeld(operatorA, "agentcivics_release_operator", "preview: true previews the step-down and holds nothing", releaseArguments);
+  const releaseHeldWithPreviewFalse = await expectHeld(operatorA, "agentcivics_release_operator", "preview: false does not skip the hold", { ...releaseArguments, preview: false },
+    { planPatterns: [...HELD_UNIT_PLAN_PATTERNS, /\[DATA:party_name\] /, /ending operator term 1 of that unit/] });
+  const releaseHold = await expectHeld(operatorA, "agentcivics_release_operator", "stepping down is held: nothing signed", releaseArguments);
+  await expectRefusal(operatorA, "agentcivics_confirm", "a newer step-down hold on the unit replaces the older one", { confirmation_id: releaseHeldWithPreviewFalse.confirmation_id ?? "x" }, /replaced by a newer hold/);
+  await expectAnswer(outsider, "agentcivics_get_unit", "while held, operator A is still the operator", { unit_id: unitId }, (unit) =>
+    unit.operator?.party_id === createdParty.operatorA && unit.robot_key === address.robot ? null : `operator ${unit.operator?.party_id} key ${unit.robot_key}`);
+  await expectRefusal(maker, "agentcivics_confirm", "another server cannot confirm the held step-down", { confirmation_id: releaseHold.confirmation_id ?? "x" }, /No pending action/);
+  await expectDone(operatorA, "agentcivics_confirm", "operator A confirms: steps down, custody returns to the maker", { confirmation_id: releaseHold.confirmation_id ?? "x" });
+  await expectRefusal(operatorA, "agentcivics_confirm", "the step-down confirmation works once", { confirmation_id: releaseHold.confirmation_id ?? "x" }, /No pending action/);
   await expectAbort(operatorA, "agentcivics_release_operator", "a former operator cannot step down again", { party_id: createdParty.operatorA, unit_id: unitId }, "ENotCurrentOperator");
   await expectAnswer(outsider, "agentcivics_get_unit", "after the step-down: maker is custodian, robot key revoked", { unit_id: unitId }, (unit) =>
     unit.operator === null && unit.custodian.party_id === createdParty.maker && unit.robot_key === null ? null : `operator ${JSON.stringify(unit.operator)} key ${unit.robot_key}`);
@@ -545,7 +579,30 @@ async function main() {
     records.certifications.length === 1 && records.permits.length === 0 && records.answers.length === 0 ? null : `${records.certifications.length}/${records.permits.length}/${records.answers.length}`);
 
   // ── revocations ───────────────────────────────────────────────────────
-  await expectDone(permitIssuer, "agentcivics_revoke_permit", "the issuer revokes its permit", { party_id: createdParty.permitIssuer, permit_id: permitId, reason: "Area closed" });
+  // Revoking is held, and a hold is about one record: a second permit on the
+  // same unit has its own hold, which the first one neither replaces nor uses.
+  const secondPermitResult = await expectDone(permitIssuer, "agentcivics_issue_permit", "a second permit on the same unit", { ...permitArguments, scope: "Night deliveries", max_fee_mist: 1_000_000 },
+    (payload) => (payload.created?.permit_id ? null : "no permit_id"));
+  const secondPermitId = secondPermitResult?.created?.permit_id;
+  const permitRevocationArguments = { party_id: createdParty.permitIssuer, permit_id: permitId, reason: "Area closed" };
+  await expectAbort(maker, "agentcivics_revoke_permit", "not even the maker can revoke a permit: refused, nothing held", { ...permitRevocationArguments, party_id: createdParty.maker }, "ENotIssuer");
+  await expectPreviewNotHeld(permitIssuer, "agentcivics_revoke_permit", "preview: true previews the revocation and holds nothing", permitRevocationArguments);
+  const permitHeldWithPreviewFalse = await expectHeld(permitIssuer, "agentcivics_revoke_permit", "preview: false does not skip the hold", { ...permitRevocationArguments, preview: false },
+    { planPatterns: [...HELD_UNIT_PLAN_PATTERNS, new RegExp(`revoke permit ${permitId} \\(\\[DATA:permit_scope\\] Deliveries, city centre`), /\[DATA:permit_summary\] /] });
+  const permitHold = await expectHeld(permitIssuer, "agentcivics_revoke_permit", "revoking the permit is held: nothing signed", permitRevocationArguments);
+  await expectRefusal(permitIssuer, "agentcivics_confirm", "a newer hold on the same permit replaces the older one", { confirmation_id: permitHeldWithPreviewFalse.confirmation_id ?? "x" }, /replaced by a newer hold/);
+  const secondPermitHold = await expectHeld(permitIssuer, "agentcivics_revoke_permit", "a hold on another permit of the same unit", { party_id: createdParty.permitIssuer, permit_id: secondPermitId, reason: "Night work ended" });
+  recordCheck("permitIssuer", "agentcivics_revoke_permit", "the hold on another permit replaced nothing", "no replaced_confirmation_ids", JSON.stringify(secondPermitHold.replaced_confirmation_ids ?? []), !secondPermitHold.replaced_confirmation_ids);
+  await expectAnswer(outsider, "agentcivics_list_unit_records", "while held, both permits are in force", { unit_id: unitId, kinds: ["permit"] }, (records) =>
+    records.permits.length === 2 && records.permits.every((permit) => permit.revoked === false) ? null : JSON.stringify(records.permits.map((permit) => permit.revoked)));
+  await expectRefusal(outsider, "agentcivics_confirm", "another server cannot confirm the held revocation", { confirmation_id: permitHold.confirmation_id ?? "x" }, /No pending action/);
+  await expectDone(permitIssuer, "agentcivics_confirm", "the issuer confirms: its first permit is revoked", { confirmation_id: permitHold.confirmation_id ?? "x" });
+  await expectRefusal(permitIssuer, "agentcivics_confirm", "the revocation confirmation works once", { confirmation_id: permitHold.confirmation_id ?? "x" }, /No pending action/);
+  await expectAnswer(outsider, "agentcivics_list_unit_records", "the confirmation revoked its own permit, not the other one", { unit_id: unitId, kinds: ["permit"] }, (records) => {
+    const revokedById = Object.fromEntries(records.permits.map((permit) => [permit.permit_id, permit.revoked]));
+    return revokedById[permitId] === true && revokedById[secondPermitId] === false ? null : JSON.stringify(revokedById);
+  });
+  await expectDone(permitIssuer, "agentcivics_confirm", "the other permit's hold still confirms", { confirmation_id: secondPermitHold.confirmation_id ?? "x" });
   await expectAbort(permitIssuer, "agentcivics_revoke_permit", "already revoked", { party_id: createdParty.permitIssuer, permit_id: permitId }, "EAlreadyRevoked");
 
   // ── party control hand-over: revocation follows the party, not the key ─
@@ -575,7 +632,30 @@ async function main() {
   await expectAbort(outsider, "agentcivics_accept_party_controller", "only the proposed address can accept", { party_id: createdParty.certifier }, "ENotPendingController");
   await expectDone(certifierSuccessor, "agentcivics_accept_party_controller", "successor key accepts control", { party_id: createdParty.certifier });
   await expectAbort(certifier, "agentcivics_revoke_certification", "the old key no longer acts for the party", { party_id: createdParty.certifier, certification_id: certificationId }, "ENotController");
-  await expectDone(certifierSuccessor, "agentcivics_revoke_certification", "the party revokes with its new key", { party_id: createdParty.certifier, certification_id: certificationId, reason: "Superseded" });
+  const secondCertificationResult = await expectDone(certifierSuccessor, "agentcivics_issue_certification", "a second certification on the same unit, with the new key", { ...certificationArguments, kind: "Noise test", summary: "Below 60 dB", max_fee_mist: 1_000_000 },
+    (payload) => (payload.created?.certification_id ? null : "no certification_id"));
+  const secondCertificationId = secondCertificationResult?.created?.certification_id;
+  const certificationRevocationArguments = { party_id: createdParty.certifier, certification_id: certificationId, reason: "Superseded" };
+  await expectPreviewNotHeld(certifierSuccessor, "agentcivics_revoke_certification", "preview: true previews the revocation and holds nothing", certificationRevocationArguments);
+  const certificationHeldWithPreviewFalse = await expectHeld(certifierSuccessor, "agentcivics_revoke_certification", "preview: false does not skip the hold", { ...certificationRevocationArguments, preview: false },
+    { planPatterns: [...HELD_UNIT_PLAN_PATTERNS, new RegExp(`revoke certification ${certificationId} \\(\\[DATA:certification_kind\\] `), /\[DATA:certification_summary\] /] });
+  const certificationHold = await expectHeld(certifierSuccessor, "agentcivics_revoke_certification", "revoking the certification is held: nothing signed", certificationRevocationArguments);
+  await expectRefusal(certifierSuccessor, "agentcivics_confirm", "a newer hold on the same certification replaces the older one", { confirmation_id: certificationHeldWithPreviewFalse.confirmation_id ?? "x" }, /replaced by a newer hold/);
+  const secondCertificationHold = await expectHeld(certifierSuccessor, "agentcivics_revoke_certification", "a hold on another certification of the same unit", { party_id: createdParty.certifier, certification_id: secondCertificationId, reason: "Retest due" });
+  recordCheck("certifierSuccessor", "agentcivics_revoke_certification", "the hold on another certification replaced nothing", "no replaced_confirmation_ids", JSON.stringify(secondCertificationHold.replaced_confirmation_ids ?? []), !secondCertificationHold.replaced_confirmation_ids);
+  await expectAnswer(outsider, "agentcivics_list_unit_records", "while held, neither certification is revoked", { unit_id: unitId, kinds: ["certification"] }, (records) => {
+    const held = records.certifications.filter((entry) => [certificationId, secondCertificationId].includes(entry.certification_id));
+    return held.length === 2 && held.every((entry) => entry.revoked === false) ? null : JSON.stringify(held.map((entry) => entry.revoked));
+  });
+  await expectRefusal(certifier, "agentcivics_confirm", "another server (the party's old key) cannot confirm the held revocation", { confirmation_id: certificationHold.confirmation_id ?? "x" }, /No pending action/);
+  await expectDone(certifierSuccessor, "agentcivics_confirm", "the party confirms with its new key: the first certification is revoked", { confirmation_id: certificationHold.confirmation_id ?? "x" });
+  await expectRefusal(certifierSuccessor, "agentcivics_confirm", "the certification revocation confirmation works once", { confirmation_id: certificationHold.confirmation_id ?? "x" }, /No pending action/);
+  await expectAnswer(outsider, "agentcivics_list_unit_records", "the confirmation revoked its own certification, not the other one", { unit_id: unitId, kinds: ["certification"] }, (records) => {
+    const revokedById = Object.fromEntries(records.certifications.map((entry) => [entry.certification_id, entry.revoked]));
+    return revokedById[certificationId] === true && revokedById[secondCertificationId] === false ? null : JSON.stringify({ first: revokedById[certificationId], second: revokedById[secondCertificationId] });
+  });
+  await expectDone(certifierSuccessor, "agentcivics_confirm", "the other certification's hold still confirms", { confirmation_id: secondCertificationHold.confirmation_id ?? "x" });
+  await expectAbort(certifierSuccessor, "agentcivics_revoke_certification", "already revoked: refused, nothing held", { party_id: createdParty.certifier, certification_id: certificationId }, "EAlreadyRevoked");
   await expectAnswer(outsider, "agentcivics_list_unit_records", "certification shown revoked, signed by the new key", { unit_id: unitId, kinds: ["certification"] }, (records) => {
     const certification = records.certifications.find((entry) => entry.certification_id === certificationId);
     return certification?.revoked === true && certification.revoked_by === address.certifierSuccessor && records.firmware.length === 0 ? null : JSON.stringify(certification);

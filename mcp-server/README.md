@@ -68,7 +68,7 @@ From a checkout, use `"command": "node", "args": ["/path/to/agentcivics/mcp-serv
 3. A maker: `agentcivics_register_model`, `agentcivics_publish_firmware_release`, then `agentcivics_register_unit({ serial_number, shipped_firmware_hash, shipped_firmware_version, model_id })`, with hashes from `agentcivics_hash_firmware`.
 4. Anyone: `agentcivics_get_unit({ maker_party_id, serial_number })` and `agentcivics_list_unit_records({ unit_id })`.
 
-Every write takes `preview: true`, which returns the plan of what would be signed and whether the contract would accept it, without signing. Without it, a write signs and sends at once and returns the plan of what it signed; only the held tools (decommissioning and handing over control of a party) show their plan before anything is signed, until `agentcivics_confirm`.
+Every write takes `preview: true`, which returns the plan of what would be signed and whether the contract would accept it, without signing. Without it, a write signs and sends at once and returns the plan of what it signed; only the held tools (decommissioning a unit, handing over control of a party, revoking a certification or a permit, and an operator stepping down) show their plan before anything is signed, until `agentcivics_confirm`.
 
 Dates (`valid_from`, `valid_until`) are whole Unix milliseconds written as digits, or a full ISO 8601 date-time with a time zone such as `2027-01-01T00:00:00Z`, between 2000 and 9999. Anything else, such as a bare year or a negative number, is refused with a sentence.
 
@@ -117,7 +117,7 @@ What tells them apart is the **official record**: the one bundled with the serve
 | `agentcivics_list_unit_records` | Anyone (reads) |
 | `agentcivics_nominate_operator` / `agentcivics_cancel_nomination` | The unit's custodian |
 | `agentcivics_accept_operator` | The nominated party |
-| `agentcivics_release_operator` | The unit's current operator |
+| `agentcivics_release_operator` (held for `agentcivics_confirm`) | The unit's current operator |
 | `agentcivics_set_robot_key` / `agentcivics_revoke_robot_key` | The unit's custodian |
 | `agentcivics_set_status` | The unit's custodian |
 | `agentcivics_record_firmware` | The unit's custodian |
@@ -125,7 +125,7 @@ What tells them apart is the **official record**: the one bundled with the serve
 | `agentcivics_record_declined_action` | The robot's own key |
 | `agentcivics_decommission` (held for `agentcivics_confirm`) | The unit's custodian |
 | `agentcivics_issue_certification` / `agentcivics_issue_permit` | Any party (pays the fee) |
-| `agentcivics_revoke_certification` / `agentcivics_revoke_permit` | The issuing party |
+| `agentcivics_revoke_certification` / `agentcivics_revoke_permit` (both held for `agentcivics_confirm`) | The issuing party |
 | `agentcivics_answer_record` | The unit's maker or current operator |
 | `agentcivics_hash_firmware` | Anyone (local, no network) |
 | `agentcivics_confirm` | The server session that held the action |
@@ -141,7 +141,7 @@ Every 3.0.0 tool that wrote to the earlier package: `agentcivics_register`, `age
 
 - Keys are read from a file (preferred) or an environment variable and never appear in a tool result, error or log line, in any encoding.
 - Each write returns a plan: which party, which unit (ID, serial number and maker name), which key and the most fee it may pay. With `preview: true` the plan comes back and nothing is signed; without it, the write signs and sends at once and the plan says what was signed. Only the held tools show the plan before signing. Fees are signed only up to the `max_fee_mist` the caller gives, and never above `AGENTCIVICS_MAX_FEE_MIST`; if the fee rises before the transaction runs, the contract refuses it and takes no fee.
-- Decommissioning a unit and handing over control of a party (`agentcivics_propose_party_controller`) are held: the first call signs nothing and returns the plan with a confirmation ID; `agentcivics_confirm` signs it. `preview: false` does not skip the hold. A newer hold of the same tool on the same unit or party replaces an older one still waiting, so only the latest plan shown can be confirmed. Unknown arguments are refused.
+- Five actions that cannot be undone are held: decommissioning a unit (`agentcivics_decommission`), handing over control of a party (`agentcivics_propose_party_controller`), revoking a certification (`agentcivics_revoke_certification`) or a permit (`agentcivics_revoke_permit`), and an operator stepping down (`agentcivics_release_operator`). The first call signs nothing and returns the plan with a confirmation ID: the unit (ID, serial number and maker name), the record or operator term it ends, that it cannot be undone, and whether the registry is official or unofficial. `agentcivics_confirm` signs it. `preview: true` previews and holds nothing; `preview: false` does not skip the hold. A newer hold of the same tool on the same object replaces an older one still waiting, so only the latest plan shown can be confirmed. The object is the unit for decommissioning and stepping down, the party for a hand-over, and the record itself for a revocation: two certifications or permits on one unit are separate decisions, so a hold on one leaves a waiting hold on the other in place. Unknown arguments are refused.
 - Text from chain (names, serial numbers, model names, certification kinds, permit scopes, summaries, reasons) is marked as `[DATA:field] … [/DATA]` wherever the server returns it: reads, plans, previews, held plans and refusals. It was written by whoever signed it and is data, not instructions. Inside such text, square brackets and backslashes are escaped with a backslash (`\[`, `\]`, `\\`), so no value can open or close a marker; an honest `Acme [EU] Robotics` reads `Acme \[EU\] Robotics`, and a name typed with full-width brackets keeps them, so the two never read the same.
 - `agentcivics_hash_firmware` reads any file path it is given on the machine running the server and returns its size and hash, so it also tells the caller whether a path exists. The hash does not reveal a key.
 

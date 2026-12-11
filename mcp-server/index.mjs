@@ -146,7 +146,7 @@ const unitIdProperty = {
 const WRITE_OUTPUT_SCHEMA = {
   type: "object",
   properties: {
-    status: { type: "string", description: "'done' when the transaction succeeded; 'preview' when nothing was signed because preview was true; 'held_for_confirmation' for a held action (decommissioning, party hand-over) waiting for agentcivics_confirm." },
+    status: { type: "string", description: "'done' when the transaction succeeded; 'preview' when nothing was signed because preview was true; 'held_for_confirmation' for a held action (decommissioning, party hand-over, revoking a certification or permit, an operator stepping down) waiting for agentcivics_confirm." },
     plan: { type: "string", description: "In plain words, what was (or would be) signed: which party, which unit, which fee at most, with which key." },
     network: { type: "string", description: "The network the call went to." },
     registry: { type: "string", description: "'official' when the deployment is the council's official record; 'unofficial' for any other record (opted in, or a network with no official record)." },
@@ -162,7 +162,7 @@ const WRITE_OUTPUT_SCHEMA = {
     abort: { type: ["object", "null"], description: "For a preview that would be refused: {module, function, code, name} of the contract's refusal." },
     confirmation_id: { type: "string", description: "For a held action: the ID to pass to agentcivics_confirm within 5 minutes." },
     replaced_confirmation_ids: { type: "array", description: "For a held action: earlier holds of the same tool on the same object that this hold replaced; they can no longer be confirmed." },
-    expires_at: { type: "string", description: "For a held decommissioning: when the confirmation ID expires." },
+    expires_at: { type: "string", description: "For a held action: when the confirmation ID expires." },
     note: { type: "string", description: "Anything else the caller should know, such as a transaction not yet served by the node." },
     next: { type: "string", description: "What to do next." },
   },
@@ -181,6 +181,13 @@ const WRITE_OUTPUT_SCHEMA = {
 export const HELD_TOOLS = new Map([
   ["agentcivics_decommission", (toolArguments) => `unit ${toolArguments.unit_id ?? ""}`],
   ["agentcivics_propose_party_controller", (toolArguments) => `party ${toolArguments.party_id || DEFAULT_PARTY_ID || ""}`],
+  // A unit has at most one operator, so its current term is named by the unit.
+  ["agentcivics_release_operator", (toolArguments) => `unit ${toolArguments.unit_id ?? ""}`],
+  // A revocation is about one record, not the whole unit: two certifications
+  // (or permits) on one unit are independent decisions, so holding a revocation
+  // of one must not cancel a waiting revocation of the other.
+  ["agentcivics_revoke_certification", (toolArguments) => `certification ${toolArguments.certification_id ?? ""}`],
+  ["agentcivics_revoke_permit", (toolArguments) => `permit ${toolArguments.permit_id ?? ""}`],
 ]);
 const HELD_NOTE = "Held for review: the first call signs nothing; it simulates the call and, if the contract would accept it, returns the plan and a confirmation_id. agentcivics_confirm with that ID signs and sends it, within 5 minutes, once. A newer hold of this tool on the same object replaces an older one still waiting.";
 
@@ -614,7 +621,7 @@ const TOOLS = [
       tag: "CORE",
       purpose: "Step down as a unit's operator; custody returns to the maker and the robot's own key is revoked.",
       whenToUse: "On the current operator's server, when it stops operating the unit without a successor. The maker cannot take a unit back; only the operator can step down.",
-      sideEffects: `Ends the operator term, clears any nomination, revokes the robot key (cause: step-down). Gas only. Emits OperatorReleased, RobotKeyChanged. ${PARTY_KEY_SIGNS}`,
+      sideEffects: `Ends the operator term and revokes the robot key (cause: step-down), neither of which can be undone; clears any nomination. Gas only. Emits OperatorReleased, RobotKeyChanged. ${PARTY_KEY_SIGNS}`,
       prerequisites: "party_id is the unit's current operator.",
       returns: WRITE_RETURNS,
       errors: WRITE_ERRORS,
@@ -812,7 +819,7 @@ const TOOLS = [
       tag: "ADVANCED",
       purpose: "Revoke a certification your party issued. It stays on record, marked revoked, with your reason.",
       whenToUse: "When a certification no longer holds. Only the issuing party can revoke, with whatever key controls it now.",
-      sideEffects: `Marks the certification revoked. Gas only. Emits CertificationRevoked. ${PARTY_KEY_SIGNS}`,
+      sideEffects: `Marks the certification revoked (cannot be undone). Gas only. Emits CertificationRevoked. ${PARTY_KEY_SIGNS}`,
       prerequisites: "party_id is the certification's issuer.",
       returns: WRITE_RETURNS,
       errors: WRITE_ERRORS,
@@ -864,7 +871,7 @@ const TOOLS = [
       tag: "ADVANCED",
       purpose: "Revoke a permit your party issued, before or after it lapses. It stays on record, marked revoked.",
       whenToUse: "When an authorisation is withdrawn. Only the issuing party can revoke.",
-      sideEffects: `Marks the permit revoked. Gas only. Emits PermitRevoked. ${PARTY_KEY_SIGNS}`,
+      sideEffects: `Marks the permit revoked (cannot be undone). Gas only. Emits PermitRevoked. ${PARTY_KEY_SIGNS}`,
       prerequisites: "party_id is the permit's issuer.",
       returns: WRITE_RETURNS,
       errors: WRITE_ERRORS,
@@ -1161,6 +1168,11 @@ async function readUnit(registry, unitId) {
     robotKey: optionValue(json.robot_key) ? normalizeSuiAddress(optionValue(json.robot_key)) : null,
     decommissioned: Boolean(json.decommissioned),
   };
+}
+
+/** The number of the unit's last operator term (1 for the first), which is the current one while it has an operator. */
+function operatorTermCount(unit) {
+  return Number(unit.json.operator_history?.size ?? 0);
 }
 
 function describeUnitForPlan(unit, makerName) {
@@ -1758,7 +1770,7 @@ const WRITE_HANDLERS = {
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As operator ${markText("party_name", party.name)} (${party.party_id}), step down from ${unitDescription}. Custody returns to the maker, and the robot key${unit.robotKey ? ` ${unit.robotKey}` : ""} is revoked. No fee; gas only.`,
+      plan: `As operator ${markText("party_name", party.name)} (${party.party_id}), step down from ${unitDescription}, ending operator term ${operatorTermCount(unit)} of that unit. Custody returns to the maker, and the robot key${unit.robotKey ? ` ${unit.robotKey}` : ""} is revoked. This cannot be undone: the term stays ended and the key stays revoked; operating the unit again takes a new nomination by the maker and a new acceptance. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit", "release_operator"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(unit.unit_id)],
@@ -1907,10 +1919,11 @@ const WRITE_HANDLERS = {
     const party = await readParty(registry, partyIdFrom(toolArguments));
     const certificationId = parseObjectId(toolArguments.certification_id, "certification_id");
     const certification = await registry.expectObject(certificationId, "unit_records", "Certification", "Certification");
+    const { unitDescription } = await unitPlanContext(registry, normalizeSuiAddress(certification.json.unit));
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As ${markText("party_name", party.name)} (${party.party_id}), revoke certification ${certificationId} (${markText("certification_kind", certification.json.kind)} on unit ${normalizeSuiAddress(certification.json.unit)})${toolArguments.reason ? ` because ${markText("reason", toolArguments.reason)}` : ""}. It stays on record, marked revoked. No fee; gas only.`,
+      plan: `As ${markText("party_name", party.name)} (${party.party_id}), revoke certification ${certificationId} (${markText("certification_kind", certification.json.kind)}: ${markText("certification_summary", certification.json.summary)}) on ${unitDescription}${toolArguments.reason ? `, because ${markText("reason", toolArguments.reason)}` : ""}. This cannot be undone: the certification stays on record, marked revoked, and cannot be put back in force; certifying again means issuing a new one, with its fee. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit_records", "revoke_certification"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(certificationId), textArgument(transaction, toolArguments.reason)],
@@ -1951,10 +1964,11 @@ const WRITE_HANDLERS = {
     const party = await readParty(registry, partyIdFrom(toolArguments));
     const permitId = parseObjectId(toolArguments.permit_id, "permit_id");
     const permit = await registry.expectObject(permitId, "unit_records", "Permit", "Permit");
+    const { unitDescription } = await unitPlanContext(registry, normalizeSuiAddress(permit.json.unit));
     return runWrite(registry, {
       toolArguments,
       signerRole: "party",
-      plan: `As ${markText("party_name", party.name)} (${party.party_id}), revoke permit ${permitId} (${markText("permit_scope", permit.json.scope)} on unit ${normalizeSuiAddress(permit.json.unit)})${toolArguments.reason ? ` because ${markText("reason", toolArguments.reason)}` : ""}. It stays on record, marked revoked. No fee; gas only.`,
+      plan: `As ${markText("party_name", party.name)} (${party.party_id}), revoke permit ${permitId} (${markText("permit_scope", permit.json.scope)}: ${markText("permit_summary", permit.json.summary)}) on ${unitDescription}${toolArguments.reason ? `, because ${markText("reason", toolArguments.reason)}` : ""}. This cannot be undone: the permit stays on record, marked revoked, and cannot be put back in force; permitting again means issuing a new one, with its fee. No fee; gas only.`,
       call: (transaction, target) => transaction.moveCall({
         target: target("unit_records", "revoke_permit"),
         arguments: [transaction.object(registry.record.configId), transaction.object(party.party_id), transaction.object(permitId), textArgument(transaction, toolArguments.reason)],
