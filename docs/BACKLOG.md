@@ -152,6 +152,41 @@ same decision.
 
 ---
 
+### 2.4 — Robot contracts: in source, not deployed
+
+`move-robot/` holds the robot contracts (parties, models and units,
+certifications and permits, firmware releases, declined-action records,
+decommissioning) with Move tests and a role check that runs on a throwaway
+local network (`node scripts/test-roles-localnet.mjs`). **The package is not
+deployed anywhere**, and no client calls it. Deploying it, and pointing the MCP
+server, the hosted endpoint and the app at it, are separate decisions still to
+be made. See [`move-robot/README.md`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/README.md).
+
+The package's `UpgradeCap` sits inside its `Config`, where only the current
+admin can use it. The review that proposed this holder said to keep it on
+three conditions. **None of them is done yet:**
+
+1. **Deploy script and council runbook.** Publish, then deposit the cap in
+   the council's very next transaction. Before anything else, check that
+   `Config` holds this package's cap. Never use the loose cap for anything
+   but the deposit. Keep the old package's cap out of reach until the
+   deposit is confirmed, so the two cannot be mixed up.
+2. **Freeze the upgrade path.** Add a check that fails if a later version
+   changes `authorize_upgrade`, `commit_upgrade`, `assert_admin` or
+   `accept_admin`. Every published version keeps the first two callable, so
+   a mistake there is permanent.
+3. **Before mainnet, weigh the Sui documentation's pattern:** a separate,
+   immutable policy package that wraps the cap in the publish transaction.
+   It closes the gap between publish and deposit, and an upgrade could no
+   longer change the policy.
+
+Also open: the robot job (`Robot package — build, Move tests, role check`)
+is not yet a required check on `main`. Adding it is a branch-protection
+setting. Because the job has a path filter, a required check would also
+need a skip job for pull requests that do not touch those paths.
+
+---
+
 ## 3. Known traps
 
 ### 3.1 — The drift check does not cover prose
