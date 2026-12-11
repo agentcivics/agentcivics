@@ -60,8 +60,8 @@ memory/
 # Network-specific deploy manifests (e.g. move/deployments.testnet.json) stay
 # local; move/deployments.json is the committed source of truth.
 deployments.testnet.json
-# Except the robot package's records, which scripts/deploy-robot.mjs writes
-# after verify passes on a public network, to be committed.
+# Except the robot package's public records, which a council member commits
+# through a pull request (scripts/deploy-robot.mjs verify --public-record).
 !move-robot/deployments.*.json
 *.bak
 

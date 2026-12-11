@@ -61,7 +61,10 @@ jobs:
             echo "robot=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed="$(git diff --name-only "$base" HEAD | grep -E "$robot_paths" || true)"
+          # --no-renames lists both sides of a rename, so a file moved out of
+          # move-robot/ still counts; core.quotePath=false prints non-ASCII
+          # names as they are, so the pattern can match them.
+          changed="$(git -c core.quotePath=false diff --no-renames --name-only "$base" HEAD | grep -E "$robot_paths" || true)"
           if [ -n "$changed" ]; then
             echo "Robot paths changed:"
             echo "$changed"

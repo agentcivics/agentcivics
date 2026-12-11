@@ -22,8 +22,13 @@
  *      the council, refuses below the threshold, combines and submits.
  *
  * Signed bytes name the chain they are for (a `ValidDuring` expiration with
- * the chain identifier, checked by the validators) and expire after the next
- * epoch, so they cannot be replayed on another network or kept for later.
+ * the chain identifier, checked by the validators), so they cannot be
+ * replayed on another network. Members sign only bytes whose end epoch is at
+ * most the epoch after the current one, at the reference gas price, paid
+ * from the council's largest coin. Until they expire, signed bytes can be
+ * executed by anyone who holds them and enough signatures, whether or not
+ * the council still wants the step; executing any later step of the council
+ * spends that coin and makes them stale sooner.
  *
  * Commands:
  *   council-address --threshold N --member <public key> ... [--weight W ...] --out <council.json>
@@ -34,33 +39,40 @@
  *        --approve <announced transaction digest> --out <signature.json> [step options]
  *   execute <envelope.json> --network <name> --council <council.json> [--deployment <file>] --signature <file> ...
  *   verify --network <name> --council <council.json> --deployment <file> [--from-publish <transaction digest>]
+ *          [--public-record <file outside the checkout>]
  *
  * Steps: publish, deposit, upgrade, migrate, propose-admin, cancel-admin,
  *        accept-admin, set-fee.
  * Step options: set-fee --kind certification|permit --mist <amount>;
- *               propose-admin --to-council <council.json of the next council>;
+ *               propose-admin --to-council <council.json of the next council>
+ *                             --next-council-address <its full address, as its members read it out>;
+ *               accept-admin --current-council <council.json of the council that is admin today>;
  *               deposit [--upgrade-cap <id>] (default: the cap the publish created).
  *
  * Common options: --rpc <url> (required for localnet, loopback only),
- *                 --package-dir <dir> (localnet only; default move-robot/).
+ *                 --package-dir <dir> (localnet only; default move-robot/),
+ *                 --rehearse-public-gates yes (localnet only: apply the
+ *                 public-network gates below, to rehearse them locally).
  *
  * Guards:
  *   - mainnet is refused outright, whatever --rpc answers;
  *   - --network has no default and is never read from the environment or
  *     from `sui client active-env`;
  *   - on testnet or devnet: the checkout must be clean, and for publish and
- *     upgrade the role check must have passed on this exact commit in CI
- *     (a push or manual run of the robot workflow, not a pull-request run,
- *     which tests a merge commit instead of this one);
+ *     upgrade GitHub must confirm that the commit is on main of
+ *     agentcivics/agentcivics and that the role check passed on this exact
+ *     commit in CI (a push or manual run of the robot workflow, not a
+ *     pull-request run, which tests a merge commit instead of this one);
+ *     this needs the GitHub CLI (gh), logged in, on every member's machine;
  *   - the council must be a multisig in which no single key reaches the
  *     threshold;
  *   - every step but publish, deposit, verify and migrate needs a passing
  *     verify of the current on-chain state, recorded in the deployment file
  *     and checked again live;
  *   - the loose upgrade key is only ever used by the deposit;
- *   - nothing is written inside the repository, except
- *     move-robot/deployments.<network>.json, and only on a public network
- *     after verify has passed.
+ *   - nothing is written inside the repository. verify --public-record
+ *     writes the council's public record outside it; a member commits it as
+ *     move-robot/deployments.<network>.json through a pull request.
  *
  * Exit codes: 0 done, 2 refused by the tool (nothing sent), 3 failed on chain,
  * 1 unexpected error.
@@ -77,7 +89,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { frozenFunctionProblems } from './check-robot-upgrade-rules.mjs';
+import { declaredVersion as declaredVersionOf, structuralProblems } from './check-robot-upgrade-rules.mjs';
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_PACKAGE_DIRECTORY = join(REPOSITORY_ROOT, 'move-robot');
@@ -94,6 +106,12 @@ const DEPLOYMENT_FORMAT = 'agentcivics-robot-deployment/1';
 const MAINNET_CHAIN_IDENTIFIER = '4btiuiMPvEENsttpZC7CZ53DruC3MAgfznDbASZ7DR6S';
 const TESTNET_CHAIN_IDENTIFIER = '69WiPg3DAQiwdxfncX6wYQ2siKwAe6L9BZthQea3JNMD';
 
+/**
+ * devnet is not pinned to a chain identifier: it is wiped regularly and
+ * starts again with a new one, so no fixed value could be written here. A
+ * deployment file records the chain it was made on, and every later command
+ * refuses a node on another chain, so a reset devnet is caught there.
+ */
 const NETWORKS = {
   localnet: { isPublic: false, defaultRpc: null },
   devnet: { isPublic: true, defaultRpc: 'https://fullnode.devnet.sui.io:443' },
@@ -112,6 +130,12 @@ const UPGRADE_POLICY_COMPATIBLE = 0;
 const VALID_EPOCHS_AFTER_CURRENT = 1n;
 /** No fee may exceed 1 SUI (config.move, MAX_FEE_MIST). */
 const MAX_FEE_MIST = 1_000_000_000n;
+/** Limits of a Sui multisig: weights are a u8, the threshold a u16, at most 10 keys. */
+const MAX_MULTISIG_WEIGHT = 255;
+const MAX_MULTISIG_THRESHOLD = 65535;
+const MAX_MULTISIG_MEMBERS = 10;
+/** A full Sui address as people type and read it out: 0x and 64 hex digits, never shortened. */
+const FULL_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{64}$/;
 
 // ── refusals and output ──────────────────────────────────────────────────
 
@@ -170,7 +194,7 @@ function isInsideRepository(path) {
 /** Refuses an output path before any work is done. */
 function assertOutputPath(path, { overwrite = false } = {}) {
   if (isInsideRepository(path)) {
-    refuse(`${path} is inside the repository. Envelopes, signatures, council and deployment files belong in the council's own folder, outside the checkout; the only file this tool writes in the repository is move-robot/deployments.<network>.json, after verify passes on a public network.`);
+    refuse(`${path} is inside the repository. Envelopes, signatures, council and deployment files belong in the council's own folder, outside the checkout; this tool writes nothing inside the repository.`);
   }
   if (!overwrite && existsSync(path)) refuse(`${path} already exists; choose another name rather than overwrite it.`);
 }
@@ -178,7 +202,7 @@ function assertOutputPath(path, { overwrite = false } = {}) {
 /** Every file the tool writes goes through here: never inside the repository. */
 function writeOutsideRepository(path, content, { overwrite = false } = {}) {
   if (isInsideRepository(path)) {
-    refuse(`${path} is inside the repository. Envelopes, signatures, council and deployment files belong in the council's own folder, outside the checkout; the only file this tool writes in the repository is move-robot/deployments.<network>.json, after verify passes on a public network.`);
+    refuse(`${path} is inside the repository. Envelopes, signatures, council and deployment files belong in the council's own folder, outside the checkout; this tool writes nothing inside the repository.`);
   }
   if (!overwrite && existsSync(path)) refuse(`${path} already exists; choose another name rather than overwrite it.`);
   mkdirSync(dirname(resolve(path)), { recursive: true });
@@ -206,12 +230,15 @@ function readJsonFile(path, expectedFormat, label) {
  */
 function councilFromMembers(memberPublicKeys, weights, threshold) {
   if (!Number.isInteger(threshold) || threshold < 2) refuse(`The council threshold must be at least 2, got ${threshold}. A single key cannot publish or control the robot package.`);
-  if (memberPublicKeys.length < 2) refuse('A council needs at least two members.');
+  if (threshold > MAX_MULTISIG_THRESHOLD) refuse(`A Sui multisig threshold is at most ${MAX_MULTISIG_THRESHOLD}; got ${threshold}.`);
+  if (!Array.isArray(memberPublicKeys) || memberPublicKeys.length < 2) refuse('A council needs at least two members.');
+  if (memberPublicKeys.length > MAX_MULTISIG_MEMBERS) refuse(`A Sui multisig has at most ${MAX_MULTISIG_MEMBERS} members; got ${memberPublicKeys.length}.`);
   if (new Set(memberPublicKeys).size !== memberPublicKeys.length) refuse('The same public key is listed twice.');
   const memberWeights = weights.length ? weights.map(Number) : memberPublicKeys.map(() => 1);
   if (memberWeights.length !== memberPublicKeys.length) refuse('Give one --weight per --member, or none (every weight is then 1).');
   memberWeights.forEach((weight, index) => {
     if (!Number.isInteger(weight) || weight < 1) refuse(`Weight ${weight} of member ${index + 1} is not a positive whole number.`);
+    if (weight > MAX_MULTISIG_WEIGHT) refuse(`Weight ${weight} of member ${index + 1} is above ${MAX_MULTISIG_WEIGHT}, the most a Sui multisig allows.`);
     if (weight >= threshold) refuse(`Member ${index + 1} has weight ${weight}, which reaches the threshold ${threshold} alone: that is a single-key address in disguise.`);
   });
   if (memberWeights.reduce((sum, weight) => sum + weight, 0) < threshold) refuse('The members together cannot reach the threshold.');
@@ -224,7 +251,13 @@ function councilFromMembers(memberPublicKeys, weights, threshold) {
     }
     return { publicKey: publicKeyBase64, weight: memberWeights[index], address: publicKey.toSuiAddress() };
   });
-  const multisigPublicKey = multisigOf(members, threshold);
+  if (new Set(members.map((member) => member.address)).size !== members.length) refuse('The same key is listed twice (in two spellings).');
+  let multisigPublicKey;
+  try {
+    multisigPublicKey = multisigOf(members, threshold);
+  } catch (error) {
+    refuse(`These keys and weights do not make a Sui multisig: ${error.message}`);
+  }
   return { format: COUNCIL_FORMAT, address: multisigPublicKey.toSuiAddress(), threshold, members };
 }
 
@@ -243,8 +276,11 @@ function loadCouncil(path) {
   return recomputed;
 }
 
+/** The council in full: its address, threshold and every member's full address. Never shortened: a prefix can be ground. */
 function describeCouncil(council) {
-  return `${council.address} (multisig, ${council.threshold} of ${council.members.reduce((sum, member) => sum + member.weight, 0)}: ${council.members.map((member) => `${member.address.slice(0, 10)}…×${member.weight}`).join(', ')})`;
+  const totalWeight = council.members.reduce((sum, member) => sum + member.weight, 0);
+  return [`${council.address} (multisig, ${council.threshold} of ${totalWeight}), members:`,
+    ...council.members.map((member) => `    ${member.address} (weight ${member.weight})`)].join('\n');
 }
 
 // ── network ──────────────────────────────────────────────────────────────
@@ -257,10 +293,16 @@ async function openNetwork(options, { needsRoleCheck = false } = {}) {
   const networkName = options.get('--network');
   if (networkName === undefined) refuse('--network is required. This tool never takes the network from `sui client active-env` or from the environment.');
   if (networkName === 'mainnet') refuse('mainnet is refused outright. The robot package is not ready for mainnet (see design section 14: outside audit, real council, restricted upgrade policy).');
+  if (!Object.hasOwn(NETWORKS, networkName)) refuse(`Unknown network "${networkName}". Use localnet, devnet or testnet.`);
   const network = NETWORKS[networkName];
-  if (!network) refuse(`Unknown network "${networkName}". Use localnet, devnet or testnet.`);
+  // A local rehearsal can ask for the public-network gates, to test them
+  // without a public network. The flag only adds checks.
+  const rehearsesPublicGates = options.has('--rehearse-public-gates');
+  if (rehearsesPublicGates && network.isPublic) refuse('--rehearse-public-gates is for localnet; on a public network the gates always apply.');
+  if (rehearsesPublicGates && options.get('--rehearse-public-gates') !== 'yes') refuse('--rehearse-public-gates takes the value yes.');
+  const appliesPublicGates = network.isPublic || rehearsesPublicGates;
   // The public-network gates run before any node is contacted.
-  const gates = network.isPublic ? publicNetworkGates({ needsRoleCheck }) : null;
+  const gates = appliesPublicGates ? publicNetworkGates({ needsRoleCheck }) : null;
   const rpcUrl = options.get('--rpc') ?? network.defaultRpc;
   if (!rpcUrl) refuse(`--rpc is required for ${networkName} (for example http://127.0.0.1:9000).`);
   if (!network.isPublic) {
@@ -273,7 +315,7 @@ async function openNetwork(options, { needsRoleCheck = false } = {}) {
   if (network.chainIdentifier && chainIdentifier !== network.chainIdentifier) refuse(`${rpcUrl} answers with chain ${chainIdentifier}, which is not ${networkName}.`);
   if (!network.isPublic && chainIdentifier === TESTNET_CHAIN_IDENTIFIER) refuse(`${rpcUrl} answers with testnet's chain but --network says ${networkName}.`);
   if (networkName === 'devnet' && chainIdentifier === TESTNET_CHAIN_IDENTIFIER) refuse(`${rpcUrl} answers with testnet's chain but --network says devnet.`);
-  return { name: networkName, isPublic: network.isPublic, rpcUrl, client, chainIdentifier, gates };
+  return { name: networkName, isPublic: network.isPublic, appliesPublicGates, rpcUrl, client, chainIdentifier, gates };
 }
 
 async function currentEpoch(client) {
@@ -287,28 +329,47 @@ function git(argumentsList) {
   return execFileSync('git', argumentsList, { cwd: REPOSITORY_ROOT, encoding: 'utf8' }).trim();
 }
 
-/** On a public network: a clean checkout, and the package taken from it. */
+/**
+ * On a public network: a clean checkout, and the package taken from it.
+ * move-robot/deployments.<network>.json is left out: it is the council's
+ * public record, it does not take part in the build, and a member may hold
+ * a new one, not yet committed, while the council keeps working.
+ */
 function requireCleanCheckout() {
-  const changes = git(['status', '--porcelain', '--', 'move-robot', 'scripts', 'package.json', 'package-lock.json']);
+  const changes = git(['status', '--porcelain', '--', 'move-robot', 'scripts', 'package.json', 'package-lock.json', ':(exclude)move-robot/deployments.*.json']);
   if (changes) refuse(`The checkout has uncommitted changes, so no commit describes what would be published:\n${changes}`);
   return git(['rev-parse', 'HEAD']);
 }
 
 /**
- * Code goes on a public network only from a commit that is on main, so it
- * went through review. A manual CI run can be started on any branch, so the
- * role-check evidence alone would not show that.
+ * Asks GitHub through its command-line tool (gh), with the member's own
+ * login. Every failure is a plain refusal that says what to do; none is
+ * worked around.
+ */
+function askGitHub(apiPath, purpose) {
+  try {
+    return JSON.parse(execFileSync('gh', ['api', apiPath], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+  } catch (error) {
+    if (error.code === 'ENOENT') refuse(`The GitHub command-line tool (gh) is not installed, so the tool cannot ask GitHub ${purpose}. Install gh and log in (gh auth login), then try again. A publish or an upgrade on a public network is refused without that check.`);
+    const firstLine = (error.stderr || error.message || '').toString().trim().split('\n')[0];
+    if (/Not Found|HTTP 404/.test(firstLine)) return null;
+    if (/Bad credentials|HTTP 401|auth login|not logged/i.test(firstLine)) refuse(`GitHub refused the login of the GitHub command-line tool (${firstLine}). Log in again with gh auth login, then try again.`);
+    refuse(`Could not ask GitHub ${purpose} (${firstLine}). If GitHub is unavailable, wait and try again later; a publish or an upgrade on a public network is refused without that check.`);
+  }
+}
+
+/**
+ * Code goes on a public network only from a commit that is on main of
+ * agentcivics/agentcivics, so it went through review. GitHub is asked
+ * directly: a local remote could be pointed anywhere. The comparison of
+ * main with the commit says "identical" or "behind" exactly when the commit
+ * is reachable from main.
  */
 function requireCommitOnMain(commit) {
-  try {
-    execFileSync('git', ['fetch', '--quiet', 'origin', 'main'], { cwd: REPOSITORY_ROOT, stdio: 'ignore' });
-  } catch {
-    refuse('Could not fetch origin/main to check that this commit was merged. A publish or upgrade on a public network is refused without that check.');
-  }
-  try {
-    execFileSync('git', ['merge-base', '--is-ancestor', commit, 'origin/main'], { cwd: REPOSITORY_ROOT, stdio: 'ignore' });
-  } catch {
-    refuse(`Commit ${commit} is not on origin/main. Only reviewed, merged code is published or upgraded on a public network.`);
+  const comparison = askGitHub(`repos/${GITHUB_REPOSITORY}/compare/main...${commit}`, `whether commit ${commit} is on main of ${GITHUB_REPOSITORY}`);
+  if (!comparison) refuse(`GitHub does not know commit ${commit} in ${GITHUB_REPOSITORY}. Only reviewed code merged into main is published or upgraded on a public network.`);
+  if (!['identical', 'behind'].includes(comparison.status)) {
+    refuse(`Commit ${commit} is not on main of ${GITHUB_REPOSITORY} (GitHub compares it with main as "${comparison.status}"). Only reviewed code merged into main is published or upgraded on a public network.`);
   }
 }
 
@@ -320,20 +381,15 @@ function requireCommitOnMain(commit) {
  * The role-check step itself must have succeeded, not been skipped.
  */
 function requireRoleCheckEvidence(commit) {
-  let runs;
-  try {
-    runs = JSON.parse(execFileSync('gh', ['api', `repos/${GITHUB_REPOSITORY}/actions/workflows/${ROBOT_WORKFLOW_FILE}/runs?head_sha=${commit}&status=success&per_page=50`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
-  } catch (error) {
-    refuse(`Could not ask GitHub whether the role check passed on ${commit} (${(error.stderr || error.message || '').toString().trim().split('\n')[0]}). Without that evidence a public network is refused. Install and log in to the GitHub CLI (gh), or run the robot workflow on this commit by hand first.`);
-  }
-  for (const run of runs.workflow_runs ?? []) {
+  const runs = askGitHub(`repos/${GITHUB_REPOSITORY}/actions/workflows/${ROBOT_WORKFLOW_FILE}/runs?head_sha=${commit}&status=success&per_page=50`, `whether the role check passed on ${commit}`);
+  for (const run of runs?.workflow_runs ?? []) {
     if (run.head_sha !== commit || !['push', 'workflow_dispatch'].includes(run.event)) continue;
-    const jobs = JSON.parse(execFileSync('gh', ['api', `repos/${GITHUB_REPOSITORY}/actions/runs/${run.id}/jobs`], { encoding: 'utf8' }));
-    const roleCheckPassed = (jobs.jobs ?? []).some((job) => job.conclusion === 'success'
+    const jobs = askGitHub(`repos/${GITHUB_REPOSITORY}/actions/runs/${run.id}/jobs`, `for the jobs of run ${run.id}`);
+    const roleCheckPassed = (jobs?.jobs ?? []).some((job) => job.conclusion === 'success'
       && (job.steps ?? []).some((step) => step.name === ROLE_CHECK_STEP_NAME && step.conclusion === 'success'));
     if (roleCheckPassed) return run.html_url;
   }
-  refuse(`No successful role check on commit ${commit}: the robot workflow has no push or manual run on this commit whose "${ROLE_CHECK_STEP_NAME}" step succeeded. Run it with: gh workflow run ${ROBOT_WORKFLOW_FILE} --ref <branch at this commit>, wait for it to pass, and try again.`);
+  refuse(`No successful role check on commit ${commit}: the robot workflow has no push or manual run on this commit whose "${ROLE_CHECK_STEP_NAME}" step succeeded. While this commit is the tip of main, run: gh workflow run ${ROBOT_WORKFLOW_FILE} --ref main; check that the run is on ${commit}, wait for it to pass, and try again.`);
 }
 
 /** The commit and role-check evidence a public-network step stands on. */
@@ -349,16 +405,20 @@ function publicNetworkGates({ needsRoleCheck }) {
 function packageDirectoryFor(network, options) {
   const requested = options.get('--package-dir');
   if (!requested) return DEFAULT_PACKAGE_DIRECTORY;
-  if (network.isPublic) refuse('--package-dir is for local rehearsals only. On a public network the package is always move-robot/ at the checked-out commit.');
+  if (network.appliesPublicGates) refuse('--package-dir is for local rehearsals only. On a public network the package is always move-robot/ at the checked-out commit.');
   return resolve(requested);
 }
 
-/** VERSION as declared in sources/config.move. */
+/**
+ * VERSION as config.move declares it, read with comments and test-only code
+ * left out; refused unless there is exactly one declaration.
+ */
 function declaredVersion(packageDirectory) {
-  const configSource = readFileSync(join(packageDirectory, 'sources', 'config.move'), 'utf8');
-  const match = configSource.match(/^const VERSION: u64 = (\d+);/m);
-  if (!match) refuse(`${packageDirectory}/sources/config.move declares no VERSION constant`);
-  return Number(match[1]);
+  try {
+    return declaredVersionOf(packageDirectory);
+  } catch (error) {
+    refuse(`${packageDirectory}/sources/config.move: ${error.message}`);
+  }
 }
 
 /**
@@ -676,6 +736,15 @@ function stepArgumentsFrom(step, options, deployment) {
   }
   if (step === 'propose-admin') {
     const nextCouncil = loadCouncil(requiredOption(options, '--to-council', 'the council file of the next council (a multisig; a single address is refused)'));
+    // A council file only proves that its address follows from its keys, not
+    // that the keys are the next council's. The address is typed by this
+    // member from what the next council's own members read out over the
+    // second channel, as --approve is, and must match the file exactly.
+    const typedAddress = requiredOption(options, '--next-council-address', "the next council's full address, typed by you from what at least two of its members read out to you over the second channel");
+    if (!FULL_ADDRESS_PATTERN.test(typedAddress)) refuse(`--next-council-address must be the full address, 0x and 64 hex digits, as the next council's members read it out; got "${typedAddress}".`);
+    if (normalizeSuiAddress(typedAddress) !== nextCouncil.address) {
+      refuse(`The next council's file gives the address ${nextCouncil.address}, but you typed ${normalizeSuiAddress(typedAddress)}, the address the next council's members read out. This is not their council file. Do not sign.`);
+    }
     return { nextCouncilAddress: nextCouncil.address, nextCouncil };
   }
   if (step === 'deposit') {
@@ -707,11 +776,12 @@ function plainWordsFor(step, { network, council, deployment, packageBuild, stepA
       lines.push(`Calls ${deployment.latestPackage}::config::migrate on Config ${deployment.configId}: moves Config to VERSION ${packageBuild.version}; every older package version is locked out.`);
       break;
     case 'propose-admin':
-      lines.push(`Calls ${deployment.latestPackage}::config::propose_admin: proposes ${describeCouncil(stepArguments.nextCouncil)} as the next admin.`,
-        'Nothing moves until the next council accepts with its own signatures. The admin role carries the upgrade key with it.');
+      lines.push(`Calls ${deployment.latestPackage}::config::propose_admin: proposes as the next admin the council ${describeCouncil(stepArguments.nextCouncil)}`,
+        'Nothing moves until the next council accepts with its own signatures. The admin role carries the upgrade key with it.',
+        'A proposal replaces any proposal still pending when it executes.');
       break;
     case 'cancel-admin':
-      lines.push(`Calls ${deployment.latestPackage}::config::cancel_admin_handover: withdraws the pending admin proposal.`);
+      lines.push(`Calls ${deployment.latestPackage}::config::cancel_admin_handover: withdraws whichever proposal is pending when it executes (the bytes name no address).`);
       break;
     case 'accept-admin':
       lines.push(`Calls ${deployment.latestPackage}::config::accept_admin: this council becomes the admin of Config ${deployment.configId}, and with it the holder of the upgrade key.`);
@@ -788,12 +858,14 @@ async function stepContext(step, network, options, { forPrepare = false } = {}) 
       refuse(`This checkout's VERSION is ${context.packageBuild.version}, but version ${lastPublishedVersion} is already published. Raise VERSION in move-robot/sources/config.move above ${lastPublishedVersion}; otherwise migrate could never lock out the version this upgrade replaces.`);
     }
     if (context.packageBuild.digestHex === deployment.verified.packageDigest) refuse('The new build is identical to the published package; there is nothing to upgrade.');
-    const frozenProblems = frozenFunctionProblems(packageDirectory);
-    if (frozenProblems.length) refuse(`The new version changes a function that stays callable in every published version: ${frozenProblems.join('; ')}`);
+    const ruleProblems = structuralProblems(packageDirectory);
+    if (ruleProblems.length) refuse(`The new version breaks the upgrade rules (scripts/check-robot-upgrade-rules.mjs): ${ruleProblems.join('; ')}`);
     return context;
   }
   if (step === 'propose-admin' && context.stepArguments.nextCouncilAddress === council.address) refuse('The proposed council is the current one.');
+  if (step === 'propose-admin' && config.pendingAdmin) say(`A proposal for ${config.pendingAdmin} is pending today; this one replaces it when it executes.`);
   if (step === 'cancel-admin' && !config.pendingAdmin) refuse('There is no pending admin proposal to cancel.');
+  if (step === 'cancel-admin') say(`The proposal pending today is for ${config.pendingAdmin}.`);
   if (step === 'accept-admin') {
     if (config.pendingAdmin !== council.address) refuse(`The pending admin on chain is ${config.pendingAdmin ?? 'nobody'}, not this council ${council.address}.`);
   }
@@ -802,6 +874,34 @@ async function stepContext(step, network, options, { forPrepare = false } = {}) 
     say(`The ${context.stepArguments.feeKind} fee is ${currentFee} MIST today.`);
   }
   return context;
+}
+
+const gasBudgetFor = (step) => (step === 'publish' || step === 'upgrade' ? PUBLISH_GAS_BUDGET : ORDINARY_GAS_BUDGET);
+
+/**
+ * The one coin a step pays gas with: the council's largest SUI coin (ties
+ * broken by object ID), which must hold the whole budget. Every member
+ * computes the same coin from the chain, and refuses bytes that pay with
+ * another. Since every step spends that coin, executing any step makes the
+ * bytes of every abandoned step stale.
+ */
+async function councilGasCoin(network, council, budget) {
+  const coins = [];
+  let cursor = null;
+  do {
+    const page = await network.client.core.listCoins({ owner: council.address, cursor });
+    coins.push(...page.objects);
+    cursor = page.hasNextPage ? page.cursor : null;
+  } while (cursor);
+  if (coins.length === 0) refuse(`The council address ${council.address} holds no SUI to pay for gas. Send it one coin of at least ${Number(budget) / 1e9} SUI, in one transfer.`);
+  const largestCoin = coins.reduce((largest, coin) => {
+    const difference = BigInt(coin.balance) - BigInt(largest.balance);
+    return difference > 0n || (difference === 0n && coin.objectId < largest.objectId) ? coin : largest;
+  });
+  if (BigInt(largestCoin.balance) < budget) {
+    refuse(`No single coin of the council holds the gas budget of ${Number(budget) / 1e9} SUI (the largest holds ${Number(largestCoin.balance) / 1e9} SUI). The tool pays from one coin: send the council one coin of at least ${Number(budget) / 1e9} SUI, in one transfer.`);
+  }
+  return { objectId: normalizeSuiAddress(largestCoin.objectId), version: String(largestCoin.version), digest: largestCoin.digest };
 }
 
 /** Builds the full transaction: kind, sender, gas, and the chain-bound expiration. */
@@ -813,11 +913,8 @@ async function buildFullTransaction(step, context) {
   transaction.setSender(council.address);
   transaction.setGasOwner(council.address);
   transaction.setGasPrice(BigInt((await network.client.core.getReferenceGasPrice()).referenceGasPrice));
-  transaction.setGasBudget(step === 'publish' || step === 'upgrade' ? PUBLISH_GAS_BUDGET : ORDINARY_GAS_BUDGET);
-  const { objects: coins } = await network.client.core.listCoins({ owner: council.address });
-  if (coins.length === 0) refuse(`The council address ${council.address} holds no SUI to pay for gas.`);
-  const largestCoin = coins.reduce((largest, coin) => (BigInt(coin.balance) > BigInt(largest.balance) ? coin : largest));
-  transaction.setGasPayment([{ objectId: largestCoin.objectId, version: largestCoin.version, digest: largestCoin.digest }]);
+  transaction.setGasBudget(gasBudgetFor(step));
+  transaction.setGasPayment([await councilGasCoin(network, council, gasBudgetFor(step))]);
   const epoch = await currentEpoch(network.client);
   transaction.setExpiration({
     ValidDuring: {
@@ -849,17 +946,42 @@ async function compareWithOwnRebuild(envelope, transactionBytes, step, context) 
   const transactionData = bcs.TransactionData.parse(transactionBytes).V1;
   if (normalizeSuiAddress(transactionData.sender) !== council.address) problems.push(`the sender is ${transactionData.sender}, not your council ${council.address}`);
   if (normalizeSuiAddress(transactionData.gasData.owner) !== council.address) problems.push(`gas is paid by ${transactionData.gasData.owner}, not by the council`);
-  const maximumBudget = step === 'publish' || step === 'upgrade' ? PUBLISH_GAS_BUDGET : ORDINARY_GAS_BUDGET;
-  if (BigInt(transactionData.gasData.budget) > maximumBudget) problems.push(`the gas budget ${transactionData.gasData.budget} is above ${maximumBudget}`);
+  const expectedBudget = gasBudgetFor(step);
+  if (BigInt(transactionData.gasData.budget) !== expectedBudget) problems.push(`the gas budget is ${transactionData.gasData.budget}, not the ${expectedBudget} this step uses`);
+  const referenceGasPrice = BigInt((await network.client.core.getReferenceGasPrice()).referenceGasPrice);
+  if (BigInt(transactionData.gasData.price) !== referenceGasPrice) problems.push(`the gas price is ${transactionData.gasData.price}, not the network's reference price ${referenceGasPrice} (if the epoch changed since the bytes were prepared, prepare again)`);
+  // The bytes must expire soon: they are valid on chain for anyone holding
+  // enough signatures, whether or not the council still wants the step.
   const expiration = transactionData.expiration;
   if (expiration?.$kind !== 'ValidDuring') {
-    problems.push('the bytes do not name the chain they are for (no ValidDuring expiration), so they could be replayed elsewhere');
+    problems.push('the bytes do not name the chain they are for and an end epoch (no ValidDuring expiration), so they could be replayed elsewhere or kept for later');
   } else {
     const validDuring = expiration.ValidDuring;
     if (validDuring.chain !== network.chainIdentifier) problems.push(`the bytes are for chain ${validDuring.chain}, but your node is on chain ${network.chainIdentifier} (${network.name})`);
     const epoch = await currentEpoch(network.client);
-    if (validDuring.maxEpoch !== null && BigInt(validDuring.maxEpoch) < epoch) problems.push(`the bytes expired after epoch ${validDuring.maxEpoch}; it is epoch ${epoch}`);
-    if (validDuring.minEpoch !== null && BigInt(validDuring.minEpoch) > epoch) problems.push(`the bytes are only valid from epoch ${validDuring.minEpoch}; it is epoch ${epoch}`);
+    if (validDuring.maxEpoch === null || validDuring.maxEpoch === undefined) problems.push('the bytes have no end epoch, so they would stay valid for good');
+    else if (BigInt(validDuring.maxEpoch) < epoch) problems.push(`the bytes expired after epoch ${validDuring.maxEpoch}; it is epoch ${epoch} (stale bytes: prepare again)`);
+    else if (BigInt(validDuring.maxEpoch) > epoch + VALID_EPOCHS_AFTER_CURRENT) problems.push(`the bytes stay valid until epoch ${validDuring.maxEpoch}; it is epoch ${epoch}, and this tool signs nothing valid past epoch ${epoch + VALID_EPOCHS_AFTER_CURRENT}`);
+    if (validDuring.minEpoch === null || validDuring.minEpoch === undefined) problems.push('the bytes have no start epoch');
+    else if (BigInt(validDuring.minEpoch) > epoch) problems.push(`the bytes are only valid from epoch ${validDuring.minEpoch}; it is epoch ${epoch}`);
+    if (validDuring.minTimestamp != null || validDuring.maxTimestamp != null) problems.push('the bytes carry a time window, which this tool never sets');
+  }
+  // Gas comes from exactly one coin: the one this member's own tool would choose now.
+  const payment = transactionData.gasData.payment ?? [];
+  if (payment.length !== 1) {
+    problems.push(`the bytes pay gas with ${payment.length} coins; the tool always pays with exactly one`);
+  } else {
+    let expectedCoin = null;
+    try {
+      expectedCoin = await councilGasCoin(network, council, expectedBudget);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      problems.push(error.message);
+    }
+    const [paidWith] = payment;
+    if (expectedCoin && (normalizeSuiAddress(paidWith.objectId) !== expectedCoin.objectId || String(paidWith.version) !== expectedCoin.version || paidWith.digest !== expectedCoin.digest)) {
+      problems.push(`the bytes pay gas with coin ${normalizeSuiAddress(paidWith.objectId)} at version ${paidWith.version}, but the coin the tool chooses now is ${expectedCoin.objectId} at version ${expectedCoin.version} (the council's largest coin: stale bytes, prepare again)`);
+    }
   }
   // Owned inputs and gas must exist on this network at exactly these versions.
   const ownedReferences = [...(transactionData.gasData.payment ?? [])];
@@ -1099,6 +1221,7 @@ async function recordExecutedStep(step, executed, context, options) {
 }
 
 async function commandVerify(options) {
+  if (options.has('--public-record')) assertOutputPath(options.get('--public-record'), { overwrite: true });
   const network = await openNetwork(options);
   const council = loadCouncil(requiredOption(options, '--council', 'your own copy of the council file'));
   const { gates } = network;
@@ -1136,8 +1259,8 @@ async function commandVerify(options) {
   deployment.verified = { at: new Date().toISOString(), stateKey: stateKey(config), packageDigest: packageBuild.digestHex, version: packageBuild.version, commit: gates?.commit ?? null };
   writeOutsideRepository(deploymentPath, deployment, { overwrite: true });
   say(`Verify passed. Recorded in ${deploymentPath}.`);
-  if (network.isPublic) {
-    const recordPath = join(DEFAULT_PACKAGE_DIRECTORY, `deployments.${network.name}.json`);
+  if (options.has('--public-record')) {
+    const recordPath = options.get('--public-record');
     const publicRecord = {
       network: network.name,
       chainIdentifier: network.chainIdentifier,
@@ -1147,13 +1270,15 @@ async function commandVerify(options) {
       directoryId: deployment.directoryId,
       upgradeCapId: deployment.upgradeCapId,
       publishTransaction: deployment.publishTransaction,
-      publishedVersions: deployment.publishedVersions,
+      // Package and version only, so every member's record of the same state is identical.
+      publishedVersions: (deployment.publishedVersions ?? []).map(({ package: packageId, version }) => ({ package: packageId, version })),
       admin: council.address,
-      verifiedAt: deployment.verified.at,
       verifiedCommit: deployment.verified.commit,
     };
-    writeFileSync(recordPath, `${JSON.stringify(publicRecord, null, 2)}\n`);
-    say(`Wrote ${relative(REPOSITORY_ROOT, recordPath)} (commit it in the publish pull request).`);
+    writeOutsideRepository(recordPath, publicRecord, { overwrite: true });
+    say(`Wrote the public record ${recordPath}. It goes in the repository as move-robot/deployments.${network.name}.json, through a pull request (see the procedure).`);
+  } else if (network.appliesPublicGates) {
+    say(`After a publish or an upgrade, add --public-record <file outside the checkout> to write the record that goes in move-robot/deployments.${network.name}.json.`);
   }
 }
 

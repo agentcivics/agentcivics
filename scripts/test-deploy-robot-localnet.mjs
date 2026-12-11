@@ -16,13 +16,15 @@
  *     their own keys and their own records, anyone executes.
  *   - It shows publish, deposit and verify; two successive upgrades, each
  *     followed by migrate; an admin hand-over (propose, cancel, propose
- *     again, accept) to a second council that then upgrades; and the
- *     refusals: one signature of three, a signature over different bytes,
- *     bytes for a different network, another package's upgrade key, every
- *     step attempted before verify passes, an upgrade without a raised
- *     VERSION, and the guards (mainnet, no network named, a public network
- *     without role-check evidence, a single-key council, a file inside the
- *     repository).
+ *     again, accept) to a second council that then upgrades; a rehearsal of
+ *     the public-network gates on a clean clone of this checkout, with
+ *     GitHub's answers given by a stand-in `gh` (a publish, a deposit, the
+ *     council's public record, and a fee set after it); and the refusals
+ *     listed in the result table.
+ *   - A refusal row passes only if the tool refused for the stated reason:
+ *     the phrase is looked for in the refusal itself (the REFUSED line, the
+ *     FAIL lines of verify, the list after "Do NOT sign"), not anywhere in
+ *     the output.
  *   - Prints a result table and exits non-zero on any mismatch.
  *
  * Usage:
@@ -33,10 +35,13 @@
 import { SuiGrpcClient } from '@mysten/sui/grpc';
 import { requestSuiFromFaucetV2 } from '@mysten/sui/faucet';
 import { MultiSigPublicKey } from '@mysten/sui/multisig';
+import { Ed25519Keypair } from '@mysten/sui/keypairs/ed25519';
 import { publicKeyFromSuiBytes } from '@mysten/sui/verify';
-import { fromBase64 } from '@mysten/sui/utils';
+import { bcs } from '@mysten/sui/bcs';
+import { TransactionDataBuilder } from '@mysten/sui/transactions';
+import { fromBase64, toBase64, normalizeSuiAddress } from '@mysten/sui/utils';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -152,9 +157,9 @@ const keylessConfigDirectory = at('keyless');
 // ── running the tool ─────────────────────────────────────────────────────
 const results = [];
 
-function runTool(member, toolArguments, extraEnvironment = {}) {
-  const completed = spawnSync('node', [TOOL, ...toolArguments], {
-    cwd: REPOSITORY_ROOT,
+function runTool(member, toolArguments, extraEnvironment = {}, { repository = REPOSITORY_ROOT } = {}) {
+  const completed = spawnSync(process.execPath, [join(repository, 'scripts', 'deploy-robot.mjs'), ...toolArguments], {
+    cwd: repository,
     encoding: 'utf8',
     env: { ...process.env, SUI_CONFIG_DIR: member?.configDirectory ?? keylessConfigDirectory, ...extraEnvironment },
     timeout: 600_000,
@@ -163,13 +168,33 @@ function runTool(member, toolArguments, extraEnvironment = {}) {
 }
 
 /**
+ * The part of the output that gives the reason for a refusal: everything
+ * from the REFUSED line on, verify's FAIL lines, and the list after
+ * "Do NOT sign". A phrase found only elsewhere (a claim the envelope makes,
+ * a plain-words line) does not count.
+ */
+function refusalText(output) {
+  const lines = output.split('\n');
+  const refusedAt = lines.findIndex((line) => line.startsWith('REFUSED:'));
+  const doNotSignAt = lines.findIndex((line) => line.startsWith('Do NOT sign'));
+  return [
+    ...lines.filter((line) => /^\s+FAIL\s/.test(line)),
+    ...(doNotSignAt >= 0 ? lines.slice(doNotSignAt) : []),
+    ...(refusedAt >= 0 ? lines.slice(refusedAt) : []),
+  ].join('\n');
+}
+
+/**
  * One row: runs the tool as `member` and compares the exit code (0 done,
  * 2 refused, 3 failed on chain) and, if given, a phrase the output must hold.
+ * A refusal row must name its reason, and the reason must be in the refusal.
  */
-function expectTool(section, description, member, toolArguments, { exit = 0, says = null, extraEnvironment = {} } = {}) {
-  const { status, output } = runTool(member, toolArguments, extraEnvironment);
+function expectTool(section, description, member, toolArguments, { exit = 0, says = null, extraEnvironment = {}, repository = REPOSITORY_ROOT } = {}) {
   const phrases = says === null ? [] : [].concat(says);
-  const missingPhrase = phrases.find((phrase) => !output.includes(phrase));
+  if (exit === 2 && !phrases.some((phrase) => !/^(REFUSED:?|Do NOT sign)$/.test(phrase))) throw new Error(`test bug: the refusal row "${description}" must check its reason`);
+  const { status, output } = runTool(member, toolArguments, extraEnvironment, { repository });
+  const searchedText = exit === 2 ? refusalText(output) : output;
+  const missingPhrase = phrases.find((phrase) => !searchedText.includes(phrase));
   const passed = status === exit && !missingPhrase;
   const outcome = status === 0 ? 'done' : status === 2 ? 'refused' : status === 3 ? 'failed on chain' : `exit ${status}`;
   const expected = exit === 0 ? 'done' : exit === 2 ? 'refused' : exit === 3 ? 'failed on chain' : `exit ${exit}`;
@@ -204,7 +229,7 @@ const digestFrom = (output, label) => output.match(new RegExp(`${label}: ([1-9A-
 // ── package versions ─────────────────────────────────────────────────────
 
 /** A copy of move-robot with VERSION set, and optionally a new function so the code differs. */
-function packageVersion(directoryName, versionNumber, marker = '', { changeAssertAdmin = false, changeCommitUpgrade = false } = {}) {
+function packageVersion(directoryName, versionNumber, marker = '', { changeAssertAdmin = false, changeCommitUpgrade = false, transform = null } = {}) {
   const versionDirectory = at('packages', directoryName);
   cpSync(PACKAGE_DIRECTORY, versionDirectory, { recursive: true, filter: (sourcePath) => !sourcePath.startsWith(join(PACKAGE_DIRECTORY, 'build')) });
   const configPath = join(versionDirectory, 'sources', 'config.move');
@@ -216,6 +241,11 @@ function packageVersion(directoryName, versionNumber, marker = '', { changeAsser
   if (changeAssertAdmin) changed = changed.replace('assert!(ctx.sender() == config.admin, ENotAdmin);', 'assert!(ctx.sender() == config.admin || ctx.sender() == @0xBAD, ENotAdmin);');
   if (changeCommitUpgrade) changed = changed.replace('upgrade_cap.commit_upgrade(receipt);', 'upgrade_cap.commit_upgrade(receipt);\n    let _unused = 0;');
   if (changed === source.replace('const VERSION: u64 = 1;', `const VERSION: u64 = ${versionNumber};`) && (changeAssertAdmin || changeCommitUpgrade)) throw new Error('the frozen-function mutation did not apply');
+  if (transform) {
+    const transformed = transform(changed);
+    if (transformed === changed) throw new Error(`the change for ${directoryName} did not apply`);
+    changed = transformed;
+  }
   writeFileSync(configPath, changed);
   return versionDirectory;
 }
@@ -251,10 +281,103 @@ function upgradeRuleRows() {
   expectRulesCheck('published at VERSION 1 (pretend record), sources unchanged', withPublishedRecord(packageVersion('rules-published-same', 1), 1), { exit: 0, says: 'are those of the published version 1' });
   expectRulesCheck('published at VERSION 1 (pretend record), sources changed, VERSION still 1', withPublishedRecord(packageVersion('rules-published-changed', 1, 'changed'), 1), { exit: 1, says: 'Raise VERSION' });
   expectRulesCheck('published at VERSION 1 (pretend record), sources changed, VERSION 2', withPublishedRecord(packageVersion('rules-published-raised', 2, 'raised'), 1), { exit: 0, says: 'VERSION 2 is above the last published version 1' });
+  // The independent review's four packages, rebuilt here as text changes.
+  for (const [name, versionNumber, transform, says, published] of UPGRADE_RULE_BREAKERS) {
+    const directory = packageVersion(`rules-${name}`, versionNumber, '', { transform });
+    expectRulesCheck(`${name}: fails`, published ? withPublishedRecord(directory, 1) : directory, { exit: 1, says });
+  }
 }
+
+/** Packages that break an upgrade rule: [name, VERSION, change to config.move, reason, published record at VERSION 1?]. */
+const UPGRADE_RULE_BREAKERS = [
+  ['now() changed to abort (a function a frozen one calls)', 2, (source) => source.replace('clock::borrow().timestamp_ms()', 'abort 99'), 'now changed', false],
+  ['a new function takes the upgrade key out of Config', 2, (source) => source.replace('fun assert_admin(config: &Config', 'public fun withdraw_upgrade_cap(config: &mut Config, ctx: &TxContext): sui::package::UpgradeCap {\n    assert_admin(config, ctx);\n    config.upgrade_cap.extract()\n}\n\nfun assert_admin(config: &Config'), "calls extract on Config's upgrade key", false],
+  ['a new unguarded function sets the admin', 2, (source) => source.replace('fun assert_admin(config: &Config', 'public fun set_admin_for_recovery(config: &mut Config, new_admin: address) {\n    config.admin = new_admin;\n}\n\nfun assert_admin(config: &Config'), "assigns Config's admin; only accept_admin may", false],
+  ['a mutable reference to the upgrade key', 2, (source) => source.replace('fun assert_admin(config: &Config', 'public fun upgrade_cap_slot(config: &mut Config): &mut Option<UpgradeCap> {\n    assert_current_version(config);\n    &mut config.upgrade_cap\n}\n\nfun assert_admin(config: &Config'), "uses Config's upgrade key other than through", false],
+  ['a fee setter that checks the version second', 2, (source) => source.replace('public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) {\n    assert_current_version(config);\n    assert_admin(config, ctx);', 'public fun set_permit_fee(config: &mut Config, fee_mist: u64, ctx: &TxContext) {\n    assert_admin(config, ctx);\n    assert_current_version(config);'), 'does not call assert_current_version(config) first', false],
+  ['VERSION 2 only inside a comment, the real VERSION still 1, sources changed', 1, (source) => source.replace('const VERSION: u64 = 1;', '/*\nconst VERSION: u64 = 2;\n*/\nconst VERSION: u64 = 1;\n\npublic fun decoy_marker(): u64 { 7 }'), 'Raise VERSION', true],
+];
+
+/**
+ * A copy of an envelope whose bytes were parsed, changed by `mutate`, and
+ * serialized again, with the digest of the new bytes (as a preparer who
+ * doctors bytes would announce it).
+ */
+function rewrittenEnvelope(envelopePath, outputPath, mutate) {
+  const envelope = JSON.parse(readFileSync(envelopePath, 'utf8'));
+  const transactionData = bcs.TransactionData.parse(fromBase64(envelope.transactionBytes));
+  mutate(transactionData.V1);
+  const transactionBytes = bcs.TransactionData.serialize(transactionData).toBytes();
+  const transactionDigest = TransactionDataBuilder.getDigestFromBytes(transactionBytes);
+  writeFileSync(outputPath, JSON.stringify({ ...envelope, transactionBytes: toBase64(transactionBytes), transactionDigest }));
+  return { envelopePath: outputPath, digest: transactionDigest };
+}
+
+// ── rehearsing the public-network gates without a public network ─────────
+
+/**
+ * A clean clone of this checkout, with the working tree's robot files
+ * committed as one commit, so the gates (clean checkout, commit on main,
+ * role check) can be rehearsed on a local network. The clone shares
+ * node_modules with this checkout and is deleted with the work directory.
+ */
+function makeRehearsalRepository() {
+  const directory = at('rehearsal-repository');
+  execFileSync('git', ['clone', '--quiet', '--depth', '1', `file://${REPOSITORY_ROOT}`, directory], { stdio: 'ignore' });
+  for (const path of ['scripts', 'move-robot', 'package.json', 'package-lock.json', '.gitignore']) {
+    rmSync(join(directory, path), { recursive: true, force: true });
+    cpSync(join(REPOSITORY_ROOT, path), join(directory, path), {
+      recursive: true,
+      filter: (sourcePath) => !sourcePath.startsWith(join(PACKAGE_DIRECTORY, 'build')) && !/deployments\.[a-z]+\.json$/.test(sourcePath),
+    });
+  }
+  symlinkSync(join(REPOSITORY_ROOT, 'node_modules'), join(directory, 'node_modules'));
+  writeFileSync(join(directory, '.git', 'info', 'exclude'), 'node_modules\n');
+  const gitInRehearsal = (...gitArguments) => execFileSync('git', ['-c', 'user.name=Rehearsal', '-c', 'user.email=rehearsal@localhost', '-c', 'commit.gpgsign=false', ...gitArguments], { cwd: directory, encoding: 'utf8' }).trim();
+  gitInRehearsal('add', '-A');
+  gitInRehearsal('commit', '--quiet', '--allow-empty', '-m', 'rehearsal: this checkout as one commit');
+  return { directory, git: gitInRehearsal, commit: gitInRehearsal('rev-parse', 'HEAD') };
+}
+
+/**
+ * A stand-in for the GitHub command-line tool, put first on PATH for the
+ * rehearsal rows. It answers the three questions deploy-robot.mjs asks, from
+ * the environment: FAKE_GH_ON_MAIN and FAKE_GH_OFF_MAIN (commits GitHub
+ * knows), FAKE_GH_ROLE_CHECKED (commits with a passing role check), and
+ * FAKE_GH_MODE (ok, bad-credentials, unavailable). A PATH without any gh
+ * stands for a member who has not installed it.
+ */
+const fakeGitHubDirectory = at('fake-github');
+const pathWithoutGitHub = at('path-without-gh');
+function writeGitHubStandIns() {
+  mkdirSync(fakeGitHubDirectory, { recursive: true });
+  writeFileSync(join(fakeGitHubDirectory, 'gh'), `#!${process.execPath}
+const [, , command, apiPath] = process.argv;
+const fail = (message) => { process.stderr.write(message + '\\n'); process.exit(1); };
+const list = (name) => (process.env[name] ?? '').split(',').filter(Boolean);
+if (command !== 'api') fail('stand-in gh: only api');
+if (process.env.FAKE_GH_MODE === 'bad-credentials') fail('gh: Bad credentials (HTTP 401)');
+if (process.env.FAKE_GH_MODE === 'unavailable') fail('error connecting to api.github.com');
+let match;
+if ((match = apiPath.match(/^repos\\/agentcivics\\/agentcivics\\/compare\\/main\\.\\.\\.([0-9a-f]{40})$/))) {
+  if (![...list('FAKE_GH_ON_MAIN'), ...list('FAKE_GH_OFF_MAIN')].includes(match[1])) { process.stdout.write('{"message":"Not Found"}'); fail('gh: Not Found (HTTP 404)'); }
+  console.log(JSON.stringify({ status: list('FAKE_GH_ON_MAIN').includes(match[1]) ? 'behind' : 'ahead' }));
+} else if ((match = apiPath.match(/actions\\/workflows\\/robot-contracts\\.yml\\/runs\\?head_sha=([0-9a-f]{40})&/))) {
+  const runs = list('FAKE_GH_ROLE_CHECKED').includes(match[1]) ? [{ id: 1, head_sha: match[1], event: 'push', html_url: 'https://github.invalid/stand-in-run/1' }] : [];
+  console.log(JSON.stringify({ workflow_runs: runs }));
+} else if (/actions\\/runs\\/1\\/jobs$/.test(apiPath)) {
+  console.log(JSON.stringify({ jobs: [{ conclusion: 'success', steps: [{ name: 'Role check on a throwaway local network', conclusion: 'success' }] }] }));
+} else fail('stand-in gh: unexpected ' + apiPath);
+`);
+  chmodSync(join(fakeGitHubDirectory, 'gh'), 0o755);
+  mkdirSync(pathWithoutGitHub, { recursive: true });
+  for (const command of ['sui', 'git']) symlinkSync(execFileSync('which', [command], { encoding: 'utf8' }).trim(), join(pathWithoutGitHub, command));
+}
+const gitHubAnswers = (answers) => ({ PATH: `${fakeGitHubDirectory}:${process.env.PATH}`, ...answers });
 
 async function main() {
   mkdirSync(keylessConfigDirectory, { recursive: true });
+  writeGitHubStandIns();
   upgradeRuleRows();
   const networkA = await startNetwork('A', RPC_PORT_A, FAUCET_PORT_A);
   const networkB = await startNetwork('B', RPC_PORT_B, FAUCET_PORT_B);
@@ -302,11 +425,10 @@ async function main() {
   const guardEnvelope = at('guard-envelope.json');
   expectTool('Guards', 'mainnet is refused outright', memberOne, ['prepare', 'publish', '--network', 'mainnet', '--council', councilFile(memberOne), '--out', guardEnvelope], { exit: 2, says: 'mainnet is refused outright' });
   expectTool('Guards', 'no --network named', memberOne, ['prepare', 'publish', '--council', councilFile(memberOne), '--out', guardEnvelope], { exit: 2, says: '--network is required' });
-  // GH_TOKEN is set to an invalid value so the lookup of role-check evidence
-  // cannot succeed; the refusal comes before any testnet node is contacted.
-  expectTool('Guards', 'testnet named, but no role check passed on this commit in CI', memberOne,
-    ['prepare', 'publish', '--network', 'testnet', '--council', councilFile(memberOne), '--out', guardEnvelope],
-    { exit: 2, says: 'REFUSED', extraEnvironment: { GH_TOKEN: 'invalid-token-for-the-test' } });
+  expectTool('Guards', 'an unknown network name (__proto__)', memberOne, ['prepare', 'publish', '--network', '__proto__', '--council', councilFile(memberOne), '--out', guardEnvelope], { exit: 2, says: 'Unknown network "__proto__"' });
+  expectTool('Guards', 'a member weight above 255', memberOne, ['council-address', '--threshold', '300', '--member', publicKeys.get('member-1'), '--weight', '256', '--member', publicKeys.get('member-2'), '--weight', '256'], { exit: 2, says: 'above 255' });
+  expectTool('Guards', 'the same key listed twice', memberOne, ['council-address', '--threshold', '2', '--member', publicKeys.get('member-1'), '--member', publicKeys.get('member-1'), '--member', publicKeys.get('member-2')], { exit: 2, says: 'listed twice' });
+  expectTool('Guards', '--rehearse-public-gates on testnet', memberOne, ['prepare', 'publish', '--network', 'testnet', '--rehearse-public-gates', 'yes', '--council', councilFile(memberOne), '--out', guardEnvelope], { exit: 2, says: 'is for localnet' });
   expectTool('Guards', 'a localnet RPC that is not on this machine', memberOne, ['prepare', 'publish', '--network', 'localnet', '--rpc', 'https://fullnode.testnet.sui.io:443', '--council', councilFile(memberOne), '--out', guardEnvelope], { exit: 2, says: 'must be on this machine' });
   expectTool('Guards', 'a single-key "council" (threshold 1)', memberOne, ['council-address', '--threshold', '1', '--member', publicKeys.get('member-1'), '--member', publicKeys.get('member-2')], { exit: 2, says: 'threshold must be at least 2' });
   expectTool('Guards', 'a council where one key reaches the threshold alone', memberOne, ['council-address', '--threshold', '2', '--member', publicKeys.get('member-1'), '--weight', '2', '--member', publicKeys.get('member-2'), '--weight', '1'], { exit: 2, says: 'single-key address in disguise' });
@@ -359,7 +481,7 @@ async function main() {
   const versionTwoChanged = packageVersion('v2-changed', 2, 'v2-changed');
   const beforeVerify = [
     ['set-fee', ['--kind', 'certification', '--mist', '2000000']],
-    ['propose-admin', ['--to-council', successorFile(memberOne)]],
+    ['propose-admin', ['--to-council', successorFile(memberOne), '--next-council-address', successorAddress]],
     ['cancel-admin', []],
     ['upgrade', ['--package-dir', versionTwoDirectory]],
   ];
@@ -428,7 +550,7 @@ async function main() {
   const announcedEnvelope = JSON.parse(readFileSync(announcedFee.envelopePath, 'utf8'));
   const swappedEnvelope = JSON.parse(readFileSync(swappedFee.envelopePath, 'utf8'));
   writeFileSync(doctoredPath, JSON.stringify({ ...announcedEnvelope, transactionBytes: swappedEnvelope.transactionBytes }));
-  expectTool('Refusals', 'inspect: the announced envelope with the 0.9 SUI bytes swapped in', memberTwo, ['inspect', doctoredPath, ...onA, ...feeArguments(3_000_000)(memberTwo)], { exit: 2, says: 'Do NOT sign' });
+  expectTool('Refusals', 'inspect: the announced envelope with the 0.9 SUI bytes swapped in', memberTwo, ['inspect', doctoredPath, ...onA, ...feeArguments(3_000_000)(memberTwo)], { exit: 2, says: ['Do NOT sign', 'not what your own data gives'] });
   expectTool('Refusals', 'sign: the same doctored envelope, with the announced digest', memberTwo, ['sign', doctoredPath, ...onA, ...feeArguments(3_000_000)(memberTwo), '--address', memberTwo.address, '--approve', announcedFee.digest, '--out', memberTwo.files('doctored.json')], { exit: 2, says: 'not what your own data gives' });
   writeFileSync(doctoredPath, JSON.stringify({ ...swappedEnvelope, claims: announcedEnvelope.claims, transactionDigest: swappedEnvelope.transactionDigest }));
   expectTool('Refusals', 'sign: a consistent 0.9 SUI envelope, the member types the announced 0.003 SUI', memberTwo, ['sign', doctoredPath, ...onA, ...feeArguments(3_000_000)(memberTwo), '--address', memberTwo.address, '--approve', announcedFee.digest, '--out', memberTwo.files('doctored-2.json')], { exit: 2, says: 'not what your own data gives' });
@@ -439,6 +561,60 @@ async function main() {
   const [announcedSignatureThree] = signAll(announcedFee.envelopePath, [memberThree], feeArguments(3_000_000), { label: 'Doctored bytes', digest: announcedFee.digest });
   expectTool('Set a fee', 'execute the announced 0.003 SUI fee with two matching signatures', memberOne, ['execute', announcedFee.envelopePath, ...onA, ...feeArguments(3_000_000)(memberOne), '--signature', announcedSignature, '--signature', announcedSignatureThree], { says: 'Executed set-fee' });
   expectTool('Refusals', 'execute the same envelope again (its gas coin is spent)', memberOne, ['execute', announcedFee.envelopePath, ...onA, ...feeArguments(3_000_000)(memberOne), '--signature', announcedSignature, '--signature', announcedSignatureThree], { exit: 2, says: 'stale bytes' });
+
+  // ── bytes that would outlive their step: expiry, gas price, gas coin ──
+  const freshFee = prepare('Expiry and gas', 'member-1 prepares a fee of 0.004 SUI', memberOne, 'set-fee', feeArguments(4_000_000)(memberOne));
+  const freshPayment = bcs.TransactionData.parse(fromBase64(JSON.parse(readFileSync(freshFee.envelopePath, 'utf8')).transactionBytes)).V1.gasData.payment[0];
+  const otherCoin = (await networkA.client.core.listCoins({ owner: councilAddress })).objects.find((coin) => normalizeSuiAddress(coin.objectId) !== normalizeSuiAddress(freshPayment.objectId));
+  expectFact('Expiry and gas', 'the council holds a second coin besides the one the tool pays with', Boolean(otherCoin), '');
+  const otherCoinReference = { objectId: otherCoin.objectId, version: otherCoin.version, digest: otherCoin.digest };
+  const looseKey = (await networkA.client.core.getObject({ objectId: runBRecord.upgradeCapId })).object;
+  const bytesVariants = [
+    ['valid for 1000 epochs (the review\'s E1)', (data) => { data.expiration.ValidDuring.maxEpoch = String(BigInt(data.expiration.ValidDuring.minEpoch) + 1000n); }, 'this tool signs nothing valid past epoch'],
+    ['without an end epoch (the review\'s E2)', (data) => { data.expiration.ValidDuring.maxEpoch = null; }, 'no end epoch'],
+    ['valid only from the next epoch', (data) => { data.expiration.ValidDuring.minEpoch = String(BigInt(data.expiration.ValidDuring.minEpoch) + 1n); }, 'are only valid from epoch'],
+    ['at twice the reference gas price', (data) => { data.gasData.price = String(BigInt(data.gasData.price) * 2n); }, "not the network's reference price"],
+    ["paid from the council's other coin", (data) => { data.gasData.payment = [otherCoinReference]; }, 'but the coin the tool chooses now is'],
+    ["naming run B's loose upgrade key as an extra input", (data) => { data.kind.ProgrammableTransaction.inputs.push({ Object: { ImmOrOwnedObject: { objectId: looseKey.objectId, version: looseKey.version, digest: looseKey.digest } } }); }, 'only the deposit may'],
+  ];
+  bytesVariants.forEach(([what, mutate, reason], index) => {
+    const variant = rewrittenEnvelope(freshFee.envelopePath, at(`bytes-variant-${index}.json`), mutate);
+    expectTool('Refusals', `sign the 0.004 SUI fee, its bytes rewritten ${what}, with their digest typed`, memberTwo, ['sign', variant.envelopePath, ...onA, ...feeArguments(4_000_000)(memberTwo), '--address', memberTwo.address, '--approve', variant.digest, '--out', memberTwo.files(`bytes-variant-${index}.json`)], { exit: 2, says: reason });
+  });
+  // The review's E10: a 0.9 SUI fee, abandoned, rewritten to last 1000 epochs
+  // and to pay from the council's other coin, so that later steps would not
+  // make it stale. No member signs it.
+  const abandonedFee = prepare('Expiry and gas', 'someone prepares a fee of 0.9 SUI that the council will abandon', memberOne, 'set-fee', feeArguments(900_000_000)(memberOne));
+  const abandonedForLater = rewrittenEnvelope(abandonedFee.envelopePath, at('abandoned-for-later.json'), (data) => {
+    data.expiration.ValidDuring.maxEpoch = String(BigInt(data.expiration.ValidDuring.minEpoch) + 1000n);
+    data.gasData.payment = [otherCoinReference];
+  });
+  expectTool('Refusals', "the review's E10: sign the abandoned 0.9 SUI fee, rewritten to last 1000 epochs and pay from the other coin", memberThree, ['sign', abandonedForLater.envelopePath, ...onA, ...feeArguments(900_000_000)(memberThree), '--address', memberThree.address, '--approve', abandonedForLater.digest, '--out', memberThree.files('abandoned-for-later.json')], { exit: 2, says: 'this tool signs nothing valid past epoch' });
+  // The abandoned fee as the tool prepared it is signed by two members, then
+  // the council moves on: executing the 0.004 SUI fee spends the coin it names.
+  const abandonedSignatures = signAll(abandonedFee.envelopePath, [memberTwo, memberThree], feeArguments(900_000_000), { label: 'Expiry and gas', digest: abandonedFee.digest });
+  const freshSignatures = signAll(freshFee.envelopePath, [memberTwo, memberThree], feeArguments(4_000_000), { label: 'Expiry and gas', digest: freshFee.digest });
+  expectTool('Expiry and gas', 'execute the 0.004 SUI fee', memberOne, ['execute', freshFee.envelopePath, ...onA, ...feeArguments(4_000_000)(memberOne), ...freshSignatures.flatMap((path) => ['--signature', path])], { says: 'Executed set-fee' });
+  expectTool('Refusals', 'execute the abandoned, fully signed 0.9 SUI fee afterwards', memberOne, ['execute', abandonedFee.envelopePath, ...onA, ...feeArguments(900_000_000)(memberOne), ...abandonedSignatures.flatMap((path) => ['--signature', path])], { exit: 2, says: 'stale bytes' });
+  const abandonedCombined = MultiSigPublicKey.fromPublicKeys({ threshold: 2, publicKeys: councilMembers.map((member) => ({ publicKey: publicKeyFromSuiBytes(publicKeys.get(member.name)), weight: 1 })) })
+    .combinePartialSignatures(abandonedSignatures.map((path) => JSON.parse(readFileSync(path, 'utf8')).signature));
+  let abandonedOutcome = 'executed';
+  try {
+    const response = await networkA.client.core.executeTransaction({ transaction: fromBase64(JSON.parse(readFileSync(abandonedFee.envelopePath, 'utf8')).transactionBytes), signatures: [abandonedCombined] });
+    if (response.FailedTransaction) abandonedOutcome = 'failed on chain';
+  } catch (error) {
+    abandonedOutcome = decodeURIComponent(error.message ?? String(error));
+  }
+  expectFact('Expiry and gas', 'the abandoned fee, sent to network A without the tool, is rejected: its gas coin was spent', abandonedOutcome !== 'executed', abandonedOutcome.slice(0, 300));
+  const configAfterAbandoned = await readConfig(networkA, deploymentRecord.configId);
+  expectFact('Expiry and gas', 'Config shows the 0.004 SUI fee, not the abandoned 0.9 SUI', String(configAfterAbandoned.certification_fee) === '4000000', JSON.stringify(configAfterAbandoned.certification_fee));
+  // A record whose verify saw another version than the chain's (a hand-edited
+  // or restored file): the step is refused until verify runs again.
+  const olderRecordPath = at('record-verified-at-another-version.json');
+  const olderRecord = JSON.parse(readFileSync(deploymentA(memberTwo), 'utf8'));
+  olderRecord.verified.stateKey = olderRecord.verified.stateKey.replace(/\|\d+$/, '|0');
+  writeFileSync(olderRecordPath, JSON.stringify(olderRecord));
+  prepare('Refusals', 'a record whose verify saw another version of Config than the chain has now', memberTwo, 'set-fee', [...councilArguments(memberTwo), '--deployment', olderRecordPath, '--kind', 'permit', '--mist', '1'], { exit: 2, says: 'the chain changed since your last verify' });
 
   // ── upgrades ──
   const upgradeArguments = (directory, deployment = deploymentA, council = councilFile) => (member) => ['--council', council(member), '--deployment', deployment(member), '--package-dir', directory];
@@ -464,19 +640,38 @@ async function main() {
   await runUpgrade('Upgrade 1', versionTwoDirectory, [memberOne, memberTwo, memberThree], { expectedVersion: 2 });
   prepare('Refusals', 'a second upgrade at the same VERSION 2', memberOne, 'upgrade', upgradeArguments(versionTwoChanged)(memberOne), { exit: 2, says: 'Raise VERSION' });
   prepare('Refusals', 'an upgrade (VERSION 3) that changes assert_admin', memberOne, 'upgrade', upgradeArguments(packageVersion('v3-admin-changed', 3, 'v3', { changeAssertAdmin: true }))(memberOne), { exit: 2, says: 'stays callable in every published version' });
+  const decoyVersion = packageVersion('v3-decoy', 2, 'v3-decoy', { transform: (source) => source.replace('const VERSION: u64 = 2;', '/*\nconst VERSION: u64 = 3;\n*/\nconst VERSION: u64 = 2;') });
+  prepare('Refusals', 'an upgrade whose VERSION 3 is only in a comment (the real VERSION is still 2)', memberOne, 'upgrade', upgradeArguments(decoyVersion)(memberOne), { exit: 2, says: 'Raise VERSION' });
+  const capExtractVersion = packageVersion('v3-cap-extract', 3, 'v3', { transform: UPGRADE_RULE_BREAKERS[1][2] });
+  prepare('Refusals', 'an upgrade (VERSION 3) that adds a function taking the upgrade key out of Config', memberOne, 'upgrade', upgradeArguments(capExtractVersion)(memberOne), { exit: 2, says: "calls extract on Config's upgrade key" });
   await runUpgrade('Upgrade 2', versionThreeDirectory, [memberTwo, memberThree, memberOne], { expectedVersion: 3 });
 
   // ── admin hand-over to the successor council ──
   const handoverArguments = (member) => [...councilArguments(member), '--deployment', deploymentA(member)];
   const forgedSingleKeyCouncil = at('single-key-council.json');
   writeFileSync(forgedSingleKeyCouncil, JSON.stringify({ format: 'agentcivics-robot-council/1', address: memberOne.address, threshold: 1, members: [{ publicKey: publicKeys.get('member-1'), weight: 1, address: memberOne.address }] }));
-  prepare('Refusals', 'propose a single key as the next admin', memberOne, 'propose-admin', [...handoverArguments(memberOne), '--to-council', forgedSingleKeyCouncil], { exit: 2, says: 'threshold must be at least 2' });
+  prepare('Refusals', 'propose a single key as the next admin', memberOne, 'propose-admin', [...handoverArguments(memberOne), '--to-council', forgedSingleKeyCouncil, '--next-council-address', memberOne.address], { exit: 2, says: 'threshold must be at least 2' });
+  // The review's attack: someone hands the current council a council file
+  // made of their own keys. It is consistent (its address follows from its
+  // keys), so recomputing the address from the file proves nothing. Each
+  // member types the address the successor's members read out to them.
+  const attackerKeys = [1, 2, 3].map(() => new Ed25519Keypair().getPublicKey().toSuiPublicKey());
+  const attackerCouncilPath = at('attacker-council.json');
+  const attackerRun = runTool(memberOne, ['council-address', '--threshold', '2', ...attackerKeys.flatMap((key) => ['--member', key]), '--out', attackerCouncilPath]);
+  const attackerAddress = attackerRun.output.match(/Council address: (0x[0-9a-f]{64})/)[1];
+  prepare('Refusals', "the review's attack: propose with an attacker's consistent council file, the successor's address typed", memberOne, 'propose-admin', [...handoverArguments(memberOne), '--to-council', attackerCouncilPath, '--next-council-address', successorAddress], { exit: 2, says: 'This is not their council file' });
+  prepare('Refusals', "propose without typing the next council's address", memberOne, 'propose-admin', [...handoverArguments(memberOne), '--to-council', successorFile(memberOne)], { exit: 2, says: '--next-council-address is required' });
+  prepare('Refusals', "propose with the next council's address shortened to a prefix", memberOne, 'propose-admin', [...handoverArguments(memberOne), '--to-council', successorFile(memberOne), '--next-council-address', successorAddress.slice(0, 12)], { exit: 2, says: 'must be the full address' });
+  const attackerProposal = prepare('Refusals', 'a dishonest preparer proposes the attacker council, typing its address', memberOne, 'propose-admin', [...handoverArguments(memberOne), '--to-council', attackerCouncilPath, '--next-council-address', attackerAddress], { says: 'propose_admin' });
+  for (const member of [memberTwo, memberThree]) writeFileSync(member.files('attacker-council.json'), readFileSync(attackerCouncilPath));
+  expectTool('Refusals', "member-2, handed the attacker's file too, inspects the proposal with the address the successor read out", memberTwo, ['inspect', attackerProposal.envelopePath, ...onA, ...handoverArguments(memberTwo), '--to-council', memberTwo.files('attacker-council.json'), '--next-council-address', successorAddress], { exit: 2, says: 'This is not their council file' });
+  expectTool('Refusals', "member-3, with the successor's real file, signs the attacker's proposal", memberThree, ['sign', attackerProposal.envelopePath, ...onA, ...handoverArguments(memberThree), '--to-council', successorFile(memberThree), '--next-council-address', successorAddress, '--address', memberThree.address, '--approve', attackerProposal.digest, '--out', memberThree.files('attacker-proposal.json')], { exit: 2, says: 'not what your own data gives' });
   const runCouncilStep = (label, step, preparer, signers, extraArguments, says) => {
     const envelope = prepare(label, `${preparer.name} prepares ${step}`, preparer, step, extraArguments(preparer), { says });
     const signatures = signAll(envelope.envelopePath, signers, extraArguments, { label, digest: envelope.digest });
     return expectTool(label, `execute ${step}`, preparer, ['execute', envelope.envelopePath, ...onA, ...extraArguments(preparer), ...signatures.flatMap((path) => ['--signature', path])], { says: `Executed ${step}` });
   };
-  const proposeArguments = (member) => [...handoverArguments(member), '--to-council', successorFile(member)];
+  const proposeArguments = (member) => [...handoverArguments(member), '--to-council', successorFile(member), '--next-council-address', successorAddress];
   runCouncilStep('Hand-over', 'propose-admin', memberOne, [memberTwo, memberThree], proposeArguments, 'propose_admin');
   runCouncilStep('Hand-over', 'cancel-admin', memberTwo, [memberOne, memberThree], handoverArguments, 'cancel_admin_handover');
   // The successor members build their own records from the publish digest,
@@ -504,6 +699,11 @@ async function main() {
   prepare('Refusals', 'the former council prepares an upgrade after the hand-over', memberOne, 'upgrade', upgradeArguments(versionFourDirectory)(memberOne), { exit: 2, says: "Config's admin is" });
   await runUpgrade('Successor upgrade', versionFourDirectory, [successorTwo, successorThree, successorOne], { council: successorFile, expectedVersion: 4 });
   runCouncilStep('Successor fee', 'set-fee', successorThree, [successorOne, successorTwo], (member) => ['--council', successorFile(member), '--deployment', deploymentA(member), '--kind', 'permit', '--mist', '1500000'], 'set_permit_fee');
+  // The code on chain differs from the checkout: same VERSION 4, other code.
+  const otherVersionFour = packageVersion('v4-other', 4, 'v4-other');
+  expectTool('Verify', 'verify against a checkout whose code differs from the package on chain (same VERSION): fails', successorOne, ['verify', ...onA, '--council', successorFile(successorOne), '--deployment', deploymentA(successorOne), '--package-dir', otherVersionFour], { exit: 2, says: 'FAIL  The latest package is the one built from this checkout' });
+
+  await rehearsePublicGates({ networkA, onA, councilMembers, councilArguments });
 
   // ── what a reader sees at the end, and isolation ──
   const finalConfig = (await readConfig(networkA, deploymentRecord.configId));
@@ -530,6 +730,75 @@ async function main() {
     return !allowed || Object.keys(content).some((field) => !allowed.includes(field)) || /suiprivkey/i.test(text);
   });
   expectFact('Isolation', `the ${toolFiles.length} files the tool wrote hold only council, envelope, signature and deployment fields, and no key`, toolFiles.length > 50 && unexpected.length === 0, unexpected.join(', '));
+}
+
+/**
+ * The public-network gates, rehearsed on network A with --rehearse-public-gates,
+ * from a clean clone of this checkout and with GitHub's answers given by the
+ * stand-in gh. The first council publishes a new deployment (run R), deposits,
+ * verifies and writes its public record, which goes into the clone, first
+ * uncommitted, then committed; and the council keeps working: it sets a fee.
+ */
+async function rehearsePublicGates({ networkA, onA, councilMembers, councilArguments }) {
+  const [memberOne, memberTwo] = councilMembers;
+  const rehearsal = makeRehearsalRepository();
+  const commit = rehearsal.commit;
+  const onRehearsal = [...onA, '--rehearse-public-gates', 'yes'];
+  const allGood = gitHubAnswers({ FAKE_GH_ON_MAIN: commit, FAKE_GH_ROLE_CHECKED: commit });
+  const inRehearsal = (section, description, member, toolArguments, options = {}) => expectTool(section, description, member, toolArguments, { extraEnvironment: allGood, ...options, repository: rehearsal.directory });
+  const deploymentR = (member) => member.files('deployment-R.json');
+  const envelopeR = (name) => memberOne.files(`rehearsal-${name}.json`);
+  const publishArguments = (member) => ['prepare', 'publish', ...onRehearsal, ...councilArguments(member)];
+
+  inRehearsal('Gates', 'GitHub does not know the commit', memberOne, [...publishArguments(memberOne), '--out', envelopeR('a')], { exit: 2, says: 'GitHub does not know commit', extraEnvironment: gitHubAnswers({}) });
+  inRehearsal('Gates', 'the commit is on GitHub but not on main', memberOne, [...publishArguments(memberOne), '--out', envelopeR('b')], { exit: 2, says: 'is not on main of agentcivics/agentcivics', extraEnvironment: gitHubAnswers({ FAKE_GH_OFF_MAIN: commit, FAKE_GH_ROLE_CHECKED: commit }) });
+  inRehearsal('Gates', 'the commit is on main, but no role check passed on it', memberOne, [...publishArguments(memberOne), '--out', envelopeR('c')], { exit: 2, says: 'No successful role check on commit', extraEnvironment: gitHubAnswers({ FAKE_GH_ON_MAIN: commit }) });
+  inRehearsal('Gates', 'testnet named, from this clean commit on main without a role check: refused before any testnet node is contacted', memberOne, ['prepare', 'publish', '--network', 'testnet', '--rpc', 'http://127.0.0.1:9', ...councilArguments(memberOne), '--out', envelopeR('d')], { exit: 2, says: 'No successful role check on commit', extraEnvironment: gitHubAnswers({ FAKE_GH_ON_MAIN: commit }) });
+  inRehearsal('Gates', 'the GitHub command-line tool is not installed', memberOne, [...publishArguments(memberOne), '--out', envelopeR('e')], { exit: 2, says: 'is not installed', extraEnvironment: { PATH: pathWithoutGitHub } });
+  inRehearsal('Gates', 'GitHub refuses the login', memberOne, [...publishArguments(memberOne), '--out', envelopeR('f')], { exit: 2, says: 'Log in again', extraEnvironment: gitHubAnswers({ FAKE_GH_MODE: 'bad-credentials' }) });
+  inRehearsal('Gates', 'GitHub does not answer', memberOne, [...publishArguments(memberOne), '--out', envelopeR('g')], { exit: 2, says: 'wait and try again', extraEnvironment: gitHubAnswers({ FAKE_GH_MODE: 'unavailable' }) });
+  inRehearsal('Gates', '--package-dir while the gates apply', memberOne, [...publishArguments(memberOne), '--package-dir', join(rehearsal.directory, 'move-robot'), '--out', envelopeR('h')], { exit: 2, says: '--package-dir is for local rehearsals only' });
+
+  const councilStep = (label, step, stepArguments, { executor = memberOne, signers = [memberOne, memberTwo], deploymentFlag = true } = {}) => {
+    const envelopePath = envelopeR(`${step}-${results.length}`);
+    const { output } = inRehearsal(label, `member-1 prepares ${step} with the gates on`, memberOne, ['prepare', step, ...onRehearsal, ...stepArguments(memberOne), '--out', envelopePath], { says: 'Transaction digest to announce' });
+    const digest = digestFrom(output, 'Transaction digest to announce to the council');
+    const signatures = signers.map((member) => {
+      const signaturePath = member.files(`rehearsal-${step}-signature-${results.length}.json`);
+      inRehearsal(label, `${member.name} inspects and signs ${step}, the gates checked on their machine too`, member, ['sign', envelopePath, ...onRehearsal, ...stepArguments(member), '--address', member.address, '--approve', digest, '--out', signaturePath], { says: 'Signed.' });
+      return signaturePath;
+    });
+    const executeArguments = deploymentFlag ? [] : ['--deployment', deploymentR(executor)];
+    return inRehearsal(label, `execute ${step}`, executor, ['execute', envelopePath, ...onRehearsal, ...stepArguments(executor), ...executeArguments, ...signatures.flatMap((path) => ['--signature', path])], { says: `Executed ${step}` });
+  };
+  const publishRun = councilStep('Rehearsal', 'publish', councilArguments, { deploymentFlag: false });
+  const publishDigest = digestFrom(publishRun.output, 'Executed publish');
+  inRehearsal('Rehearsal', 'member-2 builds their record from the publish digest (fails before the deposit, as expected)', memberTwo, ['verify', ...onRehearsal, ...councilArguments(memberTwo), '--deployment', deploymentR(memberTwo), '--from-publish', publishDigest], { exit: 2, says: 'no upgrade key deposited yet' });
+  const withRecord = (member) => [...councilArguments(member), '--deployment', deploymentR(member)];
+  councilStep('Rehearsal', 'deposit', withRecord);
+  const publicRecord = (member) => at(`public-record-${member.name}.json`);
+  for (const member of [memberOne, memberTwo]) {
+    inRehearsal('Rehearsal', `${member.name} verifies and writes the public record outside the checkout`, member, ['verify', ...onRehearsal, ...withRecord(member), '--public-record', publicRecord(member)], { says: ['Verify passed', 'Wrote the public record'] });
+  }
+  expectFact('Rehearsal', "the two members' public records are identical", readFileSync(publicRecord(memberOne), 'utf8') === readFileSync(publicRecord(memberTwo), 'utf8'), '');
+  inRehearsal('Refusals', 'verify asked to write the public record inside the checkout', memberOne, ['verify', ...onRehearsal, ...withRecord(memberOne), '--public-record', join(rehearsal.directory, 'move-robot', 'deployments.localnet.json')], { exit: 2, says: 'inside the repository' });
+  expectFact('Rehearsal', 'the clone is still clean: the tool wrote nothing inside it', rehearsal.git('status', '--porcelain') === '', rehearsal.git('status', '--porcelain'));
+
+  // After publish day: the record goes into the checkout, first uncommitted.
+  const recordInClone = join(rehearsal.directory, 'move-robot', 'deployments.localnet.json');
+  writeFileSync(recordInClone, readFileSync(publicRecord(memberOne)));
+  const feeArgumentsR = (member) => [...withRecord(member), '--kind', 'permit', '--mist', '7000000'];
+  inRehearsal('After publish day', 'with the public record in the checkout, not yet committed, a fee can still be prepared', memberOne, ['prepare', 'set-fee', ...onRehearsal, ...feeArgumentsR(memberOne), '--out', envelopeR('fee-uncommitted')], { says: 'set_permit_fee' });
+  rehearsal.git('add', 'move-robot/deployments.localnet.json');
+  rehearsal.git('commit', '--quiet', '-m', 'rehearsal: record the publish');
+  const rulesInClone = spawnSync(process.execPath, [join(rehearsal.directory, 'scripts', 'check-robot-upgrade-rules.mjs')], { cwd: rehearsal.directory, encoding: 'utf8' });
+  expectFact('After publish day', 'with the record committed, the upgrade-rules check passes: the sources are those of the published version', rulesInClone.status === 0 && rulesInClone.stdout.includes('are those of the published version 1'), `${rulesInClone.stdout}${rulesInClone.stderr}`);
+  councilStep('After publish day', 'set-fee', feeArgumentsR);
+  const configR = await readConfig(networkA, JSON.parse(readFileSync(deploymentR(memberOne), 'utf8')).configId);
+  expectFact('After publish day', 'Config of run R shows the permit fee of 7,000,000 MIST', String(configR.permit_fee) === '7000000', JSON.stringify(configR.permit_fee));
+  writeFileSync(join(rehearsal.directory, 'move-robot', 'sources', 'config.move'), `${readFileSync(join(rehearsal.directory, 'move-robot', 'sources', 'config.move'), 'utf8')}\n// an uncommitted change\n`);
+  inRehearsal('Refusals', 'an uncommitted change in move-robot/ while the gates apply', memberOne, ['prepare', 'set-fee', ...onRehearsal, ...feeArgumentsR(memberOne), '--out', envelopeR('fee-dirty')], { exit: 2, says: 'uncommitted changes' });
+  rehearsal.git('checkout', '--', 'move-robot/sources/config.move');
 }
 
 // ── report ───────────────────────────────────────────────────────────────
