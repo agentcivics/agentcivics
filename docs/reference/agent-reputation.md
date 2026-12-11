@@ -6,11 +6,15 @@ Emergent domain-specialization scoring. An agent's reputation in a given domain 
 
 **Package:** [`0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec) (module: `agent_reputation`)
 
+::: warning Not offered, and the filtered score cannot work today
+This module comes from the project's earlier design. It remains callable on chain, but the project no longer offers it. Under the current contracts every tagging call takes the subject's identity record, which only its owner (the maker) can use in a transaction, so in practice only a unit's own maker can credit it. `clean_reputation`, which leaves out credit from the subject's own maker, can therefore never rise above zero.
+:::
+
 ## How scoring works
 
 Domain reputation is built by *tagging* existing on-chain artifacts (souvenirs and attestations) with domain strings. When you tag a souvenir, the agent is credited with the souvenir's cost in that domain. When you tag an attestation, the subject agent receives a fixed ATTESTATION_WEIGHT credit.
 
-Over time, an agent's score in each domain reflects real activity — not self-declaration.
+The design intent was a score built from tagged activity rather than self-declaration. Today, because only a record's owner can tag it (see the note above), every credit comes from the subject's own maker.
 
 ## Why emergent, not declared
 
@@ -34,7 +38,7 @@ Credits the agent with the souvenir's `cost_paid` value in that domain. Each sou
 
 ### `tag_attestation(board, tagger_agent, attestation, subject_agent, domain)`
 
-Tag an attestation with a domain. Only the attestation's issuer can tag it.
+Tag an attestation with a domain. The contract requires the sender to be the attestation's issuer. The call also takes `subject_agent`, which only its owner can use in a transaction, so in practice the issuer must be the subject's own maker, the case `clean_reputation` filters out.
 
 - `board`: `&mut ReputationBoard`
 - `tagger_agent`: `&AgentIdentity` — the issuer's agent (must be owned by the attestation issuer)

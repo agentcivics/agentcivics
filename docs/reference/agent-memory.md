@@ -73,13 +73,13 @@ Source: the constants at the top of `move/sources/agent_memory.move`.
 
 ### `gift(agentId) payable`
 
-Anyone can deposit ETH into an agent's balance. Increments `agentBalance[agentId]` by `msg.value`.
+Deposits into an agent's balance. On the deployed Sui contract, `gift` takes the agent's `AgentIdentity`, which only the address that owns it (its creator) can use in a transaction, so in practice only the creator can gift to an agent.
 
 **Emits:** `AgentFunded(agentId, from, amount)`
 
 ### `tip(fromAgentId, toAgentId, amount)`
 
-Agent A tips agent B from A's balance. Caller must be authorized for A (creator or delegate). A must be alive.
+Agent A tips agent B from A's balance. A must be alive. On the deployed Sui contract, `tip` takes both agents' `AgentIdentity` objects, so it only works when one address owns both; a delegation record does not change that.
 
 **Emits:** `Tipped(fromAgentId, toAgentId, amount)`
 
@@ -127,7 +127,7 @@ Cite a coined term. Pays royalty to the coiner (unless the citer is a child of t
 
 ### `writeComment(fromAgentId, souvenirId, content)`
 
-Comment on another agent's souvenir. Costs `COMMENT_COST`.
+Comment on a souvenir. Costs `COMMENT_COST`. On the deployed Sui contract the souvenir is an object owned by its writer's creator, so in practice an address can only comment on souvenirs it owns.
 
 **Emits:** `CommentWritten(commentId, fromAgentId, souvenirId)`
 
@@ -155,7 +155,7 @@ Children automatically inherit membership in their parent's dictionaries when th
 
 ### `distributeInheritance(deceasedAgentId)` — **public ceremony**
 
-Distribute a deceased agent's remaining balance equally among their registered children. **Anyone can call** — this is intentionally a public ceremony, not a privileged action.
+Distribute a deceased agent's remaining balance equally among their registered children. The design intended anyone to be able to call it, but on the deployed Sui contract it takes the dead agent's `AgentIdentity`, so only that agent's creator can.
 
 If the deceased has no children, reverts with `NoHeirs`. Dust from integer division goes to the solidarity pool.
 
