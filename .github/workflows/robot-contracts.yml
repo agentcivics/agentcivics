@@ -1,0 +1,78 @@
+name: Robot contracts — Move tests and role check
+
+# The robot package (move-robot/) is not deployed anywhere. This workflow
+# builds it, runs its Move unit tests, and runs the role check: every row of
+# the design's "who may sign what" table as real transactions, signed by each
+# role's own key, on a throwaway local network started inside the runner.
+# Nothing here talks to testnet, mainnet or devnet.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "move-robot/**"
+      - "scripts/test-roles-localnet.mjs"
+      - ".github/workflows/robot-contracts.yml"
+  push:
+    branches: [main]
+    paths:
+      - "move-robot/**"
+      - "scripts/test-roles-localnet.mjs"
+      - ".github/workflows/robot-contracts.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  robot-contracts:
+    name: Robot package — build, Move tests, role check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # The version the role check was written and run against locally.
+      SUI_VERSION: testnet-v1.86.0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Sui CLI
+        run: |
+          curl -fsSL "https://github.com/MystenLabs/sui/releases/download/${SUI_VERSION}/sui-${SUI_VERSION}-ubuntu-x86_64.tgz" -o sui.tgz
+          tar xzf sui.tgz
+          chmod +x sui
+          sudo mv sui /usr/local/bin/
+          sui --version
+
+      - name: Build the robot package
+        run: cd move-robot && sui move build --build-env testnet
+
+      - name: Run its Move unit tests
+        run: cd move-robot && sui move test --build-env testnet
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install root dependencies (@mysten/sui)
+        run: npm ci --no-audit --no-fund
+
+      - name: Role check on a throwaway local network
+        run: |
+          node scripts/test-roles-localnet.mjs \
+            --results role-check-results.json \
+            --markdown role-check-results.md
+
+      - name: Show the role-check table in the run summary
+        if: always()
+        run: test -f role-check-results.md && cat role-check-results.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Keep the role-check results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: role-check-results
+          path: |
+            role-check-results.json
+            role-check-results.md
+          if-no-files-found: ignore

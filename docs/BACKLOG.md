@@ -134,6 +134,18 @@ same decision.
 
 ---
 
+### 2.4 — Robot contracts: in source, not deployed
+
+`move-robot/` holds the robot contracts (parties, models and units,
+certifications and permits, firmware releases, declined-action records,
+decommissioning) with Move tests and a role check that runs on a throwaway
+local network (`node scripts/test-roles-localnet.mjs`). **The package is not
+deployed anywhere**, and no client calls it. Deploying it, and pointing the MCP
+server, the hosted endpoint and the app at it, are separate decisions still to
+be made. See [`move-robot/README.md`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/README.md).
+
+---
+
 ## 3. Known traps
 
 ### 3.1 — The drift check does not cover prose

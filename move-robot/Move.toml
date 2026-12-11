@@ -1,0 +1,9 @@
+[package]
+name = "AgentCivicsRobot"
+edition = "2024"
+
+# The Sui framework, MoveStdlib and the system packages are implicit
+# dependencies since Sui 1.45, so none are listed here.
+
+[addresses]
+robot_registry = "0x0"
