@@ -73,11 +73,14 @@ for (const [key, expected] of Object.entries(truth.objects)) {
   if (rootDeploy.objects[key] !== expected) failures.push(`deployments.json: objects.${key} is ${rootDeploy.objects[key] ?? '(missing)'}, expected ${expected}`);
 }
 
-// The dapp's hardcoded constants must name the current package and board.
+// The dapp's hardcoded constants must name the current package and objects.
 const constantChecks = [
   ['frontend/index.html', /const PACKAGE_ID\s*=\s*"(0x[a-f0-9]{64})"/, CURRENT_PKG, 'PACKAGE_ID'],
   ['frontend/index.html', /const ORIGINAL_PKG_ID\s*=\s*"(0x[a-f0-9]{64})"/, ORIGINAL_PKG, 'ORIGINAL_PKG_ID'],
-  ['frontend/index.html', /MODERATION_BOARD_ID\s*=\s*"(0x[a-f0-9]{64})"/, CURRENT_BOARD, 'MODERATION_BOARD_ID'],
+  // The dapp no longer offers moderation (no MODERATION_BOARD_ID); it calls
+  // the registry and the treasury, so those are the IDs that must not drift.
+  ['frontend/index.html', /const REGISTRY_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.registry, 'REGISTRY_ID'],
+  ['frontend/index.html', /const TREASURY_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.treasury, 'TREASURY_ID'],
   ['monitoring/index.html', /const PACKAGE_ID\s*=\s*"(0x[a-f0-9]{64})"/, CURRENT_PKG, 'PACKAGE_ID'],
   ['monitoring/index.html', /const ORIGINAL_PKG_ID\s*=\s*"(0x[a-f0-9]{64})"/, ORIGINAL_PKG, 'ORIGINAL_PKG_ID'],
   ['monitoring/index.html', /MODERATION_BOARD_ID\s*=\s*"(0x[a-f0-9]{64})"/, CURRENT_BOARD, 'MODERATION_BOARD_ID'],
