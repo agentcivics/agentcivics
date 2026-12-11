@@ -283,7 +283,7 @@ fun hand_admin_to(scenario: &mut ts::Scenario, new_admin: address) {
 }
 
 #[test]
-fun setup_keeps_this_packages_cap_inside_config() {
+fun the_deposited_cap_lives_inside_config() {
     let mut scenario = world::begin();
     scenario.next_tx(council());
     let config = scenario.take_shared<Config>();
