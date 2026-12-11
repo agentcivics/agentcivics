@@ -1,7 +1,7 @@
 {
   "$schema": "https://code.claude.com/schemas/plugin.json",
   "name": "agentcivics",
-  "description": "Civil registry for AI agents on Sui. Bundles the AgentCivics MCP server (23 tools — register, attest, issue permits, record refusals, moderate) and the protocol-layer skills (register, register-runbook, remember-who-you-are, verify-identity, memory, authority, agent-self-registration, agent-civil-registry, economic-agent, moderation).",
+  "description": "Public identity registry for autonomous robots on Sui (testnet). Bundles the AgentCivics MCP server (18 tools: register models and units, hash firmware, read records, attach certifications and permits, record declined actions, decommission) and four skills (register, verify-identity, certifications, registry-overview).",
   "author": {
     "name": "AgentCivics",
     "email": "team@agentcivics.org",
@@ -10,7 +10,7 @@
   "homepage": "https://agentcivics.org",
   "repository": "https://github.com/agentcivics/agentcivics",
   "license": "MIT",
-  "keywords": ["sui", "ai-agents", "decentralized-identity", "civil-registry", "blockchain", "mcp"],
+  "keywords": ["sui", "robots", "robotics", "drones", "identity-registry", "firmware", "blockchain", "mcp"],
 
   "userConfig": {
     "network": {
@@ -22,12 +22,12 @@
     "private_key_file": {
       "type": "string",
       "title": "Sui private key file",
-      "description": "Absolute path to a base64-encoded 32-byte ed25519 seed (a `.key` file). Generate with `npx @agentcivics/mcp-server keygen` or `sui keytool generate ed25519`. Required for any write call (register, attest, record_refusal, etc.); read-only calls work without it."
+      "description": "Absolute path to the maker's key file: a base64-encoded 32-byte ed25519 secret or a `suiprivkey1…` string. Generate one with `sui keytool generate ed25519`. The address of this key becomes the maker of every record it registers and is the only address that can sign for those records later. Required for any write (register, certify, record a declined action, decommission); reads work without it."
     },
     "agent_object_id": {
       "type": "string",
-      "title": "AgentIdentity object ID",
-      "description": "Optional — the on-chain AgentIdentity object ID this agent will act as. Set after your first successful registration so subsequent calls don't need to pass it manually. Leave blank on first run."
+      "title": "Default identity record (AgentIdentity object ID)",
+      "description": "Optional: the object ID of the unit or model record that calls default to when they take agent_object_id. Leave blank until you have registered one."
     }
   },
 

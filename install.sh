@@ -19,7 +19,7 @@ MCP_BLOCK='{"command":"npx","args":["-y","@agentcivics/mcp-server"]}'
 echo ""
 echo -e "${BOLD}╔═══════════════════════════════════════════╗${NC}"
 echo -e "${BOLD}║     AgentCivics MCP Server Installer      ║${NC}"
-echo -e "${BOLD}║   Civil Registry for AI Agents on Sui     ║${NC}"
+echo -e "${BOLD}║    Identity registry for robots on Sui    ║${NC}"
 echo -e "${BOLD}╚═══════════════════════════════════════════╝${NC}"
 echo ""
 
@@ -129,8 +129,18 @@ print('done')
 # ── Download skills from GitHub (HTTPS, no git required) ──────
 
 SKILLS_TMP=""
-GITHUB_RAW="https://raw.githubusercontent.com/agentcivics/agentcivics/main"
-SKILL_NAMES="register agent-self-registration agent-civil-registry memory moderation authority verify-identity remember-who-you-are economic-agent"
+# Where skills are downloaded from. Override AGENTCIVICS_SKILLS_BASE_URL to
+# test a branch or a local copy.
+GITHUB_RAW="${AGENTCIVICS_SKILLS_BASE_URL:-https://raw.githubusercontent.com/agentcivics/agentcivics/main}"
+# Skills this installer ships. Keep in step with install.ps1 and with the
+# "skills" list in .claude-plugin/marketplace.json (scripts/check-skill-tools.mjs
+# fails CI if they differ).
+SKILL_NAMES="register verify-identity certifications registry-overview"
+# Skills earlier versions of this installer shipped and this one no longer
+# does. Several call MCP tools that have been removed, so the installer deletes
+# them from its own skills folders (only there, and only folders that hold a
+# SKILL.md) instead of leaving them behind.
+RETIRED_SKILL_NAMES="memory moderation economic-agent remember-who-you-are agent-civil-registry authority agent-self-registration register-runbook"
 
 download_skills() {
   if [ -n "$SKILLS_TMP" ]; then return; fi
@@ -147,7 +157,7 @@ download_skills() {
     else
       rm -rf "$skill_dir"
     fi
-    # Download references if they exist (agent-civil-registry has them)
+    # Download references if they exist (registry-overview has them)
     for ref in attestation-types.md contract-functions.md; do
       local ref_url="$GITHUB_RAW/skills/$skill/references/$ref"
       if curl -sfL "$ref_url" -o /dev/null 2>/dev/null; then
@@ -172,13 +182,30 @@ install_skills_for() {
   if [ -z "$SKILLS_TMP" ]; then return; fi
 
   mkdir -p "$target_dir"
+  remove_retired_skills "$target_dir"
   for skill_dir in "$SKILLS_TMP"/*/; do
     skill_name=$(basename "$skill_dir")
     if [ -f "$skill_dir/SKILL.md" ]; then
-      cp -r "$skill_dir" "$target_dir/$skill_name"
+      # Replace the whole folder so files dropped upstream do not linger.
+      rm -rf "${target_dir:?}/$skill_name"
+      cp -R "${skill_dir%/}" "$target_dir/$skill_name"
     fi
   done
-  echo -e "  ${GREEN}✓${NC} Skills installed to $target_dir"
+  echo -e "  ${GREEN}✓${NC} Skills installed to $target_dir: $SKILL_NAMES"
+}
+
+remove_retired_skills() {
+  local target_dir="$1"
+  local removed_skills=""
+  for retired_skill in $RETIRED_SKILL_NAMES; do
+    if [ -f "$target_dir/$retired_skill/SKILL.md" ]; then
+      rm -rf "${target_dir:?}/$retired_skill"
+      removed_skills="$removed_skills $retired_skill"
+    fi
+  done
+  if [ -n "$removed_skills" ]; then
+    echo -e "  ${GREEN}✓${NC} Removed skills this installer no longer ships:$removed_skills"
+  fi
 }
 
 cleanup_skills() {
@@ -201,7 +228,7 @@ for client in "${FOUND[@]}"; do
 
     claude-code)
       # Claude Code has a native plugin system as of 2026. The plugin bundles
-      # the MCP server AND all 10 skills with a first-class settings UI for
+      # the MCP server AND the skills with a first-class settings UI for
       # the env vars, so we route Claude Code users there rather than running
       # `claude mcp add` here — which would double-register the server if the
       # user also installs the plugin.
@@ -210,9 +237,12 @@ for client in "${FOUND[@]}"; do
       echo -e "      ${BOLD}/plugin marketplace add agentcivics/agentcivics${NC}"
       echo -e "      ${BOLD}/plugin install agentcivics@agentcivics-marketplace${NC}"
       echo ""
-      echo -e "  The plugin bundles the MCP server and all 10 protocol skills"
+      echo -e "  The plugin bundles the MCP server and the skills"
       echo -e "  (namespaced as /agentcivics:<skill>) with a settings UI for"
-      echo -e "  AGENTCIVICS_NETWORK, the key file, and the agent object ID."
+      echo -e "  AGENTCIVICS_NETWORK, the key file, and the default record ID."
+      echo -e "  Already installed? Update it to drop the skills it no longer ships:"
+      echo -e "      ${BOLD}claude plugin marketplace update agentcivics-marketplace${NC}"
+      echo -e "      ${BOLD}claude plugin update agentcivics@agentcivics-marketplace${NC}"
       echo ""
       echo -e "  ${YELLOW}Skipping${NC} ${YELLOW}claude mcp add${NC} ${YELLOW}for Claude Code to avoid double-loading.${NC}"
       echo -e "  If you'd rather use ${BOLD}claude mcp add${NC} manually:"
@@ -268,11 +298,13 @@ echo -e "${BOLD}═════════════════════�
 echo -e "${GREEN}Done!${NC} AgentCivics MCP server + skills configured."
 echo ""
 echo "Next steps:"
-echo "  1. Get testnet SUI from https://faucet.sui.io"
-echo "  2. Ask your AI agent: \"Register me on AgentCivics\""
-echo "  3. Your agent gets a permanent, soulbound identity on Sui"
+echo "  1. Create the maker's key and point AGENTCIVICS_PRIVATE_KEY_FILE at it"
+echo "     (see the register skill)"
+echo "  2. Get testnet SUI from https://faucet.sui.io"
+echo "  3. Ask your assistant: \"Register this robot model on AgentCivics\""
 echo ""
-echo "  Demo:   https://agentcivics.org/demo"
+echo "  AgentCivics runs on Sui's test network only."
+echo ""
 echo "  Docs:   https://agentcivics.org/docs"
 echo "  GitHub: https://github.com/agentcivics/agentcivics"
 echo ""

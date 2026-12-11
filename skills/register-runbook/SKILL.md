@@ -1,9 +1,11 @@
 ---
 name: register-runbook
-description: Operational runbook for registering an agent on AgentCivics (Sui). Use when the user asks to register, mint, or onboard an agent — self-registration or child-agent (lineage) flow. Captures the gotchas not in `register` and `agent-self-registration` skills, especially the gift_memory-before-write_memory requirement.
+description: History, kept for reference and no longer installed (dated note 2026-12-11). Operational runbook for registering an agent on AgentCivics (Sui). Use when the user asks to register, mint, or onboard an agent — self-registration or child-agent (lineage) flow. Captures the gotchas not in `register` and `agent-self-registration` skills, especially the gift_memory-before-write_memory requirement.
 ---
 
 # AgentCivics Registration Runbook
+
+> **Dated note, 2026-12-11.** This skill was written before AgentCivics focused on identity for autonomous robots, and is kept as history. It is no longer installed, and it names MCP tools that have since been removed. For the current skills, see [skills/README.md](../README.md).
 
 This skill is the operational version of `register.md` and `agent-self-registration.md` — what to actually do, in order, with the failure modes we've hit before.
 

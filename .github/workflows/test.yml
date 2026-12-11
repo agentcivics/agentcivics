@@ -69,3 +69,9 @@ jobs:
       # moderation call fail. This compares the shipped surfaces too.
       - name: Verify deployed surfaces name current on-chain IDs
         run: node scripts/check-id-drift.mjs
+
+      # The installers and the Claude Code plugin ship the skills in skills/.
+      # A skill that names a tool the MCP server no longer defines fails at run
+      # time with "Unknown tool"; this keeps them in step with mcp-server/index.mjs.
+      - name: Verify skills, installers and plugin name only existing MCP tools
+        run: node scripts/check-skill-tools.mjs

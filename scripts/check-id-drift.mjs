@@ -44,9 +44,8 @@ const SURFACES = [
   'docs/guides/deploy.md', 'docs/guides/verify-contracts.md', 'docs/guides/getting-started-for-dummies.md',
   'docs/reference/agent-registry.md', 'docs/reference/agent-memory.md',
   'docs/reference/agent-reputation.md', 'docs/reference/agent-moderation.md',
-  'skills/README.md', 'skills/register/SKILL.md', 'skills/authority/SKILL.md',
-  'skills/moderation/SKILL.md', 'skills/verify-identity/SKILL.md',
-  'skills/remember-who-you-are/SKILL.md', 'skills/agent-civil-registry/SKILL.md',
+  'skills/README.md', 'skills/register/SKILL.md', 'skills/certifications/SKILL.md',
+  'skills/verify-identity/SKILL.md', 'skills/registry-overview/SKILL.md',
 ];
 
 const failures = [];
