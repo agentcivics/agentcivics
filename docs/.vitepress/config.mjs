@@ -284,7 +284,7 @@ export default defineConfig({
             { text: "Contributing", link: "/contributing" },
             { text: "Security audit", link: "/security" },
             { text: "Privacy", link: "/privacy" },
-            { text: "EU AI Act & GDPR alignment", link: "/compliance" },
+            { text: "Compliance notes", link: "/compliance" },
             { text: "Strict §5 pre-commitment", link: "/experiments/strict-section-5" },
             { text: "Mainnet pre-commitment", link: "/governance/mainnet-pre-commitment" },
           ],
