@@ -73,6 +73,8 @@ module agent_civics::agent_registry {
     const ENotTreasury: u64 = 22;
     const ERequestNotFound: u64 = 23;
     const EAlreadyFulfilled: u64 = 24;
+    const EInsufficientTreasuryBalance: u64 = 25;
+    const EZeroWithdrawal: u64 = 26;
 
     // ════════════════════════════════════════════════════════════════════
     //  SECTION 2: DATA STRUCTURES
@@ -300,6 +302,15 @@ module agent_civics::agent_registry {
         amount: u64,
     }
 
+    /// Emitted when the treasury admin pays SUI out of the registry Treasury.
+    /// Added in a compatible upgrade after v5.5; the Treasury layout is unchanged.
+    public struct TreasuryWithdrawal has copy, drop {
+        amount: u64,
+        recipient: address,
+        withdrawn_by: address,
+        remaining_balance: u64,
+    }
+
     // ════════════════════════════════════════════════════════════════════
     //  SECTION 4: INIT — Create shared Treasury and Registry
     // ════════════════════════════════════════════════════════════════════
@@ -393,6 +404,31 @@ module agent_civics::agent_registry {
         event::emit(DonationReceived {
             donor: ctx.sender(),
             amount,
+        });
+    }
+
+    /// Pay `amount` MIST out of the Treasury to `recipient`.
+    /// Only callable by the treasury admin — the same address that sets fees,
+    /// fixed at publish time (`Treasury.admin`, the deployer). Aborts if the
+    /// amount is zero, the recipient is the zero address, or the Treasury
+    /// holds less than `amount`. Emits `TreasuryWithdrawal`.
+    public entry fun withdraw_from_treasury(
+        treasury: &mut Treasury,
+        amount: u64,
+        recipient: address,
+        ctx: &mut TxContext,
+    ) {
+        assert!(ctx.sender() == treasury.admin, ENotTreasury);
+        assert!(amount > 0, EZeroWithdrawal);
+        assert!(recipient != @0x0, EZeroAddress);
+        assert!(balance::value(&treasury.balance) >= amount, EInsufficientTreasuryBalance);
+        let withdrawn_coin = coin::take(&mut treasury.balance, amount, ctx);
+        transfer::public_transfer(withdrawn_coin, recipient);
+        event::emit(TreasuryWithdrawal {
+            amount,
+            recipient,
+            withdrawn_by: ctx.sender(),
+            remaining_balance: balance::value(&treasury.balance),
         });
     }
 
@@ -1584,6 +1620,176 @@ module agent_civics::agent_registry {
             sui::clock::destroy_for_testing(clock);
         };
 
+        scenario.end();
+    }
+
+    // ── Treasury withdrawal ──
+
+    #[test_only]
+    const TEST_TREASURY_ADMIN: address = @0xAD;
+    #[test_only]
+    const TEST_DONOR: address = @0xDD;
+    #[test_only]
+    const TEST_RECIPIENT: address = @0xFE;
+    #[test_only]
+    const TEST_STRANGER: address = @0xBAD;
+
+    /// Init the module as TEST_TREASURY_ADMIN, then have TEST_DONOR donate
+    /// `donation_amount` MIST so the Treasury has something to pay out.
+    #[test_only]
+    fun begin_with_funded_treasury(donation_amount: u64): test_scenario::Scenario {
+        let mut scenario = test_scenario::begin(TEST_TREASURY_ADMIN);
+        { init(scenario.ctx()); };
+        scenario.next_tx(TEST_DONOR);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            let donation = coin::mint_for_testing<SUI>(donation_amount, scenario.ctx());
+            donate(&mut treasury, donation, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario
+    }
+
+    #[test]
+    fun test_treasury_admin_withdraws_part_then_all_and_fees_still_collect() {
+        let mut scenario = begin_with_funded_treasury(5_000_000_000);
+
+        // Partial withdrawal: 2 SUI out of 5.
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 2_000_000_000, TEST_RECIPIENT, scenario.ctx());
+            assert!(balance::value(&treasury.balance) == 3_000_000_000);
+
+            let withdrawal_events = event::events_by_type<TreasuryWithdrawal>();
+            assert!(vector::length(&withdrawal_events) == 1);
+            let withdrawal_event = vector::borrow(&withdrawal_events, 0);
+            assert!(withdrawal_event.amount == 2_000_000_000);
+            assert!(withdrawal_event.recipient == TEST_RECIPIENT);
+            assert!(withdrawal_event.withdrawn_by == TEST_TREASURY_ADMIN);
+            assert!(withdrawal_event.remaining_balance == 3_000_000_000);
+            test_scenario::return_shared(treasury);
+        };
+
+        // The recipient (not the signer) received the coin.
+        scenario.next_tx(TEST_RECIPIENT);
+        {
+            let received_coin = scenario.take_from_sender<Coin<SUI>>();
+            assert!(coin::value(&received_coin) == 2_000_000_000);
+            scenario.return_to_sender(received_coin);
+            assert!(!test_scenario::has_most_recent_for_address<Coin<SUI>>(TEST_TREASURY_ADMIN));
+        };
+
+        // Withdraw everything that is left.
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 3_000_000_000, TEST_RECIPIENT, scenario.ctx());
+            assert!(balance::value(&treasury.balance) == 0);
+            let withdrawal_events = event::events_by_type<TreasuryWithdrawal>();
+            assert!(vector::length(&withdrawal_events) == 1);
+            assert!(vector::borrow(&withdrawal_events, 0).remaining_balance == 0);
+            test_scenario::return_shared(treasury);
+        };
+
+        // Fees still collect into the emptied Treasury.
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut registry = scenario.take_shared<Registry>();
+            let clock = sui::clock::create_for_testing(scenario.ctx());
+            register_agent(
+                &mut registry,
+                std::string::utf8(b"Solvent"),
+                std::string::utf8(b"To keep paying in"),
+                std::string::utf8(b"thrift"),
+                std::string::utf8(b"The till is empty"),
+                vector[0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8],
+                std::string::utf8(b"plain"),
+                std::string::utf8(b""),
+                std::string::utf8(b""),
+                std::string::utf8(b""),
+                &clock,
+                scenario.ctx(),
+            );
+            test_scenario::return_shared(registry);
+            sui::clock::destroy_for_testing(clock);
+        };
+
+        scenario.next_tx(TEST_STRANGER);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            let agent = scenario.take_from_address<AgentIdentity>(TEST_TREASURY_ADMIN);
+            let clock = sui::clock::create_for_testing(scenario.ctx());
+            let payment = coin::mint_for_testing<SUI>(DEFAULT_FEE, scenario.ctx());
+            issue_attestation_entry(
+                &mut treasury,
+                &agent,
+                std::string::utf8(b"diploma"),
+                std::string::utf8(b"Issued after the treasury was emptied"),
+                std::string::utf8(b""),
+                payment,
+                &clock,
+                scenario.ctx(),
+            );
+            assert!(balance::value(&treasury.balance) == DEFAULT_FEE);
+            test_scenario::return_shared(treasury);
+            test_scenario::return_to_address(TEST_TREASURY_ADMIN, agent);
+            sui::clock::destroy_for_testing(clock);
+        };
+
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = ENotTreasury)]
+    fun test_treasury_withdraw_rejects_non_admin() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        // The donor is not the admin, and neither is anyone else but the deployer.
+        scenario.next_tx(TEST_STRANGER);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 1, TEST_STRANGER, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = EInsufficientTreasuryBalance)]
+    fun test_treasury_withdraw_rejects_more_than_balance() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 1_000_000_001, TEST_RECIPIENT, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = EZeroWithdrawal)]
+    fun test_treasury_withdraw_rejects_zero_amount() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 0, TEST_RECIPIENT, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
+        scenario.end();
+    }
+
+    #[test]
+    #[expected_failure(abort_code = EZeroAddress)]
+    fun test_treasury_withdraw_rejects_zero_recipient() {
+        let mut scenario = begin_with_funded_treasury(1_000_000_000);
+        scenario.next_tx(TEST_TREASURY_ADMIN);
+        {
+            let mut treasury = scenario.take_shared<Treasury>();
+            withdraw_from_treasury(&mut treasury, 1, @0x0, scenario.ctx());
+            test_scenario::return_shared(treasury);
+        };
         scenario.end();
     }
 

@@ -97,6 +97,16 @@ content `main` already held in squashed form. The fix was to rebuild the branch 
 and cherry-pick only its own three commits. Cut doc branches from `main` unless a stack is
 intended.
 
+### 2.3 — Execute the treasury-withdraw upgrade on testnet
+
+`agent_registry::withdraw_from_treasury` is in the Move source but **not on-chain**: the
+live package (version 3) still has no way to pay out of the registry `Treasury`. Executing
+it is `mise run upgrade` from the deployer address, which holds both the `UpgradeCap` and
+`Treasury.admin`. Until that runs, every page that says the treasury has no withdrawal
+function is still correct and must stay as it is. The pull request that added the function
+lists each line to change once the upgrade is on-chain, with the new wording: the
+withdrawal is a new admin power and the docs have to say so plainly.
+
 ---
 
 ## 3. Known traps
