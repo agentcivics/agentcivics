@@ -1,0 +1,26 @@
+{
+  "note": "The tool list of the @agentcivics/mcp-server version on npm, which the skills, installers and plugin files install. scripts/check-skill-tools.mjs checks those files against this list, not against mcp-server/index.mjs, until the version in the source is published. Publishing that version means rewriting skills/, install.sh, install.ps1 and .claude-plugin/ and replacing or deleting this file in the same change.",
+  "package": "@agentcivics/mcp-server",
+  "version": "3.0.0",
+  "source": "npm pack @agentcivics/mcp-server@3.0.0, TOOLS in package/index.mjs (read on 2026-12-11)",
+  "tools": [
+    "agentcivics_confirm",
+    "agentcivics_register",
+    "agentcivics_register_with_parent",
+    "agentcivics_identity_status",
+    "agentcivics_check_name_availability",
+    "agentcivics_hash_firmware",
+    "agentcivics_read_identity",
+    "agentcivics_get_agent",
+    "agentcivics_update_agent",
+    "agentcivics_set_wallet",
+    "agentcivics_total_agents",
+    "agentcivics_lookup_by_creator",
+    "agentcivics_donate",
+    "agentcivics_record_refusal",
+    "agentcivics_list_refusals",
+    "agentcivics_issue_attestation",
+    "agentcivics_issue_permit",
+    "agentcivics_declare_death"
+  ]
+}

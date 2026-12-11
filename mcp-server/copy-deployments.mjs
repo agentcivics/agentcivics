@@ -13,12 +13,19 @@
  * AGENTCIVICS_ROBOT_DEPLOYMENT_FILE, never bundled: devnet wipes without
  * warning, and a localnet exists only on the machine that started it.
  *
+ * Before publishing a new version: publishing 4.0.0 means rewriting skills/,
+ * install.sh, install.ps1 and .claude-plugin/ for its tools and replacing or
+ * deleting mcp-server/published-tools.json in the same change.
+ * scripts/check-skill-tools.mjs checks the public files against that snapshot
+ * of the published version; run by `npm publish`, this hook refuses while the
+ * snapshot still describes another version than the one being published.
+ *
  * Run by `npm publish` (prepublishOnly), it refuses to go on without the robot
  * record: a 4.x package without it could only answer that the robot
  * contracts are not published. Run by hand or in CI, the robot record is
  * optional, because it does not exist until the council publishes.
  */
-import { copyFileSync, existsSync } from 'fs';
+import { copyFileSync, existsSync, readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -26,6 +33,16 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const moveDir = resolve(__dirname, '..', 'move');
 const robotRecord = resolve(__dirname, '..', 'move-robot', 'deployments.testnet.json');
 const publishing = process.env.npm_lifecycle_event === 'prepublishOnly';
+
+const snapshotPath = resolve(__dirname, 'published-tools.json');
+if (publishing && existsSync(snapshotPath)) {
+  const snapshotVersion = JSON.parse(readFileSync(snapshotPath, 'utf8')).version;
+  const publishingVersion = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')).version;
+  if (snapshotVersion !== publishingVersion) {
+    console.error(`copy-deployments: mcp-server/published-tools.json still describes ${snapshotVersion}. Publishing ${publishingVersion} means rewriting skills/, install.sh, install.ps1 and .claude-plugin/ for its tools and replacing or deleting that snapshot in the same change.`);
+    process.exit(1);
+  }
+}
 
 let copied = 0;
 for (const fileName of ['deployments.json', 'deployments.testnet.json']) {
