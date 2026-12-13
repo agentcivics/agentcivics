@@ -648,11 +648,18 @@ async function main() {
   // Bypassing the tool: submit the fully signed bytes to network B directly.
   const combined = MultiSigPublicKey.fromPublicKeys({ threshold: 2, publicKeys: councilMembers.map((member) => ({ publicKey: publicKeyFromSuiBytes(publicKeys.get(member.name)), weight: 1 })) })
     .combinePartialSignatures(feeOneSignatures.map((path) => JSON.parse(readFileSync(path, 'utf8')).signature));
+  // The node may have closed the client's idle connection (the address-balance
+  // section used it earlier), so a failed fetch is retried; the network's answer is not.
   let replayOutcome = 'executed';
-  try {
-    await networkB.client.core.executeTransaction({ transaction: fromBase64(feeOneEnvelope.transactionBytes), signatures: [combined] });
-  } catch (error) {
-    replayOutcome = decodeURIComponent(error.message ?? String(error));
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    try {
+      await networkB.client.core.executeTransaction({ transaction: fromBase64(feeOneEnvelope.transactionBytes), signatures: [combined] });
+      replayOutcome = 'executed';
+    } catch (error) {
+      replayOutcome = decodeURIComponent(error.message ?? String(error));
+    }
+    if (replayOutcome !== 'fetch failed') break;
+    await sleep(1000);
   }
   expectFact('Refusals', 'the fully signed bytes, sent to network B without the tool, are rejected by network B', /chain ID|does not match network chain/i.test(replayOutcome), replayOutcome.slice(0, 300));
   expectTool('Set a fee', 'execute the fee on network A', memberOne, ['execute', feeOne.envelopePath, ...onA, ...feeArguments(2_000_000)(memberOne), ...feeOneSignatures.flatMap((path) => ['--signature', path])], { says: 'Executed set-fee' });
