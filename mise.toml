@@ -129,7 +129,7 @@ description = "Bundle latest move/deployments*.json into the mcp-server source. 
 run = "node mcp-server/copy-deployments.mjs"
 
 [tasks.generate-state]
-description = "Regenerate docs/state.md from move/deployments*.json — the single source of truth on current on-chain state (package IDs, shared objects, deploy dates). `mise run deploy` regenerates this automatically; run it manually after editing the JSONs by hand. Pass --check to fail (exit 1) if state.md is out of sync with the JSONs — wire this into CI to catch stale checked-in state."
+description = "Regenerate docs/state.md from move/deployments*.json (test-period package) and move-robot/deployments.testnet.json (robot package, the council's public record) — the single source of truth on current on-chain state (package IDs, shared objects, deploy dates). `mise run deploy` regenerates this automatically; run it manually after editing the JSONs by hand. Pass --check to fail (exit 1) if state.md is out of sync with the JSONs — wire this into CI to catch stale checked-in state."
 run = "node scripts/generate-state.mjs"
 
 [tasks.mcp-dev]

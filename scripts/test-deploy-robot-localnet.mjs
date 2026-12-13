@@ -285,14 +285,23 @@ const repositoryStatusBefore = execFileSync('git', ['status', '--porcelain', '--
 function expectRulesCheck(description, packageDirectory, { exit, says, script = RULES_CHECK }) {
   const completed = spawnSync('node', [script, '--package-dir', packageDirectory], { cwd: REPOSITORY_ROOT, encoding: 'utf8' });
   const output = `${completed.stdout}${completed.stderr}`;
-  const passed = completed.status === exit && output.includes(says);
+  const acceptedPhrases = [].concat(says);
+  const passed = completed.status === exit && acceptedPhrases.some((phrase) => output.includes(phrase));
   results.push({ section: 'Upgrade rules', description, runBy: 'CI check', expected: exit === 0 ? 'pass' : 'fail', outcome: completed.status === 0 ? 'pass' : `fail (exit ${completed.status})`, passed, detail: output.trim() });
   console.log(`${passed ? 'PASS' : 'FAIL'}  Upgrade rules | ${description}${passed ? '' : `\n${output}`}`);
 }
 
 /** The two checks of scripts/check-robot-upgrade-rules.mjs, on copies of the package. No network. */
 function upgradeRuleRows() {
-  expectRulesCheck('the package as merged: both checks pass, nothing published yet', PACKAGE_DIRECTORY, { exit: 0, says: 'Nothing is published yet' });
+  // The package as merged passes against the council's published record
+  // (move-robot/deployments.testnet.json): either the same sources as the
+  // published commit, or, in an upgrade, a VERSION above the published one.
+  // "Nothing is published yet" is not accepted: the record is in the
+  // repository, so that answer would mean the check stopped reading it.
+  expectRulesCheck('the package as merged: both checks pass against the published record', PACKAGE_DIRECTORY, {
+    exit: 0,
+    says: ['The sources are those of the published version', 'is above the last published version'],
+  });
   expectRulesCheck('commit_upgrade changed', packageVersion('rules-commit-changed', 1, '', { changeCommitUpgrade: true }), { exit: 1, says: 'commit_upgrade changed' });
   expectRulesCheck('assert_admin changed', packageVersion('rules-admin-changed', 1, '', { changeAssertAdmin: true }), { exit: 1, says: 'assert_admin changed' });
   const headCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPOSITORY_ROOT, encoding: 'utf8' }).trim();
@@ -315,8 +324,13 @@ function upgradeRuleRows() {
   const checkSource = readFileSync(RULES_CHECK, 'utf8');
   const fixedReading = '    const { attributes, rest, hasStringLiteral } = leadingAttributes(text);';
   if (!checkSource.includes(fixedReading)) throw new Error('test bug: the attribute reading in the check changed; update the fix-off copy');
+  // The copy lives outside the repository, so it is pointed back at this
+  // checkout: the VERSION rule compares the sources with the published commit
+  // through git, which needs the real repository.
+  const repositoryRootLine = "const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');";
+  if (!checkSource.includes(repositoryRootLine)) throw new Error('test bug: the check finds its repository differently; update the fix-off copy');
   const fixOffCheck = at('check-robot-upgrade-rules.fix-off.mjs');
-  writeFileSync(fixOffCheck, checkSource.replace(fixedReading, [
+  writeFileSync(fixOffCheck, checkSource.replace(repositoryRootLine, `const REPOSITORY_ROOT = ${JSON.stringify(REPOSITORY_ROOT)};`).replace(fixedReading, [
     '    const attributes = [];',
     '    let rest = text;',
     '    const hasStringLiteral = false;',

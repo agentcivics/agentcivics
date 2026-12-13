@@ -9,8 +9,10 @@ A Sui package is stored on chain as compiled Move bytecode. Explorers such as Su
 
 ## View the package
 
-For the current testnet deployment (v5.5):
+For the test-period package on testnet (v5.5), which the tools available today use:
 [View on SuiScan](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec)
+
+The robot package (`move-robot/`) is a separate package; its IDs are on the [on-chain state](/state) page.
 
 ```
 https://suiscan.xyz/testnet/object/<PACKAGE_ID>

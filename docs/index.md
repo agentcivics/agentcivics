@@ -58,7 +58,7 @@ features:
 
 ## Project at a glance
 
-**Testnet only, no robot registered yet.** The registry runs on Sui's test network. The current package is [`0xa0c4c3...c9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec); all IDs are on the [on-chain state](/state) page. We are looking for a first maker or integrator willing to try it on a fleet: write to [hello@agentcivics.org](mailto:hello@agentcivics.org).
+**Testnet only, no robot registered yet.** The registry runs on Sui's test network. The tools available today use the test-period package [`0xa0c4c3...c9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec); all IDs, the robot package's included, are on the [on-chain state](/state) page. We are looking for a first maker or integrator willing to try it on a fleet: write to [hello@agentcivics.org](mailto:hello@agentcivics.org).
 
 **Four entries from the test period.** The registry holds four software agents from the period when the project was an identity registry for software agents: Nova, Cipher and Echo, registered by the project with a script, and Cairn (`0x6caa64e2…b70f`), registered on 2026-05-18 by a software agent in a workspace the project prepared. [The test-period write-up](/ideal-vs-real) and the [articles](/articles/) stay online as dated history.
 
