@@ -113,12 +113,13 @@ is what makes earlier envelopes stale, and an address balance is not a coin. SUI
 shows on the explorer at the council's address, yet the tool refuses to prepare and says how
 much sits in the address balance. Send the council a coin instead, from a member's own wallet
 on the same network (the faucet may fund that wallet; the command below turns its SUI into a
-coin for the council). In zsh, keep the quotes:
+coin for the council). Replace `YOUR_MEMBER_ADDRESS` with your own address and `COUNCIL_ADDRESS`
+with the council's. In zsh, keep the quotes:
 
 ```sh
-sui client ptb --sender @<your address> \
+sui client ptb --sender @YOUR_MEMBER_ADDRESS \
   --split-coins gas "[6000000000]" --assign council_coin \
-  --transfer-objects "[council_coin]" @<council address> --gas-budget 50000000
+  --transfer-objects "[council_coin]" @COUNCIL_ADDRESS --gas-budget 50000000
 ```
 
 That sends 6 SUI (6,000,000,000 MIST) and costs the sender a few thousandths of a SUI in gas. Add `--dry-run`
@@ -507,7 +508,7 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
 | Any | "a coin arrived after the bytes were prepared, or the preparer left it out" | Someone sent the council a coin between the prepare and your sign (or the preparer left a coin out). Do not sign. Prepare again. If it keeps happening, someone is delaying the council on purpose: prepare and sign within a short, agreed window. |
 | Any | "signs nothing valid past epoch", "no end epoch", "not the network's reference price", "in another order than the tool does" | The bytes would stay valid longer than the tool allows, or pay differently from what your own tool computes. Do not sign. If the epoch changed since the bytes were prepared, prepare again; otherwise the envelope was changed. |
 | Any | "The council's coins together hold … less than this step's gas budget" | Send the council the missing SUI, as a coin object (see **Gas** in [Forming the council](#_1-forming-the-council)). |
-| Any | "holds no SUI to pay for gas", or "holds no SUI coin … It does hold … in its address balance", while the explorer shows SUI at the council | The SUI came from the faucet or `sui client send-funds`, which pay into the address balance; the tool cannot spend it. A member sends the council a coin with the `sui client ptb` command the refusal prints (also under **Gas** in [Forming the council](#_1-forming-the-council)). Then prepare again. |
+| Any | "holds no SUI to pay for gas", or "holds no SUI coin … The council does hold … in its address balance", while the explorer shows SUI at the council | The SUI came from the faucet or `sui client send-funds`, which pay into the address balance; the tool cannot spend it. A member sends the council a coin with the `sui client ptb` command the refusal prints, with `YOUR_MEMBER_ADDRESS` replaced by their own address (also under **Gas** in [Forming the council](#_1-forming-the-council)). Then prepare again. |
 | Any | "The council holds N coins … Merge them first" | Prepare, sign and execute `merge-coins` (it takes only `--council`), until the council holds at most 200 coins. Then prepare the step again. |
 | Any | Two envelopes for the same step were signed | Tell the council. Execute **one** of them; the other then fails as stale. Never submit two conflicting envelopes at the same time: the network can lock the council's gas coin until the end of the epoch. |
 | Execute | "the council needs 2" | Not enough valid signatures. Collect another member's signature. Nothing was sent. |

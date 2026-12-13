@@ -76,8 +76,12 @@ jobs:
       - name: Verify deployed surfaces name on-chain IDs in the right role
         run: node scripts/check-id-drift.mjs
 
+      # The step fails unless the self-test printed its closing line, so a
+      # self-test that silently did not run cannot pass.
       - name: Verify the council file check catches planted faults
-        run: node scripts/check-robot-council-file.mjs --self-test
+        run: |
+          node scripts/check-robot-council-file.mjs --self-test | tee council-file-self-test.log
+          grep -q '^The council file check caught all [0-9]* planted faults\.$' council-file-self-test.log
 
       # The installers and the Claude Code plugin ship the skills in skills/.
       # A skill that names a tool the MCP server no longer defines fails at run

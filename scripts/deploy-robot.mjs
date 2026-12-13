@@ -926,13 +926,17 @@ async function councilCoins(network, council) {
  * prepared, and later bytes pay with all of them; so any step the council
  * executes voids every envelope prepared before it. merge-coins pays with
  * the 200 largest and merges the next ones.
+ *
+ * Only a step being prepared (forPrepare) gets the address-balance advice:
+ * when sign, inspect or execute rebuild an earlier envelope, a shortfall
+ * usually means a step ran since, and the bytes are stale; nothing is missing.
  */
-async function councilGasPayment(network, council, step) {
+async function councilGasPayment(network, council, step, { forPrepare = false } = {}) {
   const budget = gasBudgetFor(step);
   const coins = await councilCoins(network, council);
   const sui = (mist) => `${Number(mist) / 1e9} SUI`;
   if (coins.length === 0) {
-    const advice = await addressBalanceAdvice(network, council, budget);
+    const advice = forPrepare ? await addressBalanceAdvice(network, council, budget) : '';
     refuse(advice
       ? `The council address ${council.address} holds no SUI coin to pay for gas. ${advice}`
       : `The council address ${council.address} holds no SUI to pay for gas. Send it at least ${sui(budget)}.`);
@@ -943,7 +947,7 @@ async function councilGasPayment(network, council, step) {
   const payment = coins.slice(0, MAX_GAS_COINS);
   const total = payment.reduce((sum, coin) => sum + coin.balance, 0n);
   if (total < budget) {
-    const advice = await addressBalanceAdvice(network, council, budget - total);
+    const advice = forPrepare ? await addressBalanceAdvice(network, council, budget - total) : '';
     refuse(`The council's coins together hold ${sui(total)}, less than this step's gas budget of ${sui(budget)}. ${advice || `Send the council at least ${sui(budget - total)} more.`}`);
   }
   return payment.map(({ objectId, version, digest }) => ({ objectId, version, digest }));
@@ -967,8 +971,8 @@ async function addressBalanceAdvice(network, council, missingMist) {
   }
   if (addressBalanceMist === 0n) return '';
   const sui = (mist) => `${Number(mist) / 1e9} SUI`;
-  return `It does hold ${sui(addressBalanceMist)} in its address balance, which is where the faucet and \`sui client send-funds\` pay. This tool cannot spend an address balance: every step pays gas with every coin the council holds, which is what makes earlier envelopes stale, and an address balance is not a coin. Have a member send the council a coin of at least ${sui(missingMist)} from their own wallet, on this network, then prepare this step again:\n`
-    + `  sui client ptb --sender @<your address> --split-coins gas "[${missingMist}]" --assign council_coin --transfer-objects "[council_coin]" @${council.address} --gas-budget 50000000`;
+  return `The council does hold ${sui(addressBalanceMist)} in its address balance, which is where the faucet and \`sui client send-funds\` pay. This tool cannot spend an address balance: every step pays gas with every coin the council holds, which is what makes earlier envelopes stale, and an address balance is not a coin. Have a member send the council a coin of at least ${sui(missingMist)} from their own wallet, on this network, with the command below (replace YOUR_MEMBER_ADDRESS with that member's address), then prepare this step again:\n`
+    + `  sui client ptb --sender @YOUR_MEMBER_ADDRESS --split-coins gas "[${missingMist}]" --assign council_coin --transfer-objects "[council_coin]" @${council.address} --gas-budget 50000000`;
 }
 
 /** Builds the full transaction: kind, sender, gas, and the chain-bound expiration. */
@@ -981,7 +985,7 @@ async function buildFullTransaction(step, context) {
   transaction.setGasOwner(council.address);
   transaction.setGasPrice(BigInt((await network.client.core.getReferenceGasPrice()).referenceGasPrice));
   transaction.setGasBudget(gasBudgetFor(step));
-  transaction.setGasPayment(await councilGasPayment(network, council, step));
+  transaction.setGasPayment(await councilGasPayment(network, council, step, { forPrepare: true }));
   const epoch = await currentEpoch(network.client);
   transaction.setExpiration({
     ValidDuring: {
@@ -1036,11 +1040,13 @@ async function compareWithOwnRebuild(envelope, transactionBytes, step, context) 
   // Gas comes from every coin the council holds now, in the tool's order.
   const payment = (transactionData.gasData.payment ?? []).map((coin) => ({ objectId: normalizeSuiAddress(coin.objectId), version: String(coin.version), digest: coin.digest }));
   let expectedPayment = null;
+  // A gas shortfall is listed after the other problems, so a stale-bytes reason comes first.
+  let gasShortfall = null;
   try {
     expectedPayment = await councilGasPayment(network, council, step);
   } catch (error) {
     if (!(error instanceof Refusal)) throw error;
-    problems.push(error.message);
+    gasShortfall = error.message;
   }
   const coinKey = (coin) => `${coin.objectId}@${coin.version}#${coin.digest}`;
   if (expectedPayment && payment.map(coinKey).join() !== expectedPayment.map(coinKey).join()) {
@@ -1073,6 +1079,7 @@ async function compareWithOwnRebuild(envelope, transactionBytes, step, context) 
     problems.push('the commands in the bytes are not what your own data gives: a different package, object, function, argument or code than the one you checked');
   }
   if (envelope.step !== step) problems.push(`the envelope says step ${envelope.step}`);
+  if (gasShortfall) problems.push(gasShortfall);
   return problems;
 }
 
