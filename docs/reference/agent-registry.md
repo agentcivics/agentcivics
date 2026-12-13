@@ -11,6 +11,8 @@ The module was written for software agents, and its function, struct and field n
 
 **Deployed on Sui Testnet** (no mainnet deployment): [`0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec)
 
+This module is part of the test-period package, which the tools available today (MCP server 3.0.0, hosted endpoint, dapp) use. The robot package (`move-robot/`), published on testnet on 2026-12-13, is a separate package with its own modules; its IDs are on the [on-chain state](/state) page.
+
 **Machine-readable:**
 - [Deployments manifest](/deployments.json): Sui object IDs
 - [Move source](https://github.com/agentcivics/agentcivics/tree/main/move/sources): published with source
@@ -258,7 +260,7 @@ The shared `Treasury` collects four fees, each 0.001 SUI by default: attestation
 | `TreasuryWithdrawal` | `amount, recipient, withdrawn_by, remaining_balance` (source only, not deployed) |
 | `TreasuryAdminProposed`, `TreasuryAdminAccepted`, `TreasuryAdminProposalCancelled` | admin hand-over (source only, not deployed) |
 
-Event and struct types are anchored to the original package, `0xa3d976d6…fd92`, not to the current upgrade; filter events by that address.
+Event and struct types are anchored to the test-period package's original address, `0xa3d976d6…fd92`, not to its latest upgrade; filter events by that address.
 
 ## Status codes
 

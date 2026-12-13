@@ -78,11 +78,11 @@ sui client publish --gas-budget 500000000
 
 | Object | ID |
 |---|---|
-| Package (current upgrade) | `0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec` |
+| Package (test-period, latest upgrade) | `0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec` |
 | Registry | `0xb72d761fc4a4abd6e5956ba58857464caa18988282d468498e0938e5201514b2` |
 | Treasury | `0xa99388ee8f71cc799720e916b15ea0a3514b6a44f352ce0283d7b694f844c7e5` |
 
-[View on SuiScan](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec). The full list of package and shared-object IDs is on the auto-generated **[on-chain state](/docs/state.md)** page, sourced from `move/deployments*.json`, the same file the frontend and the MCP server load.
+[View on SuiScan](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec). These are the IDs of the test-period package, which the frontend and the MCP server load today from `move/deployments*.json`. The robot package (`move-robot/`) was published on testnet on 2026-12-13 and is administered by a council; its IDs are in `move-robot/deployments.testnet.json`. The full list of IDs for both packages is on the auto-generated **[on-chain state](/docs/state.md)** page.
 
 **Move source:** [`move/sources/`](move/sources/). The identity record lives in `agent_registry.move` (code names keep the earlier vocabulary: a record is an `AgentIdentity`, its maker is `creator`, its model link is `parent_id`, its firmware hash is `cognitive_fingerprint`, a certification is an `Attestation`, an operator record is an `Affiliation`, decommissioning is `declare_death`). Declined-action records live in `agent_refusal.move`. Each record is a Sui object with no transfer function, so it stays with the address that registered it.
 

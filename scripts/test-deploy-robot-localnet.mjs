@@ -285,14 +285,21 @@ const repositoryStatusBefore = execFileSync('git', ['status', '--porcelain', '--
 function expectRulesCheck(description, packageDirectory, { exit, says, script = RULES_CHECK }) {
   const completed = spawnSync('node', [script, '--package-dir', packageDirectory], { cwd: REPOSITORY_ROOT, encoding: 'utf8' });
   const output = `${completed.stdout}${completed.stderr}`;
-  const passed = completed.status === exit && output.includes(says);
+  const acceptedPhrases = [].concat(says);
+  const passed = completed.status === exit && acceptedPhrases.some((phrase) => output.includes(phrase));
   results.push({ section: 'Upgrade rules', description, runBy: 'CI check', expected: exit === 0 ? 'pass' : 'fail', outcome: completed.status === 0 ? 'pass' : `fail (exit ${completed.status})`, passed, detail: output.trim() });
   console.log(`${passed ? 'PASS' : 'FAIL'}  Upgrade rules | ${description}${passed ? '' : `\n${output}`}`);
 }
 
 /** The two checks of scripts/check-robot-upgrade-rules.mjs, on copies of the package. No network. */
 function upgradeRuleRows() {
-  expectRulesCheck('the package as merged: both checks pass, nothing published yet', PACKAGE_DIRECTORY, { exit: 0, says: 'Nothing is published yet' });
+  // The package as merged passes against whatever the council has published
+  // (move-robot/deployments.<network>.json): nothing yet, the same sources as
+  // the published commit, or a VERSION above the published one.
+  expectRulesCheck('the package as merged: both checks pass against the published record', PACKAGE_DIRECTORY, {
+    exit: 0,
+    says: ['Nothing is published yet', 'The sources are those of the published version', 'is above the last published version'],
+  });
   expectRulesCheck('commit_upgrade changed', packageVersion('rules-commit-changed', 1, '', { changeCommitUpgrade: true }), { exit: 1, says: 'commit_upgrade changed' });
   expectRulesCheck('assert_admin changed', packageVersion('rules-admin-changed', 1, '', { changeAssertAdmin: true }), { exit: 1, says: 'assert_admin changed' });
   const headCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPOSITORY_ROOT, encoding: 'utf8' }).trim();

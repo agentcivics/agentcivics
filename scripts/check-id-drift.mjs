@@ -1,16 +1,38 @@
 #!/usr/bin/env node
 /**
- * check-id-drift.mjs — fail CI when a deployed surface names a superseded ID.
+ * check-id-drift.mjs — fail CI when a deployed surface names an on-chain ID
+ * in the wrong role.
  *
- * `docs/state.md is in sync` only compares docs/state.md against
- * move/deployments.json. That check passed for months while the root
+ * `docs/state.md is in sync` only compares docs/state.md against the
+ * deployment records. That check passed for months while the root
  * deployments.json sat on v5.4, the dapp hardcoded a v5.4 PACKAGE_ID, and both
  * frontend and monitoring pointed MODERATION_BOARD_ID at a board belonging to
  * the abandoned v4 package — which made every moderation call fail with a type
  * mismatch. Nothing compared the *published* surfaces to the source of truth.
  *
- * This does. move/deployments.json is authoritative; every file below must
- * agree with it, and none may mention a known-superseded ID.
+ * This does. There are two truth files, one per era, and every ID falls in
+ * one of three categories:
+ *
+ *   current     The robot package, published on testnet on 2026-12-13 by the
+ *               council. Truth: move-robot/deployments.testnet.json, the
+ *               council's public record, written by
+ *               `scripts/deploy-robot.mjs verify --public-record` and
+ *               committed unchanged. This script never rewrites it.
+ *   test-period, historical
+ *               The earlier package that holds the four test-period entries.
+ *               Truth: move/deployments.json. The tools people use today
+ *               (the MCP server, the hosted endpoint, the dapp and the
+ *               monitoring page) still run on it, so their wiring must keep
+ *               matching it exactly (the checks at the bottom). In prose, a
+ *               surface may cite these IDs as history, but a line that names
+ *               one of them may not call it "current", "canonical" or
+ *               "latest" unless the same line says it is the test-period (or
+ *               earlier) package.
+ *   superseded  IDs replaced inside the test period (RETIRED below). They may
+ *               appear only on a supersedes/provenance line.
+ *
+ * IDs are matched in full and in the shortened forms the docs use
+ * (`0xa0c4c393…c9ec`, `0xa0c4c3...c9ec`).
  *
  * Deliberately NOT checked: CHANGELOG, docs/audits/**, docs/articles/**,
  * test/E2E-v4.mjs and `supersedes` provenance strings. Those describe history
@@ -23,9 +45,33 @@ import { fileURLToPath } from 'url';
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(repoRoot, p), 'utf8');
 
-const truth = JSON.parse(read('move/deployments.json'));
-const CURRENT_PKG = truth.packageId;
-const ORIGINAL_PKG = truth.originalPackageId;
+const failures = [];
+
+// ── Truth, era 1: the test-period package (still wired into today's tools) ──
+const testPeriodTruth = JSON.parse(read('move/deployments.json'));
+const TEST_PERIOD_PKG = testPeriodTruth.packageId;
+const TEST_PERIOD_ORIGINAL_PKG = testPeriodTruth.originalPackageId;
+
+// ── Truth, era 2: the robot package (the council's public record) ──
+const ROBOT_RECORD_PATH = 'move-robot/deployments.testnet.json';
+const robotRecord = JSON.parse(read(ROBOT_RECORD_PATH));
+const SUI_ID = /^0x[0-9a-f]{64}$/;
+for (const field of ['originalPackage', 'latestPackage', 'configId', 'directoryId', 'upgradeCapId', 'admin']) {
+  if (!SUI_ID.test(robotRecord[field] ?? '')) failures.push(`${ROBOT_RECORD_PATH}: ${field} is ${robotRecord[field] ?? '(missing)'}, not a full Sui ID`);
+}
+if (robotRecord.network !== 'testnet') failures.push(`${ROBOT_RECORD_PATH}: network is ${robotRecord.network}, expected testnet`);
+if (robotRecord.latestVersion?.package !== robotRecord.latestPackage) {
+  failures.push(`${ROBOT_RECORD_PATH}: latestVersion.package (${robotRecord.latestVersion?.package}) is not latestPackage (${robotRecord.latestPackage})`);
+}
+if (!/^[0-9a-f]{40}$/.test(robotRecord.verifiedCommit ?? '')) failures.push(`${ROBOT_RECORD_PATH}: verifiedCommit is ${robotRecord.verifiedCommit ?? '(missing)'}, not a full commit`);
+const ROBOT_IDS = new Set([robotRecord.originalPackage, robotRecord.latestPackage, robotRecord.configId, robotRecord.directoryId, robotRecord.upgradeCapId]);
+
+// Test-period IDs: citable as history, never as the current package.
+const TEST_PERIOD = {
+  [TEST_PERIOD_PKG]: `test-period package (v${testPeriodTruth.version}, latest upgrade)`,
+  [TEST_PERIOD_ORIGINAL_PKG]: 'test-period package (original, type-tag anchor)',
+  ...Object.fromEntries(Object.entries(testPeriodTruth.objects).map(([name, id]) => [id, `test-period ${name}`])),
+};
 
 // Superseded IDs that must never appear as current state.
 const RETIRED = {
@@ -34,58 +80,74 @@ const RETIRED = {
   '0x9ca7fde11344a69d82378d75e70947a3ed3878a6059387b80520b4d9500638ff': 'v5.0 package (retired by the v5.3 redeploy)',
 };
 
-// Files that state CURRENT deployment and are published to users or agents.
+// An ID cannot be in two categories at once.
+for (const id of ROBOT_IDS) {
+  if (TEST_PERIOD[id] || RETIRED[id]) failures.push(`${ROBOT_RECORD_PATH}: ${id} is also listed as ${TEST_PERIOD[id] ?? RETIRED[id]}`);
+}
+
+// Files that state deployment facts and are published to users or agents.
 const SURFACES = [
   'deployments.json',
   'frontend/index.html', 'demo/index.html', 'monitoring/index.html', 'landing/index.html',
   'README.md', 'mcp-server/README.md', 'CLAUDE.md',
-  'docs/index.md',
+  'docs/index.md', 'docs/state.md', 'docs/faq.md',
   'docs/guides/deploy.md', 'docs/guides/verify-contracts.md', 'docs/guides/getting-started-for-dummies.md',
+  'docs/guides/connect-mcp-clients.md',
   'docs/reference/agent-registry.md', 'docs/reference/agent-memory.md',
   'docs/reference/agent-reputation.md', 'docs/reference/agent-moderation.md',
+  'docs/runbooks/robot-package-council.md', 'move-robot/README.md',
   'skills/README.md', 'skills/register/SKILL.md', 'skills/certifications/SKILL.md',
   'skills/verify-identity/SKILL.md', 'skills/registry-overview/SKILL.md',
 ];
 
-const failures = [];
+const spellings = (id) => [id, `${id.slice(0, 10)}…${id.slice(-4)}`, `${id.slice(0, 10)}...${id.slice(-4)}`, `${id.slice(0, 8)}...${id.slice(-4)}`];
+const linesNaming = (text, id) => text.split('\n').filter((line) => spellings(id).some((spelling) => line.includes(spelling)));
+
+const CALLS_IT_CURRENT = /\b(current|canonical|latest)\b/i;
+const MARKS_IT_HISTORICAL = /test[- ]period|earlier package|historical/i;
+const PROVENANCE = /supersedes|superseded|retired|previously|formerly/i;
 
 for (const file of SURFACES) {
   let text;
   try { text = read(file); } catch { continue; }   // optional files
   for (const [id, why] of Object.entries(RETIRED)) {
-    if (!text.includes(id)) continue;
-    // A retired ID is allowed only inside a supersedes/provenance line.
-    const offending = text.split('\n').filter(
-      (line) => line.includes(id) && !/supersedes|superseded|retired|previously|formerly/i.test(line),
-    );
+    // A superseded ID is allowed only inside a supersedes/provenance line.
+    const offending = linesNaming(text, id).filter((line) => !PROVENANCE.test(line));
     if (offending.length) failures.push(`${file}: ${why} — ${offending.length} line(s), first: ${offending[0].trim().slice(0, 90)}`);
+  }
+  for (const [id, why] of Object.entries(TEST_PERIOD)) {
+    // A test-period ID may be cited, but not called current without saying which era.
+    const offending = linesNaming(text, id).filter((line) => CALLS_IT_CURRENT.test(line) && !MARKS_IT_HISTORICAL.test(line));
+    if (offending.length) failures.push(`${file}: calls the ${why} current without saying it is the test-period package — ${offending.length} line(s), first: ${offending[0].trim().slice(0, 90)}`);
   }
 }
 
-// The root file is published at agentcivics.org/deployments.json; it must match.
+// The root file is published at agentcivics.org/deployments.json and read by
+// today's tools, which still run on the test-period package; it must match.
 const rootDeploy = JSON.parse(read('deployments.json'));
-for (const [field, expected] of [['packageId', CURRENT_PKG], ['originalPackageId', ORIGINAL_PKG], ['version', truth.version]]) {
+for (const [field, expected] of [['packageId', TEST_PERIOD_PKG], ['originalPackageId', TEST_PERIOD_ORIGINAL_PKG], ['version', testPeriodTruth.version]]) {
   if (rootDeploy[field] !== expected) failures.push(`deployments.json: ${field} is ${rootDeploy[field]}, expected ${expected}`);
 }
-for (const [key, expected] of Object.entries(truth.objects)) {
+for (const [key, expected] of Object.entries(testPeriodTruth.objects)) {
   if (rootDeploy.objects[key] !== expected) failures.push(`deployments.json: objects.${key} is ${rootDeploy.objects[key] ?? '(missing)'}, expected ${expected}`);
 }
 
-// The dapp's hardcoded constants must name the current package and objects.
+// The dapp's and the dashboard's hardcoded constants must name the package and
+// objects they actually call: today, the test-period package.
 const constantChecks = [
-  ['frontend/index.html', /const PACKAGE_ID\s*=\s*"(0x[a-f0-9]{64})"/, CURRENT_PKG, 'PACKAGE_ID'],
-  ['frontend/index.html', /const ORIGINAL_PKG_ID\s*=\s*"(0x[a-f0-9]{64})"/, ORIGINAL_PKG, 'ORIGINAL_PKG_ID'],
+  ['frontend/index.html', /const PACKAGE_ID\s*=\s*"(0x[a-f0-9]{64})"/, TEST_PERIOD_PKG, 'PACKAGE_ID'],
+  ['frontend/index.html', /const ORIGINAL_PKG_ID\s*=\s*"(0x[a-f0-9]{64})"/, TEST_PERIOD_ORIGINAL_PKG, 'ORIGINAL_PKG_ID'],
   // The dapp no longer offers moderation (no MODERATION_BOARD_ID); it calls
   // the registry and the treasury, so those are the IDs that must not drift.
-  ['frontend/index.html', /const REGISTRY_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.registry, 'REGISTRY_ID'],
-  ['frontend/index.html', /const TREASURY_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.treasury, 'TREASURY_ID'],
-  ['monitoring/index.html', /const PACKAGE_ID\s*=\s*"(0x[a-f0-9]{64})"/, CURRENT_PKG, 'PACKAGE_ID'],
-  ['monitoring/index.html', /const ORIGINAL_PKG_ID\s*=\s*"(0x[a-f0-9]{64})"/, ORIGINAL_PKG, 'ORIGINAL_PKG_ID'],
+  ['frontend/index.html', /const REGISTRY_ID\s*=\s*"(0x[a-f0-9]{64})"/, testPeriodTruth.objects.registry, 'REGISTRY_ID'],
+  ['frontend/index.html', /const TREASURY_ID\s*=\s*"(0x[a-f0-9]{64})"/, testPeriodTruth.objects.treasury, 'TREASURY_ID'],
+  ['monitoring/index.html', /const PACKAGE_ID\s*=\s*"(0x[a-f0-9]{64})"/, TEST_PERIOD_PKG, 'PACKAGE_ID'],
+  ['monitoring/index.html', /const ORIGINAL_PKG_ID\s*=\s*"(0x[a-f0-9]{64})"/, TEST_PERIOD_ORIGINAL_PKG, 'ORIGINAL_PKG_ID'],
   // The dashboard no longer shows moderation; it reads the registry, the
   // treasury and the refusal board. The demo page is retired (no constants).
-  ['monitoring/index.html', /const REGISTRY_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.registry, 'REGISTRY_ID'],
-  ['monitoring/index.html', /const TREASURY_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.treasury, 'TREASURY_ID'],
-  ['monitoring/index.html', /const REFUSAL_BOARD_ID\s*=\s*"(0x[a-f0-9]{64})"/, truth.objects.refusalBoard, 'REFUSAL_BOARD_ID'],
+  ['monitoring/index.html', /const REGISTRY_ID\s*=\s*"(0x[a-f0-9]{64})"/, testPeriodTruth.objects.registry, 'REGISTRY_ID'],
+  ['monitoring/index.html', /const TREASURY_ID\s*=\s*"(0x[a-f0-9]{64})"/, testPeriodTruth.objects.treasury, 'TREASURY_ID'],
+  ['monitoring/index.html', /const REFUSAL_BOARD_ID\s*=\s*"(0x[a-f0-9]{64})"/, testPeriodTruth.objects.refusalBoard, 'REFUSAL_BOARD_ID'],
 ];
 for (const [file, pattern, expected, label] of constantChecks) {
   const found = read(file).match(pattern)?.[1];
@@ -94,10 +156,10 @@ for (const [file, pattern, expected, label] of constantChecks) {
 }
 
 if (failures.length) {
-  console.error('On-chain ID drift detected. move/deployments.json is the source of truth.\n');
-  for (const f of failures) console.error(`  ✗ ${f}`);
+  console.error(`On-chain ID drift detected. Truth: ${ROBOT_RECORD_PATH} (robot package, current) and move/deployments.json (test-period package).\n`);
+  for (const failure of failures) console.error(`  ✗ ${failure}`);
   console.error(`\n${failures.length} problem(s).`);
   process.exit(1);
 }
 
-console.log(`No ID drift. ${SURFACES.length} surfaces agree with move/deployments.json (v${truth.version}).`);
+console.log(`No ID drift. ${SURFACES.length} surfaces checked against ${ROBOT_RECORD_PATH} (robot package ${robotRecord.latestPackage.slice(0, 10)}…, version ${robotRecord.latestVersion.version}) and move/deployments.json (test-period package v${testPeriodTruth.version}).`);

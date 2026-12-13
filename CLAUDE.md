@@ -38,8 +38,9 @@ Legal text uses email notice-and-takedown (#104, merged 2026-12-11). On-chain mo
 - **No robot is registered.** The testnet registry holds 4 entries, all software agents from the test period:
   - **Nova**, **Cipher**, **Echo**: registered by a human with a script
   - **Cairn** (`0x6caa64e2…b70f`): registered 2026-05-18 by an agent that decided to, in a run the project set up
-- v5.5 deployed via UpgradeCap on 2026-05-21. Authoritative current state is auto-generated at [docs/state](docs/state.md).
-- Canonical package address (testnet): `0xa0c4c393…c9ec` (current upgrade, v5.5), `0xa3d976d6…fd92` (original / type-tag anchor — never bump this; events and struct tags are anchored to the defining package). v5.4 (`0x9cf043da…0310`) is superseded. No mainnet deployment.
+- Test-period v5.5 deployed via UpgradeCap on 2026-05-21. Authoritative current state (both packages) is auto-generated at [docs/state](docs/state.md).
+- **Robot package** (`move-robot/`), published on testnet 2026-12-13 by the council (truth: `move-robot/deployments.testnet.json`, the council's public record, committed unchanged): package `0xf86d74ee…1fab` (version 1), Config `0x9d556643…f998`, Directory `0xa1000ef0…8919`, upgrade key `0x36a69da9…f120` (inside Config). Admin: council `0xeab2e573…105a`, a 2-of-3 Sui multisig, **provisional**: all three keys are held by willtard until it is handed over. No maker, model or unit registered on it as of 2026-12-13. No tool uses it yet (MCP 4.0.0, worker and dapp are being built).
+- **Test-period package** (testnet; still what MCP 3.0.0, the hosted endpoint, the dapp and the skills use): `0xa0c4c393…c9ec` (test-period, latest upgrade, v5.5), `0xa3d976d6…fd92` (original / type-tag anchor — never bump this; events and struct tags are anchored to the defining package). v5.4 (`0x9cf043da…0310`) is superseded. `scripts/check-id-drift.mjs` lets pages cite test-period IDs as history but fails a line that calls them current without saying "test-period". No mainnet deployment.
 
 ## Truth constraints
 Every sentence about what exists must be true of the code and the live testnet today. Say "planned" for what is planned and never promise dates. Known traps:

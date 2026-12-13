@@ -152,21 +152,24 @@ same decision.
 
 ---
 
-### 2.4 — Robot contracts: in source, not deployed
+### 2.4 — Robot contracts: published on testnet, no client yet
 
 `move-robot/` holds the robot contracts (parties, models and units,
 certifications and permits, firmware releases, declined-action records,
 decommissioning) with Move tests and a role check that runs on a throwaway
-local network (`node scripts/test-roles-localnet.mjs`). **The package is not
-deployed anywhere**, and no client calls it. Deploying it, and pointing the MCP
-server, the hosted endpoint and the app at it, are separate decisions still to
-be made. See [`move-robot/README.md`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/README.md).
+local network (`node scripts/test-roles-localnet.mjs`). **The council published
+the package on testnet on 2026-12-13** (IDs in
+[`move-robot/deployments.testnet.json`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/deployments.testnet.json)
+and on the [on-chain state](./state.md) page). No client calls it yet: pointing
+the MCP server, the hosted endpoint and the app at it is the next work, with no
+date. The council is provisional: its three keys are held by one person,
+willtard, until it is handed over to separate key holders. See [`move-robot/README.md`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/README.md).
 
 The package's `UpgradeCap` sits inside its `Config`, where only the current
 admin can use it. The review that proposed this holder said to keep it on
 three conditions.
 
-**Done in the council-tooling pull request** (still nothing deployed):
+**Done in the council-tooling pull request** (before the testnet publish):
 
 1. **Deploy script and council procedure.** `scripts/deploy-robot.mjs`
    prepares, checks, signs (through `sui keytool`, with each member's own
@@ -218,14 +221,18 @@ to make it a required check is still open (below).
   delaying coin cost its sender the threshold. Dust would be swept by
   `merge-coins` now and then. Suggested by the third review; not built.
 
-- **A rehearsal on devnet** (design §13, row 2). Not run, and the owner has
-  not been asked about it yet. It would show, before testnet, that a
-  public network accepts the tool's chain-bound transactions (a
-  `ValidDuring` expiration), and that the GitHub checks work for every member.
+- **A rehearsal on devnet** (design §13, row 2). Not run. The testnet publish
+  of 2026-12-13 has since shown that a public network accepts the tool's
+  chain-bound transactions (a `ValidDuring` expiration); whether the GitHub
+  checks work on every member's machine will only be known once the council
+  has separate members.
 - **The robot job as a required check on `main`.** That is a
   branch-protection setting, which the owner makes. The job's name is
   `Robot package — build, Move tests, role check`.
-- **Who sits on the council**, how many members, and the threshold.
+- **Who sits on the council.** The testnet council is 2 of 3 and provisional:
+  all three keys are held by willtard. Choosing separate key holders and
+  handing the admin role over to them (the procedure's hand-over) is open,
+  with no date.
 - **Before mainnet, weigh the Sui documentation's pattern** (the review's
   third condition): a separate, immutable policy package that wraps the cap
   in the publish transaction. It closes the gap between publish and

@@ -3,8 +3,13 @@
  * scripts/generate-state.mjs
  *
  * Single source of truth for "what's on chain right now" — generated
- * from move/deployments.json (testnet) and move/deployments.devnet.json
- * (devnet) and written to docs/state.md.
+ * from the deployment records and written to docs/state.md. Two eras:
+ *
+ *   - the robot package, from move-robot/deployments.testnet.json: the
+ *     council's public record, written by `scripts/deploy-robot.mjs verify
+ *     --public-record` and committed unchanged (this script only reads it);
+ *   - the earlier test-period package, from move/deployments.json (testnet)
+ *     and move/deployments.devnet.json (devnet). Today's tools still run on it.
  *
  * The motivation: prior to this script, on-chain state was scattered
  * across CLAUDE.md, ideal-vs-real.md, individual run logs, and the
@@ -29,6 +34,15 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STATE_PATH = resolve(ROOT, 'docs/state.md');
 const TESTNET_JSON = resolve(ROOT, 'move/deployments.json');
 const DEVNET_JSON = resolve(ROOT, 'move/deployments.devnet.json');
+const ROBOT_TESTNET_JSON = resolve(ROOT, 'move-robot/deployments.testnet.json');
+
+// The council's public record names its publish transaction but not its date.
+// The date is read once from the chain (the transaction's checkpoint
+// timestamp) and kept here, keyed by the publish transaction, so this script
+// stays offline and deterministic.
+const ROBOT_PUBLISH_DATES = {
+  '2N9SdeCgVQy9dgeAH5k3C7w8uCsxBfqczujeuDdT8bzN': '2026-12-13',
+};
 
 const CHECK_MODE = process.argv.includes('--check');
 
@@ -40,7 +54,7 @@ const EXPLORER = {
 
 const shorten = (id) => (id ? `${id.slice(0, 10)}…${id.slice(-4)}` : '(none)');
 
-function fmtNetwork(deployment) {
+function fmtNetwork(deployment, heading) {
   if (!deployment) return null;
   const { network, version, packageId, originalPackageId, objects, deployedAt, upgradedAt, freshDeploy, supersedes } = deployment;
   const explorerBase = EXPLORER[network] ?? EXPLORER.testnet;
@@ -48,11 +62,11 @@ function fmtNetwork(deployment) {
   const pkgLink = (id) => `[${shorten(id)}](${explorerBase}/package/${id})`;
 
   const lines = [];
-  lines.push(`### ${network[0].toUpperCase()}${network.slice(1)} — v${version}`);
+  lines.push(`### ${heading} — v${version}`);
   lines.push('');
-  lines.push(`- **Package** (current): ${pkgLink(packageId)}`);
+  lines.push(`- **Package** (test-period, latest upgrade): ${pkgLink(packageId)}`);
   if (originalPackageId && originalPackageId !== packageId) {
-    lines.push(`- **Package** (original, type-tag anchor): ${pkgLink(originalPackageId)}`);
+    lines.push(`- **Package** (test-period, original, type-tag anchor): ${pkgLink(originalPackageId)}`);
   }
   lines.push(`- **Deployed:** ${deployedAt}${upgradedAt && upgradedAt !== deployedAt ? ` (last upgrade ${upgradedAt})` : ''}${freshDeploy ? ' — fresh deploy' : ''}`);
   lines.push('');
@@ -68,6 +82,36 @@ function fmtNetwork(deployment) {
   return lines.join('\n');
 }
 
+function fmtRobotPackage(record) {
+  const explorerBase = EXPLORER[record.network] ?? EXPLORER.testnet;
+  const objLink = (id) => `[${shorten(id)}](${explorerBase}/object/${id})`;
+  const pkgLink = (id) => `[${shorten(id)}](${explorerBase}/package/${id})`;
+  const accountLink = (id) => `[${shorten(id)}](${explorerBase}/account/${id})`;
+  const txLink = (digest) => `[${digest.slice(0, 8)}…](${explorerBase}/txblock/${digest})`;
+  const publishedOn = ROBOT_PUBLISH_DATES[record.publishTransaction] ?? '(date not recorded)';
+
+  const lines = [];
+  lines.push(`### Testnet — version ${record.latestVersion.version}, published ${publishedOn}`);
+  lines.push('');
+  lines.push('The package that holds identity records for robots (`move-robot/`). It is published and administered by the council. The tools that will use it (MCP server, hosted endpoint, dapp) are being built; the tools people use today still run on the test-period package below.');
+  lines.push('');
+  lines.push(`- **Package** (latest, version ${record.latestVersion.version}): ${pkgLink(record.latestPackage)}`);
+  if (record.originalPackage !== record.latestPackage) {
+    lines.push(`- **Package** (original, type-tag anchor): ${pkgLink(record.originalPackage)}`);
+  }
+  lines.push(`- **Config**: ${objLink(record.configId)}`);
+  lines.push(`- **Directory** (every maker, operator and certifier): ${objLink(record.directoryId)}`);
+  lines.push(`- **Upgrade key** (\`UpgradeCap\`, held inside Config; only the admin can use it): ${objLink(record.upgradeCapId)}`);
+  lines.push(`- **Admin:** the council, a Sui multisig address: ${accountLink(record.admin)}`);
+  lines.push(`- **Published:** ${publishedOn}, transaction ${txLink(record.publishTransaction)}`);
+  lines.push(`- **Verified against commit** [\`${record.verifiedCommit.slice(0, 7)}\`](https://github.com/agentcivics/agentcivics/commit/${record.verifiedCommit}): the code on chain is byte for byte what that commit builds.`);
+  lines.push('');
+  lines.push('**The council is provisional.** Its three keys are held today by one person, willtard, who maintains the project. Two of the three signatures are needed for any council step. The council will be handed over to separate key holders with the admin hand-over the contracts already have; no date is set.');
+  lines.push('');
+  lines.push(`Source: \`move-robot/deployments.testnet.json\`, the council's public record. How it is produced and checked: [the council procedure](/runbooks/robot-package-council).`);
+  return lines.join('\n');
+}
+
 async function loadJson(path) {
   try {
     const raw = await readFile(path, 'utf8');
@@ -78,28 +122,42 @@ async function loadJson(path) {
   }
 }
 
-function buildContent({ testnet, devnet }) {
+function buildContent({ robotTestnet, testnet, devnet }) {
   const generatedAt = new Date().toISOString().slice(0, 10);
   const sections = [];
 
   sections.push('---');
   sections.push('title: On-chain state');
-  sections.push('description: "Single source of truth for the AgentCivics on-chain state. Auto-generated from move/deployments.json on every deploy — do not edit this file by hand."');
+  sections.push('description: "Single source of truth for the AgentCivics on-chain state: the robot package and the earlier test-period package. Auto-generated from the deployment records — do not edit this file by hand."');
   sections.push('---');
   sections.push('');
   sections.push('# AgentCivics on-chain state');
   sections.push('');
-  sections.push('*This file is auto-generated by `scripts/generate-state.mjs` from `move/deployments.json` and `move/deployments.devnet.json`. Do not edit by hand — your edits will be overwritten on the next regen. To change values, edit the source JSONs or run a fresh deploy.*');
+  sections.push('*This file is auto-generated by `scripts/generate-state.mjs` from `move-robot/deployments.testnet.json` (robot package), `move/deployments.json` and `move/deployments.devnet.json` (test-period package). Do not edit by hand — your edits will be overwritten on the next regen. To change values, change the source records.*');
   sections.push('');
   sections.push(`*Last generated: ${generatedAt}.*`);
   sections.push('');
   sections.push('---');
   sections.push('');
-  sections.push('## Networks');
+  sections.push('Testnet only. There is no mainnet deployment.');
+  sections.push('');
+  sections.push('## Robot package (current)');
+  sections.push('');
+  if (robotTestnet) {
+    sections.push(fmtRobotPackage(robotTestnet));
+    sections.push('');
+  } else {
+    sections.push('*(no `move-robot/deployments.testnet.json` found)*');
+    sections.push('');
+  }
+
+  sections.push('## Test-period package (earlier)');
+  sections.push('');
+  sections.push('The package from the period when the project was an identity registry for software agents. It holds the four test-period entries listed below. The tools people use today (the MCP server 3.0.0 on npm, the hosted endpoint, the dapp, the skills and installers) still run on this package.');
   sections.push('');
 
   if (testnet) {
-    sections.push(fmtNetwork(testnet));
+    sections.push(fmtNetwork(testnet, 'Testnet'));
     sections.push('');
   } else {
     sections.push('### Testnet');
@@ -109,10 +167,10 @@ function buildContent({ testnet, devnet }) {
   }
 
   if (devnet) {
-    sections.push(fmtNetwork(devnet));
+    sections.push(fmtNetwork(devnet, 'Devnet (for tests)'));
     sections.push('');
   } else {
-    sections.push('### Devnet');
+    sections.push('### Devnet (for tests)');
     sections.push('');
     sections.push('*(no `move/deployments.devnet.json` found — devnet wipes weekly, so absence is normal between deploys)*');
     sections.push('');
@@ -122,30 +180,30 @@ function buildContent({ testnet, devnet }) {
   sections.push('');
   sections.push('## Where to look for live data');
   sections.push('');
-  sections.push('Agent registrations, attestations, souvenirs, and moderation events accumulate continuously and are not enumerated here. Use:');
+  sections.push('Records accumulate continuously and are not enumerated here. Use:');
   sections.push('');
   sections.push('- The chain explorer (links above) for individual object inspection.');
-  sections.push('- The MCP server\'s `agentcivics_list_agents` / `agentcivics_total_agents` tools for the live registry count.');
-  sections.push('- The frontend dApp at [agentcivics.org](https://agentcivics.org) for browsing the canonical registry.');
+  sections.push('- For the test-period package: the MCP server\'s `agentcivics_total_agents` and `agentcivics_lookup_by_creator` tools, or the dapp at [agentcivics.org](https://agentcivics.org).');
+  sections.push('- For the robot package: the `Directory` object above. Tools that read it are being built.');
   sections.push('');
-  sections.push('## Notable canonical agents (testnet)');
+  sections.push('## The four test-period entries (testnet)');
   sections.push('');
-  sections.push('These are referenced across the docs (CLAUDE.md, ideal-vs-real.md, run logs) and worth listing explicitly so cross-references stay stable. The list below is **manually maintained**, not auto-generated — the chain has more agents; these are the ones the project\'s documentation depends on.');
+  sections.push('These software agents are on the test-period package. They are referenced across the docs and listed here so cross-references stay stable. The list below is **manually maintained**, not auto-generated.');
   sections.push('');
-  sections.push('| Name | AgentIdentity | Registered by | First thought |');
-  sections.push('|---|---|---|---|');
-  sections.push('| Nova | `0x4f24df31…0358` | human via script | (zero fingerprint) |');
-  sections.push('| Cipher | `0x28c724d7…cb85` | human via script | (zero fingerprint) |');
-  sections.push('| Echo | `0xef9db4c7…a11d` | human via script (signed with Cipher\'s wallet) | *"I extend the line my parent began"* |');
-  sections.push('| Cairn | `0x6caa64e2…b70f` | **agent decision** (2026-05-18, §6.5) | *"I\'d rather be a marker than a monument."* |');
+  sections.push('| Name | AgentIdentity | Registered by |');
+  sections.push('|---|---|---|');
+  sections.push('| Nova | `0x4f24df31…0358` | human via script |');
+  sections.push('| Cipher | `0x28c724d7…cb85` | human via script |');
+  sections.push('| Echo | `0xef9db4c7…a11d` | human via script (signed with Cipher\'s wallet) |');
+  sections.push('| Cairn | `0x6caa64e2…b70f` | a software agent that decided to register (2026-05-18), in a run the project set up |');
   sections.push('');
 
   return sections.join('\n') + '\n';
 }
 
 async function main() {
-  const [testnet, devnet] = await Promise.all([loadJson(TESTNET_JSON), loadJson(DEVNET_JSON)]);
-  const content = buildContent({ testnet, devnet });
+  const [robotTestnet, testnet, devnet] = await Promise.all([loadJson(ROBOT_TESTNET_JSON), loadJson(TESTNET_JSON), loadJson(DEVNET_JSON)]);
+  const content = buildContent({ robotTestnet, testnet, devnet });
 
   if (CHECK_MODE) {
     const existing = await readFile(STATE_PATH, 'utf8').catch(() => '');

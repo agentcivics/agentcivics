@@ -1,10 +1,19 @@
-# move-robot: identity records for robots (source only)
+# move-robot: identity records for robots
 
-**This package is not deployed anywhere.** It is not on testnet, mainnet or
-devnet, and nothing in `mcp-server/`, `workers/` or `frontend/` calls it. The
-registry that is live today is the older package in [`move/`](../move/). This
-directory is the source of the robot contracts, with their tests and a role
-check that runs on a throwaway local network.
+**Published on Sui testnet on 2026-12-13** by the council, a 2-of-3 Sui
+multisig that is the package's admin. The IDs are in
+[`deployments.testnet.json`](deployments.testnet.json), the council's public
+record, and on the [on-chain state](../docs/state.md) page. It is not on
+mainnet or devnet. Nothing in `mcp-server/`, `workers/` or `frontend/` calls
+it yet: the tools people use today still run on the earlier test-period
+package in [`move/`](../move/), and the tools that use this package are being
+built. This directory is the source of the robot contracts, with their tests
+and a role check that runs on a throwaway local network.
+
+The council is provisional: its three keys are held today by one person,
+willtard, who maintains the project. It will be handed over to separate key
+holders with the admin hand-over in `config`; no date is set. The procedure is
+[`docs/runbooks/robot-package-council.md`](../docs/runbooks/robot-package-council.md).
 
 ## What it records
 
@@ -264,8 +273,8 @@ council's reading, not a replacement for it. It runs in CI and in the tool
   difference fails, and so does missing debug information.
 - `VERSION` must be declared once and be above the last published version,
   read from `move-robot/deployments.<network>.json` (a council member
-  commits that file after a publish or an upgrade). Nothing is published
-  yet, so today this check passes and says so.
+  commits that file after a publish or an upgrade). Version 1 is published
+  on testnet, so any change to the sources must raise `VERSION` above 1.
 
 `node scripts/test-deploy-robot-localnet.mjs` runs the whole council
 procedure on two throwaway local networks (ports 9520/9521 and 9530/9531),
