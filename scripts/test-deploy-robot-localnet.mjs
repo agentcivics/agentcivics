@@ -322,8 +322,13 @@ function upgradeRuleRows() {
   const checkSource = readFileSync(RULES_CHECK, 'utf8');
   const fixedReading = '    const { attributes, rest, hasStringLiteral } = leadingAttributes(text);';
   if (!checkSource.includes(fixedReading)) throw new Error('test bug: the attribute reading in the check changed; update the fix-off copy');
+  // The copy lives outside the repository, so it is pointed back at this
+  // checkout: the VERSION rule compares the sources with the published commit
+  // through git, which needs the real repository.
+  const repositoryRootLine = "const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');";
+  if (!checkSource.includes(repositoryRootLine)) throw new Error('test bug: the check finds its repository differently; update the fix-off copy');
   const fixOffCheck = at('check-robot-upgrade-rules.fix-off.mjs');
-  writeFileSync(fixOffCheck, checkSource.replace(fixedReading, [
+  writeFileSync(fixOffCheck, checkSource.replace(repositoryRootLine, `const REPOSITORY_ROOT = ${JSON.stringify(REPOSITORY_ROOT)};`).replace(fixedReading, [
     '    const attributes = [];',
     '    let rest = text;',
     '    const hasStringLiteral = false;',
