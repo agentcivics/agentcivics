@@ -1,15 +1,23 @@
 ---
 title: Robot package council procedure
-description: For the members of the council that will publish and control the robot package. How the council address is formed, how each member checks and signs on their own machine, and every step from publish to hand-over. The package is not deployed; this is the procedure for when the owner decides to publish.
+description: For the members of the council that publishes and controls the robot package. How the council address is formed, how each member checks and signs on their own machine, and every step from publish to hand-over. The package was published on testnet on 2026-12-13 with this procedure.
 ---
 
 # Robot package: the council's procedure
 
-::: warning The robot package is not deployed
-The robot package (`move-robot/`) is not published on any network: not on testnet, not on
-mainnet, not on devnet. This page is the procedure for **when the owner decides to publish
-it**. Until then, nothing here should be run against a public network. Everything on this
-page has been run only on throwaway local networks (see [What has been tested](#what-has-been-tested)).
+::: info Published on testnet on 2026-12-13
+The council published the robot package (`move-robot/`) on Sui testnet on 2026-12-13 with
+this procedure, from commit `5410cf4`, and deposited the upgrade key into `Config`. Its IDs are
+in the council's public record, [`move-robot/deployments.testnet.json`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/deployments.testnet.json),
+and on the [on-chain state](/state) page. It is not on mainnet or devnet. The tools people use
+today (the MCP server, the hosted endpoint, the dapp) still run on the earlier test-period
+package. An MCP server for the robot package is in progress; a hosted endpoint and a dapp for
+it are planned.
+
+**The council is provisional.** Its three keys are held today by one person, willtard, who
+maintains the project. Two of the three signatures are needed for any step. The council will
+be handed over to separate key holders with the admin hand-over below
+([Hand the admin role to a new council](#hand-the-admin-role-to-a-new-council)); no date is set.
 :::
 
 ## What the council controls
@@ -524,6 +532,11 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
   package. That is a decision for before mainnet.
 
 ## What has been tested
+
+On testnet, the council ran publish, deposit and verify on 2026-12-13. A second verify, run
+from a separate clean checkout of the same commit with `--from-publish`, passed every check and
+wrote a public record identical to the council's. Upgrade, migrate, fees and the hand-over have
+not been run on testnet.
 
 `scripts/test-deploy-robot-localnet.mjs` runs this whole procedure on two throwaway local
 networks: three members per council, each with their own key directory, and every step run

@@ -1,10 +1,11 @@
 name: Robot contracts — Move tests and role check
 
-# The robot package (move-robot/) is not deployed anywhere. This workflow
-# builds it, runs its Move unit tests, the two upgrade-rule checks, the role
-# check (every row of the design's "who may sign what" table as real
-# transactions, signed by each role's own key) and the end-to-end test of the
-# council's deploy tooling, on throwaway local networks started inside the
+# The robot package (move-robot/) was published on testnet on 2026-12-13 by
+# the council (move-robot/deployments.testnet.json). This workflow builds
+# it, runs its Move unit tests, the two upgrade-rule checks, the role check
+# (every row of the design's "who may sign what" table as real transactions,
+# signed by each role's own key) and the end-to-end test of the council's
+# deploy tooling, on throwaway local networks started inside the
 # runner. Nothing here talks to testnet, mainnet or devnet.
 #
 # The job runs on every pull request and every push to main, so that it can
