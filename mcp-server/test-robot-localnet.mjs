@@ -263,12 +263,14 @@ async function main() {
     permitIssuer: new Ed25519Keypair(),
     outsider: new Ed25519Keypair(),
     gasOnly: new Ed25519Keypair(),
+    addressBalanceFunder: new Ed25519Keypair(),
+    addressBalanceLab: new Ed25519Keypair(),
     robot: Secp256r1Keypair.generate(),
     otherRobot: Secp256r1Keypair.generate(),
     selfPayingRobot: Secp256r1Keypair.generate(),
   };
   const address = Object.fromEntries(Object.entries(keys).map(([role, keypair]) => [role, keypair.toSuiAddress()]));
-  const fundedRoles = ["council", "maker", "operatorA", "operatorB", "certifier", "certifierSuccessor", "permitIssuer", "outsider", "gasOnly"];
+  const fundedRoles = ["council", "maker", "operatorA", "operatorB", "certifier", "certifierSuccessor", "permitIssuer", "outsider", "gasOnly", "addressBalanceFunder"];
   await network.fund(fundedRoles.map((role) => address[role]));
   console.log(`  funded ${fundedRoles.length} keys; the robot keys hold no SUI`);
 
@@ -493,6 +495,44 @@ async function main() {
   void raceCouncilBefore;
   await expectRefusal(certifier, "agentcivics_issue_certification", "after the rise, the new fee is shown and nothing signed", { ...certificationArguments, max_fee_mist: 1_000_000 }, /fee is now 0\.002 SUI/, { status: "fee_agreement_needed" });
   await network.setFee(keys.council, deploymentRecord, "set_certification_fee", 1_000_000n);
+
+  // ── a key funded only through its address balance ─────────────────────
+  // Testnet's faucet pays into an address balance, not into coin objects, so
+  // such an address owns nothing. Fund one that way (sui client send-funds)
+  // and sign through the MCP protocol: a write, then a paid call whose fee is
+  // split from the gas.
+  const addressBalanceFunding = 2_000_000_000n;
+  await network.sendFundsToAddressBalance(keys.addressBalanceFunder, address.addressBalanceLab, addressBalanceFunding);
+  const fundedBalance = (await network.client.core.getBalance({ owner: address.addressBalanceLab })).balance;
+  const ownedBeforeAnyCall = await network.ownedObjectCount(address.addressBalanceLab);
+  recordCheck("address-balance lab", "(sui client send-funds)", "funded only through its address balance: no coin, no object", `address balance ${addressBalanceFunding}, coin balance 0, 0 objects`,
+    `address balance ${fundedBalance.addressBalance}, coin balance ${fundedBalance.coinBalance}, ${ownedBeforeAnyCall} objects`,
+    BigInt(fundedBalance.addressBalance ?? 0) === addressBalanceFunding && BigInt(fundedBalance.coinBalance ?? -1) === 0n && ownedBeforeAnyCall === 0);
+  const addressBalanceLab = await partyServer("addressBalanceLab").start();
+  servers.push(addressBalanceLab);
+  await expectAnswer(addressBalanceLab, "agentcivics_server_status", "the server reads the address balance as the key's balance", {}, (status) =>
+    status.keys.party_key?.balance_mist === String(addressBalanceFunding) ? null : JSON.stringify(status.keys.party_key));
+  const addressBalanceParty = await expectDone(addressBalanceLab, "agentcivics_create_party", "a write signed and paid from the address balance", { name: "Address-balance lab" },
+    (payload) => (payload.created?.party_id && payload.gas?.paid_by === address.addressBalanceLab ? null : `created ${JSON.stringify(payload.created)} gas ${JSON.stringify(payload.gas)}`));
+  createdParty.addressBalanceLab = addressBalanceParty?.created?.party_id;
+  // A fee below the agreed maximum, so the unused part must come back too.
+  await network.setFee(keys.council, deploymentRecord, "set_certification_fee", 400_000n);
+  const addressBalanceLabBefore = await network.balanceOf(address.addressBalanceLab);
+  const councilBeforeAddressBalanceFee = await network.balanceOf(address.council);
+  const addressBalanceCertification = await expectDone(addressBalanceLab, "agentcivics_issue_certification", "a paid call from the address balance: 0.001 SUI split from gas, 0.0004 SUI fee paid", { party_id: createdParty.addressBalanceLab, unit_id: unitId, kind: "Address-balance test", summary: "Paid from an address balance", max_fee_mist: 1_000_000 },
+    (payload) => (payload.created?.certification_id && payload.fee?.fee_paid_mist === "400000" ? null : `created ${JSON.stringify(payload.created)} fee ${JSON.stringify(payload.fee)}`));
+  const councilGainFromAddressBalance = (await network.balanceOf(address.council)) - councilBeforeAddressBalanceFee;
+  const addressBalanceLabSpent = addressBalanceLabBefore - (await network.balanceOf(address.addressBalanceLab));
+  await network.setFee(keys.council, deploymentRecord, "set_certification_fee", 1_000_000n);
+  const addressBalanceGasCost = BigInt(addressBalanceCertification?.gas?.cost_mist ?? -1);
+  recordCheck("address-balance lab", "agentcivics_issue_certification", "council received exactly the fee; the lab paid fee + gas, the unused 600000 came back", "council +400000, lab -(400000+gas)",
+    `council +${councilGainFromAddressBalance}, lab -${addressBalanceLabSpent} (gas ${addressBalanceGasCost})`,
+    councilGainFromAddressBalance === 400_000n && addressBalanceLabSpent === 400_000n + addressBalanceGasCost);
+  const balanceAfterPaidCall = (await network.client.core.getBalance({ owner: address.addressBalanceLab })).balance;
+  const ownedAfterPaidCall = await network.ownedObjectCount(address.addressBalanceLab);
+  recordCheck("address-balance lab", "agentcivics_issue_certification", "after both calls it still owns no coin object", "coin balance 0, 0 objects",
+    `coin balance ${balanceAfterPaidCall.coinBalance}, address balance ${balanceAfterPaidCall.addressBalance}, ${ownedAfterPaidCall} objects`,
+    BigInt(balanceAfterPaidCall.coinBalance ?? -1) === 0n && ownedAfterPaidCall === 0);
 
   await expectAbort(outsider, "agentcivics_revoke_certification", "only the issuer can revoke", { party_id: createdParty.outsider, certification_id: certificationId, reason: "spite" }, "ENotIssuer");
   await expectAbort(maker, "agentcivics_revoke_certification", "not even the maker can revoke a lab's certification", { party_id: createdParty.maker, certification_id: certificationId, reason: "dislike" }, "ENotIssuer");

@@ -197,21 +197,62 @@ await check("the official record pins the package and admin; another record need
   }
 });
 
-await check("with no official testnet record yet, an explicit testnet record needs the opt-in", () => {
+await check("where no official testnet record is found (a copy without one), an explicit testnet record needs the opt-in", () => {
   const directory = mkdtempSync(join(tmpdir(), "agentcivics-unofficial-"));
   try {
     const recordPath = join(directory, "record.json");
     writeFileSync(recordPath, JSON.stringify(goodRecord));
-    assert.match(chain.findRobotDeployment({ network: "testnet", environment: { AGENTCIVICS_ROBOT_DEPLOYMENT_FILE: recordPath }, serverDirectory: directory }).reason, /no official robot registry is published on testnet yet/);
+    assert.match(chain.findRobotDeployment({ network: "testnet", environment: { AGENTCIVICS_ROBOT_DEPLOYMENT_FILE: recordPath }, serverDirectory: directory }).reason, /has no official testnet record to compare it with/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
 });
 
-await check("this checkout has no robot deployment on testnet yet (the server must say so)", () => {
-  assert.equal(server.DEPLOYMENT.record, null);
-  assert.match(server.DEPLOYMENT.reason, /not published on testnet yet/);
+await check("on testnet, this checkout's default is the council's official record, move-robot/deployments.testnet.json", () => {
+  const officialRecord = JSON.parse(readFileSync(join(SERVER_DIRECTORY, "..", "move-robot", "deployments.testnet.json"), "utf8"));
+  assert.equal(server.DEPLOYMENT.official, true);
+  assert.equal(server.DEPLOYMENT.record.originalPackage, officialRecord.originalPackage);
+  assert.equal(server.DEPLOYMENT.record.admin, officialRecord.admin);
+  assert.equal(server.DEPLOYMENT.record.configId, officialRecord.configId);
+  assert.match(server.DEPLOYMENT.source, /move-robot\/deployments\.testnet\.json$/);
 });
+
+await check("the real testnet record pins its package and the council admin: a look-alike is refused, the same record is official", () => {
+  const officialRecord = JSON.parse(readFileSync(join(SERVER_DIRECTORY, "..", "move-robot", "deployments.testnet.json"), "utf8"));
+  const directory = mkdtempSync(join(tmpdir(), "agentcivics-real-record-"));
+  try {
+    const lookAlikePackage = "0x" + "7".repeat(64);
+    const lookAlikePath = join(directory, "look-alike.json");
+    writeFileSync(lookAlikePath, JSON.stringify({ ...officialRecord, originalPackage: lookAlikePackage, latestPackage: lookAlikePackage, latestVersion: { package: lookAlikePackage, version: 1 }, admin: "0x" + "b".repeat(64) }));
+    const lookAlike = chain.findRobotDeployment({ network: "testnet", environment: { AGENTCIVICS_ROBOT_DEPLOYMENT_FILE: lookAlikePath }, serverDirectory: SERVER_DIRECTORY });
+    assert.equal(lookAlike.record, null);
+    assert.ok(lookAlike.reason.includes(`is not the official ${officialRecord.originalPackage}`), lookAlike.reason);
+
+    const sameAdminOtherPackagePath = join(directory, "same-admin.json");
+    writeFileSync(sameAdminOtherPackagePath, JSON.stringify({ ...officialRecord, originalPackage: lookAlikePackage, latestPackage: lookAlikePackage }));
+    assert.equal(chain.findRobotDeployment({ network: "testnet", environment: { AGENTCIVICS_ROBOT_DEPLOYMENT_FILE: sameAdminOtherPackagePath }, serverDirectory: SERVER_DIRECTORY }).record, null);
+
+    const otherAdminPath = join(directory, "other-admin.json");
+    writeFileSync(otherAdminPath, JSON.stringify({ ...officialRecord, admin: "0x" + "b".repeat(64) }));
+    assert.ok(chain.findRobotDeployment({ network: "testnet", environment: { AGENTCIVICS_ROBOT_DEPLOYMENT_FILE: otherAdminPath }, serverDirectory: SERVER_DIRECTORY }).reason.includes(`is not the official admin ${officialRecord.admin}`));
+
+    const optedIn = chain.findRobotDeployment({ network: "testnet", environment: { AGENTCIVICS_ROBOT_DEPLOYMENT_FILE: lookAlikePath, AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY: lookAlikePackage }, serverDirectory: SERVER_DIRECTORY });
+    assert.equal(optedIn.official, false);
+
+    const copyPath = join(directory, "copy.json");
+    writeFileSync(copyPath, JSON.stringify(officialRecord));
+    assert.equal(chain.findRobotDeployment({ network: "testnet", environment: { AGENTCIVICS_ROBOT_DEPLOYMENT_FILE: copyPath }, serverDirectory: SERVER_DIRECTORY }).official, true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+// The checks that a write is refused where the robot contracts are not
+// published must not reach a public network, so they use a second copy of the
+// server set to devnet, where no robot record exists (none is ever bundled).
+process.env.AGENTCIVICS_NETWORK = "devnet";
+const serverWithoutRobotContracts = await import("./index.mjs?network=devnet");
+process.env.AGENTCIVICS_NETWORK = "testnet";
 
 // ── keys ───────────────────────────────────────────────────────────────
 
@@ -403,12 +444,12 @@ await check("decommission, the party hand-over, both revocations and stepping do
     const heldTool = server.TOOLS.find((tool) => tool.name === heldToolName);
     assert.match(heldTool.description, /agentcivics_confirm/, heldToolName);
   }
-  await assert.rejects(() => server.handleTool("agentcivics_decommission", { unit_id: "0x" + "1".repeat(64), reason: "x" }), /not published on testnet yet/);
-  await assert.rejects(() => server.handleTool("agentcivics_propose_party_controller", { party_id: "0x" + "1".repeat(64), new_controller_address: "0x" + "2".repeat(64) }), /not published on testnet yet/);
-  await assert.rejects(() => server.handleTool("agentcivics_revoke_certification", { certification_id: "0x" + "1".repeat(64) }), /not published on testnet yet/);
-  await assert.rejects(() => server.handleTool("agentcivics_revoke_permit", { permit_id: "0x" + "1".repeat(64) }), /not published on testnet yet/);
-  await assert.rejects(() => server.handleTool("agentcivics_release_operator", { unit_id: "0x" + "1".repeat(64) }), /not published on testnet yet/);
-  assert.equal(server.pendingConfirmations.size, 0);
+  await assert.rejects(() => serverWithoutRobotContracts.handleTool("agentcivics_decommission", { unit_id: "0x" + "1".repeat(64), reason: "x" }), /not published on devnet yet/);
+  await assert.rejects(() => serverWithoutRobotContracts.handleTool("agentcivics_propose_party_controller", { party_id: "0x" + "1".repeat(64), new_controller_address: "0x" + "2".repeat(64) }), /not published on devnet yet/);
+  await assert.rejects(() => serverWithoutRobotContracts.handleTool("agentcivics_revoke_certification", { certification_id: "0x" + "1".repeat(64) }), /not published on devnet yet/);
+  await assert.rejects(() => serverWithoutRobotContracts.handleTool("agentcivics_revoke_permit", { permit_id: "0x" + "1".repeat(64) }), /not published on devnet yet/);
+  await assert.rejects(() => serverWithoutRobotContracts.handleTool("agentcivics_release_operator", { unit_id: "0x" + "1".repeat(64) }), /not published on devnet yet/);
+  assert.equal(serverWithoutRobotContracts.pendingConfirmations.size, 0);
 });
 
 await check("every write tool is refused on a network without the robot contracts", async () => {
@@ -419,7 +460,7 @@ await check("every write tool is refused on a network without the robot contract
       const enumValues = tool.inputSchema.properties[argumentName].enum;
       return [argumentName, enumValues ? enumValues[0] : argumentType === "integer" ? 0 : "0x" + "1".repeat(64)];
     }));
-    await assert.rejects(() => server.handleTool(tool.name, minimalArguments), /not published on testnet yet/, tool.name);
+    await assert.rejects(() => serverWithoutRobotContracts.handleTool(tool.name, minimalArguments), /not published on devnet yet/, tool.name);
   }
 });
 

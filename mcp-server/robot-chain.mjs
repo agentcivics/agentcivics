@@ -29,9 +29,10 @@
  * a record from AGENTCIVICS_ROBOT_DEPLOYMENT_FILE whose original package or
  * admin differs from the official one is refused unless the caller opts in by
  * name, and for an official record the admin in Config on chain must be the
- * record's admin. No official record exists on testnet yet; until the council
- * publishes and move-robot/deployments.testnet.json lands, every testnet
- * record is unofficial and needs the opt-in.
+ * record's admin. The council published on testnet on 2026-12-13; its record
+ * is move-robot/deployments.testnet.json (bundled at npm publish). A copy of
+ * this server that has no testnet record treats every testnet record as
+ * unofficial, needing the opt-in.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -140,8 +141,8 @@ export const ACCEPT_UNOFFICIAL_REGISTRY_VARIABLE = "AGENTCIVICS_ACCEPT_UNOFFICIA
  * A record named by AGENTCIVICS_ROBOT_DEPLOYMENT_FILE is accepted only when
  * its original package and admin are the official ones, or when the caller
  * names that record's original package in AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY.
- * On testnet with no official record yet, an explicit record also needs that
- * opt-in. A copy of the package published by someone else therefore cannot
+ * On testnet, a copy that finds no official record also requires that opt-in
+ * for an explicit record. A copy of the package published by someone else therefore cannot
  * stand in for the official one by a file alone.
  */
 export function findRobotDeployment({ network, environment, serverDirectory }) {
@@ -156,7 +157,9 @@ export function findRobotDeployment({ network, environment, serverDirectory }) {
         record: null,
         source: null,
         reason: `The robot contracts are not published on ${network} yet, so this server has nothing to call there. ` +
-          "When the council publishes them, their IDs will come from move-robot/deployments." + network + ".json in a repository checkout; a server installed from npm (npx) needs a newer server version that bundles that record. " +
+          (network === "testnet"
+            ? "The council's record for testnet is move-robot/deployments.testnet.json in a repository checkout, and a server installed from npm (npx) bundles it from 4.0.0 on; this copy has neither. "
+            : `Only the testnet record is bundled or kept in the repository; for ${network}, point AGENTCIVICS_ROBOT_DEPLOYMENT_FILE at a record of your own publish. `) +
           "Nothing was signed. The test-period entries on the old package can still be read with agentcivics_get_test_period_entry.",
       };
     }
@@ -191,7 +194,7 @@ export function findRobotDeployment({ network, environment, serverDirectory }) {
     return {
       record: null,
       source: explicitPath,
-      reason: `The robot deployment file ${explicitPath} is refused: no official robot registry is published on testnet yet, so any record for testnet is unofficial. ${optInHint} Nothing was signed.`,
+      reason: `The robot deployment file ${explicitPath} is refused: this copy of the server has no official testnet record to compare it with (move-robot/deployments.testnet.json in a checkout, or the record bundled at npm publish), so it is treated as unofficial. ${optInHint} Nothing was signed.`,
     };
   }
   return { record: explicitRecord, source: explicitPath, official: false, officialRecord: null };

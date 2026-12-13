@@ -23,7 +23,9 @@
  * Run by `npm publish` (prepublishOnly), it refuses to go on without the robot
  * record: a 4.x package without it could only answer that the robot
  * contracts are not published. Run by hand or in CI, the robot record is
- * optional, because it does not exist until the council publishes.
+ * optional. The council's testnet record exists since 2026-12-13, so in a
+ * checkout of main the copy always happens; the snapshot check above is what
+ * still stops a 4.x publish until the public files describe 4.x.
  */
 import { copyFileSync, existsSync, readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
@@ -61,8 +63,8 @@ if (existsSync(robotRecord)) {
   copyFileSync(robotRecord, resolve(__dirname, 'robot-deployments.testnet.json'));
   console.log('copy-deployments: move-robot/deployments.testnet.json -> robot-deployments.testnet.json');
 } else if (publishing) {
-  console.error('copy-deployments: move-robot/deployments.testnet.json is missing. The robot contracts are not published on testnet yet, so 4.x cannot be published either.');
+  console.error('copy-deployments: move-robot/deployments.testnet.json is missing from this checkout. Without the robot record, 4.x cannot be published.');
   process.exit(1);
 } else {
-  console.log('copy-deployments: no move-robot/deployments.testnet.json yet (robot contracts not published on testnet); skipped');
+  console.log('copy-deployments: no move-robot/deployments.testnet.json in this checkout; skipped');
 }

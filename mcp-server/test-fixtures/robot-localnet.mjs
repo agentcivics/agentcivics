@@ -16,6 +16,7 @@ import { SuiGrpcClient } from "@mysten/sui/grpc";
 import { Transaction } from "@mysten/sui/transactions";
 import { requestSuiFromFaucetV2 } from "@mysten/sui/faucet";
 import { fromBase58, normalizeSuiAddress, toHex } from "@mysten/sui/utils";
+import { decodeSuiPrivateKey } from "@mysten/sui/cryptography";
 import { spawn, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
@@ -107,6 +108,50 @@ export class RobotLocalnet {
     for (const address of addresses) {
       while ((await this.client.core.listCoins({ owner: address })).objects.length === 0) await sleep(500);
     }
+  }
+
+  /**
+   * Pays `amountMist` into `recipient`'s address balance, not as a coin object,
+   * the way testnet's faucet now pays: `sui client send-funds` (the
+   * `sui::coin::send_funds` API), signed by `funderKeypair` from a throwaway
+   * client config that knows only this network and holds only that key. The
+   * funder must already hold SUI. Waits until the recipient's balance shows it.
+   */
+  async sendFundsToAddressBalance(funderKeypair, recipient, amountMist) {
+    const funderConfigDirectory = mkdtempSync(join(this.workDirectory, "send-funds-config-"));
+    const keystorePath = join(funderConfigDirectory, "sui.keystore");
+    const { scheme, secretKey } = decodeSuiPrivateKey(funderKeypair.getSecretKey());
+    if (scheme !== "ED25519") throw new Error("sendFundsToAddressBalance expects an Ed25519 funder key");
+    writeFileSync(keystorePath, JSON.stringify([Buffer.concat([Buffer.from([0]), Buffer.from(secretKey)]).toString("base64")]), { mode: 0o600 });
+    writeFileSync(join(funderConfigDirectory, "client.yaml"), [
+      "---", "keystore:", `  File: ${keystorePath}`, "envs:", "  - alias: localnet", `    rpc: "${this.rpcUrl}"`,
+      "    ws: ~", "    basic_auth: ~", "active_env: localnet", `active_address: "${funderKeypair.toSuiAddress()}"`, "",
+    ].join("\n"));
+    const balanceBefore = await this.balanceOf(recipient);
+    try {
+      const output = execFileSync("sui", ["client", "send-funds", "--to", recipient, "--amount", String(amountMist), "--json"], {
+        encoding: "utf8",
+        env: { ...process.env, SUI_CONFIG_DIR: funderConfigDirectory },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      const result = JSON.parse(output.slice(output.indexOf("{")));
+      const status = result.effects?.status?.status ?? result.effects?.V2?.status ?? result.status;
+      if (status && status !== "success" && status !== "Success") throw new Error(`send-funds failed: ${JSON.stringify(result.effects?.status ?? status)}`);
+      const startedAt = Date.now();
+      while ((await this.balanceOf(recipient)) < balanceBefore + BigInt(amountMist)) {
+        if (Date.now() - startedAt > 30_000) throw new Error(`send-funds ran (${result.digest ?? "no digest"}) but ${recipient}'s balance never rose by ${amountMist}`);
+        await sleep(500);
+      }
+      return result.digest ?? result.effects?.transactionDigest ?? null;
+    } finally {
+      rmSync(funderConfigDirectory, { recursive: true, force: true });
+    }
+  }
+
+  /** Objects `owner` owns (coins included), as the node lists them. */
+  async ownedObjectCount(owner) {
+    const { objects } = await this.client.core.listOwnedObjects({ owner });
+    return objects.length;
   }
 
   /** `sui move build` with a throwaway client config that knows only this network and holds no key. */
