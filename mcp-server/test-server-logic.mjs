@@ -214,7 +214,9 @@ await check("on testnet, this checkout's default is the council's official recor
   assert.equal(server.DEPLOYMENT.record.originalPackage, officialRecord.originalPackage);
   assert.equal(server.DEPLOYMENT.record.admin, officialRecord.admin);
   assert.equal(server.DEPLOYMENT.record.configId, officialRecord.configId);
-  assert.match(server.DEPLOYMENT.source, /move-robot\/deployments\.testnet\.json$/);
+  // The bundled copy (written by copy-deployments.mjs, as CI and npm publish
+  // run it) wins over the checkout's; both are the official record.
+  assert.match(server.DEPLOYMENT.source, /(move-robot\/deployments|mcp-server\/robot-deployments)\.testnet\.json$/);
 });
 
 await check("the real testnet record pins its package and the council admin: a look-alike is refused, the same record is official", () => {
