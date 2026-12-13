@@ -557,6 +557,7 @@ async function main() {
   await fund(networkA, councilAddress);
   await fund(networkA, councilAddress);
   await fund(networkA, successorAddress);
+  await councilFundedThroughAddressBalance({ networkB, onB, memberOne, councilAddress, councilFile });
   await fund(networkB, councilAddress);
 
   // ── publish ──
@@ -951,6 +952,66 @@ async function rehearsePublicGates({ networkA, onA, councilMembers, councilArgum
   writeFileSync(join(rehearsal.directory, 'move-robot', 'sources', 'config.move'), `${readFileSync(join(rehearsal.directory, 'move-robot', 'sources', 'config.move'), 'utf8')}\n// an uncommitted change\n`);
   inRehearsal('Refusals', 'an uncommitted change in move-robot/ while the gates apply', memberOne, ['prepare', 'set-fee', ...onRehearsal, ...feeArgumentsR(memberOne), '--out', envelopeR('fee-dirty')], { exit: 2, says: 'uncommitted changes' });
   rehearsal.git('checkout', '--', 'move-robot/sources/config.move');
+}
+
+// ── a council funded through its address balance ─────────────────────────
+
+/** Runs the sui CLI as a member, with their own key directory; throws on failure. */
+function runSuiAs(member, suiArguments) {
+  return execFileSync('sui', suiArguments, { encoding: 'utf8', env: { ...process.env, SUI_CONFIG_DIR: member.configDirectory }, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+/** Splits a command line printed by the tool into its arguments, dropping the double quotes a shell would drop. */
+const commandLineWords = (commandLine) => commandLine.match(/"[^"]*"|\S+/g).map((word) => word.replace(/^"(.*)"$/, '$1'));
+
+/**
+ * The faucet at faucet.sui.io and `sui client send-funds` pay into an
+ * address balance, which the tool cannot spend (it pays gas with every coin
+ * the council holds). On network B, before the council holds anything there:
+ * with no SUI at all the refusal is the plain one; funded only through
+ * send-funds, the refusal names the address balance and prints the command
+ * that sends a coin; with a coin below the budget it says the same; after a
+ * member runs the printed command, prepare publish passes.
+ */
+async function councilFundedThroughAddressBalance({ networkB, onB, memberOne, councilAddress, councilFile }) {
+  const section = 'Address balance';
+  const envelopePath = at('address-balance-publish.json');
+  const preparePublishOnB = (description, expectation) => expectTool(section, description, memberOne, ['prepare', 'publish', ...onB, '--council', councilFile(memberOne), '--out', envelopePath], expectation);
+  const councilBalance = async () => (await networkB.client.core.getBalance({ owner: councilAddress })).balance;
+
+  preparePublishOnB('prepare publish while the council holds no SUI at all: the plain refusal', { exit: 2, says: `holds no SUI to pay for gas. Send it at least 5 SUI.` });
+
+  const funder = newMemberDirectory('funder-B', networkB.rpcUrl);
+  runSuiAs(funder, ['client', 'switch', '--address', funder.address]);
+  await fund(networkB, funder.address);
+  runSuiAs(funder, ['client', 'send-funds', '--to', councilAddress, '--amount', '12000000000', '--gas-budget', '50000000']);
+  while (BigInt((await councilBalance()).addressBalance) === 0n) await sleep(500);
+  const fundedBalance = await councilBalance();
+  expectFact(section, 'send-funds paid 12 SUI into the council\'s address balance, and no coin', fundedBalance.addressBalance === '12000000000' && fundedBalance.coinBalance === '0', JSON.stringify(fundedBalance));
+
+  const noCoinRefusal = preparePublishOnB('prepare publish with 12 SUI in the address balance and no coin: says where the SUI is and how to send a coin', {
+    exit: 2,
+    says: ['holds no SUI coin to pay for gas', 'It does hold 12 SUI in its address balance', 'This tool cannot spend an address balance', `--split-coins gas "[5000000000]" --assign council_coin --transfer-objects "[council_coin]" @${councilAddress}`],
+  });
+  const sendCoinCommand = (refusalOutput) => commandLineWords(refusalOutput.match(/^\s+(sui client ptb .*)$/m)[1].replace('@<your address>', `@${funder.address}`));
+  expectFact(section, 'the refusal prints the command with the full 5 SUI', sendCoinCommand(noCoinRefusal.output).includes('[5000000000]'), noCoinRefusal.output.slice(-600));
+
+  // A coin below the budget: the same advice, for what is missing.
+  runSuiAs(funder, ['client', 'ptb', '--sender', `@${funder.address}`, '--split-coins', 'gas', '[1000000000]', '--assign', 'council_coin', '--transfer-objects', '[council_coin]', `@${councilAddress}`, '--gas-budget', '50000000']);
+  while ((await allCoins(networkB, councilAddress)).length === 0) await sleep(500);
+  const shortCoinRefusal = preparePublishOnB('prepare publish with a 1 SUI coin and the address balance: says the address balance cannot pay the missing 4 SUI', {
+    exit: 2,
+    says: ['less than this step\'s gas budget of 5 SUI', 'It does hold 12 SUI in its address balance', '"[4000000000]"'],
+  });
+
+  // A member runs the command the refusal printed, word for word, from their own wallet.
+  const [suiProgram, ...printedArguments] = sendCoinCommand(shortCoinRefusal.output);
+  expectFact(section, 'the printed command starts with sui', suiProgram === 'sui', suiProgram);
+  runSuiAs(funder, printedArguments);
+  while ((await allCoins(networkB, councilAddress)).length < 2) await sleep(500);
+  preparePublishOnB('prepare publish after a member ran the printed command: passes the gas check', { says: 'Transaction digest to announce to the council' });
+  const finalBalance = await councilBalance();
+  expectFact(section, 'the address balance is untouched: the tool only prepared, and pays with coins', finalBalance.addressBalance === '12000000000', JSON.stringify(finalBalance));
 }
 
 // ── report ───────────────────────────────────────────────────────────────

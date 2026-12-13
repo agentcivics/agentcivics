@@ -931,14 +931,44 @@ async function councilGasPayment(network, council, step) {
   const budget = gasBudgetFor(step);
   const coins = await councilCoins(network, council);
   const sui = (mist) => `${Number(mist) / 1e9} SUI`;
-  if (coins.length === 0) refuse(`The council address ${council.address} holds no SUI to pay for gas. Send it at least ${sui(budget)}.`);
+  if (coins.length === 0) {
+    const advice = await addressBalanceAdvice(network, council, budget);
+    refuse(advice
+      ? `The council address ${council.address} holds no SUI coin to pay for gas. ${advice}`
+      : `The council address ${council.address} holds no SUI to pay for gas. Send it at least ${sui(budget)}.`);
+  }
   if (step !== 'merge-coins' && coins.length > MAX_GAS_COINS) {
     refuse(`The council holds ${coins.length} coins. Every step pays gas with all of them (that is what makes abandoned envelopes stale), and a payment holds at most ${MAX_GAS_COINS}. Merge them first: prepare, sign and execute the step merge-coins, repeating it until the council holds at most ${MAX_GAS_COINS} coins, then prepare this step again.`);
   }
   const payment = coins.slice(0, MAX_GAS_COINS);
   const total = payment.reduce((sum, coin) => sum + coin.balance, 0n);
-  if (total < budget) refuse(`The council's coins together hold ${sui(total)}, less than this step's gas budget of ${sui(budget)}. Send the council at least ${sui(budget - total)} more.`);
+  if (total < budget) {
+    const advice = await addressBalanceAdvice(network, council, budget - total);
+    refuse(`The council's coins together hold ${sui(total)}, less than this step's gas budget of ${sui(budget)}. ${advice || `Send the council at least ${sui(budget - total)} more.`}`);
+  }
   return payment.map(({ objectId, version, digest }) => ({ objectId, version, digest }));
+}
+
+/**
+ * The faucet and `sui client send-funds` pay into an address balance, not
+ * into coin objects, and this tool pays gas only with coin objects. When a
+ * gas refusal would otherwise leave the council puzzled (the explorer shows
+ * SUI at its address), these words say where that SUI is and how to turn it
+ * into a coin. Returns '' when the council has no address balance, or when
+ * the balance cannot be read, so the plain refusal stands. Reads only.
+ */
+async function addressBalanceAdvice(network, council, missingMist) {
+  let addressBalanceMist = 0n;
+  try {
+    const { balance } = await network.client.core.getBalance({ owner: council.address });
+    addressBalanceMist = BigInt(balance.addressBalance ?? 0);
+  } catch {
+    return '';
+  }
+  if (addressBalanceMist === 0n) return '';
+  const sui = (mist) => `${Number(mist) / 1e9} SUI`;
+  return `It does hold ${sui(addressBalanceMist)} in its address balance, which is where the faucet and \`sui client send-funds\` pay. This tool cannot spend an address balance: every step pays gas with every coin the council holds, which is what makes earlier envelopes stale, and an address balance is not a coin. Have a member send the council a coin of at least ${sui(missingMist)} from their own wallet, on this network, then prepare this step again:\n`
+    + `  sui client ptb --sender @<your address> --split-coins gas "[${missingMist}]" --assign council_coin --transfer-objects "[council_coin]" @${council.address} --gas-budget 50000000`;
 }
 
 /** Builds the full transaction: kind, sender, gas, and the chain-bound expiration. */

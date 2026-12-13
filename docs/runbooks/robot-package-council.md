@@ -106,6 +106,29 @@ council's coins together hold less. Only the gas actually used is charged. Befor
 **fund the council address with at least 5.2 SUI** (the publish's budget, then the deposit's),
 from any wallet, in one transfer or several.
 
+**Fund the council with a coin object, not through the faucet.** The faucet at faucet.sui.io
+and `sui client send-funds` pay into an address's **address balance**, not into coin objects.
+The tool cannot spend an address balance: it pays gas with every coin the council holds, which
+is what makes earlier envelopes stale, and an address balance is not a coin. SUI sent that way
+shows on the explorer at the council's address, yet the tool refuses to prepare and says how
+much sits in the address balance. Send the council a coin instead, from a member's own wallet
+on the same network (the faucet may fund that wallet; the command below turns its SUI into a
+coin for the council). In zsh, keep the quotes:
+
+```sh
+sui client ptb --sender @<your address> \
+  --split-coins gas "[6000000000]" --assign council_coin \
+  --transfer-objects "[council_coin]" @<council address> --gas-budget 50000000
+```
+
+That sends 6 SUI (6,000,000,000 MIST) and costs the sender a few thousandths of a SUI in gas. Add `--dry-run`
+first to see it succeed without sending anything. Send the coin **before** anyone prepares:
+a coin that arrives after a prepare makes that envelope stale. An address balance does no
+harm to the steps; the tool ignores it, and it stays where it is.
+
+After a publish and a deposit on testnet, the coin left holds about 4.75 SUI. That is below
+an upgrade's 5-SUI budget, so **send the council another coin before preparing an upgrade**.
+
 A payment holds at most 200 coins. If the council ever holds more (anyone can send it coins),
 the tool refuses every step and says so; then prepare, sign and execute the step
 `merge-coins`, which takes only `--council`, until it holds at most 200. Anyone can also send
@@ -318,6 +341,17 @@ is merged, the council can keep working: the clean-checkout check ignores this o
 member may hold it uncommitted. Go back to the announced commit (`git checkout <commit>`)
 before preparing or signing the next step.
 
+**The council's file, next to the record.** For a public network, the council's own file is
+committed next to the record after the publish, unchanged, as
+`move-robot/council.<network>.json` (on testnet:
+[`move-robot/council.testnet.json`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/council.testnet.json)).
+It holds only public values: the address, the threshold, and each member's public key, weight
+and address. With it anyone can recompute the council's address and see that it is a 2-of-3
+multisig, without decoding a transaction. It does not show who holds the keys. CI fails if its
+address is not the record's `admin`, or does not follow from its keys, weights and threshold.
+Unlike the record, it is not left out of the clean-checkout check: commit it through its pull
+request before the next step, rather than holding it uncommitted.
+
 ### The old package's upgrade key
 
 The old registry package (`move/`, the one that holds the four test-period entries) has its
@@ -378,6 +412,10 @@ out every older version. Before preparing an upgrade:
     right bytes do, which is what your reading of the diff is for;
   - `VERSION` is declared exactly once (a second one in a comment is ignored);
 - on a public network, the role check must have passed on the new commit, as for a publish.
+
+An upgrade's gas budget is 5 SUI. If the council's coins hold less (after the publish and
+deposit on testnet they hold about 4.75 SUI), send it another coin first, as under **Gas** in
+[Forming the council](#_1-forming-the-council).
 
 Check out the new commit, then:
 
@@ -452,6 +490,10 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
    ```
 5. Every member of the new council runs verify with their own council file. From then on the
    former council can do nothing: the tool refuses its steps, and the contract would too.
+6. On a public network, a member of the new council writes the public record (verify with
+   `--public-record`) and replaces `move-robot/council.<network>.json` with the new council's
+   own file, unchanged, in the **same** pull request. CI fails while the record names the new
+   council and the file is still the old one's.
 
 ## What can go wrong
 
@@ -464,7 +506,8 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
 | Any | "stale bytes: prepare again" | A step was executed since (it spent the coins the bytes pay with), a coin arrived, an object changed, or the bytes expired. Prepare again and announce the new digest. Destroy the old envelope and its signatures. |
 | Any | "a coin arrived after the bytes were prepared, or the preparer left it out" | Someone sent the council a coin between the prepare and your sign (or the preparer left a coin out). Do not sign. Prepare again. If it keeps happening, someone is delaying the council on purpose: prepare and sign within a short, agreed window. |
 | Any | "signs nothing valid past epoch", "no end epoch", "not the network's reference price", "in another order than the tool does" | The bytes would stay valid longer than the tool allows, or pay differently from what your own tool computes. Do not sign. If the epoch changed since the bytes were prepared, prepare again; otherwise the envelope was changed. |
-| Any | "The council's coins together hold … less than this step's gas budget" | Send the council the missing SUI. |
+| Any | "The council's coins together hold … less than this step's gas budget" | Send the council the missing SUI, as a coin object (see **Gas** in [Forming the council](#_1-forming-the-council)). |
+| Any | "holds no SUI to pay for gas", or "holds no SUI coin … It does hold … in its address balance", while the explorer shows SUI at the council | The SUI came from the faucet or `sui client send-funds`, which pay into the address balance; the tool cannot spend it. A member sends the council a coin with the `sui client ptb` command the refusal prints (also under **Gas** in [Forming the council](#_1-forming-the-council)). Then prepare again. |
 | Any | "The council holds N coins … Merge them first" | Prepare, sign and execute `merge-coins` (it takes only `--council`), until the council holds at most 200 coins. Then prepare the step again. |
 | Any | Two envelopes for the same step were signed | Tell the council. Execute **one** of them; the other then fails as stale. Never submit two conflicting envelopes at the same time: the network can lock the council's gas coin until the end of the epoch. |
 | Execute | "the council needs 2" | Not enough valid signatures. Collect another member's signature. Nothing was sent. |
@@ -548,7 +591,9 @@ consistent council file made from other keys, bytes rewritten to last 1000 epoch
 end epoch, to pay with fewer coins, in another order or at another gas price, a coin arriving
 between prepare and sign, a fully signed fee dropped and then a coin arriving before the next
 step (it is refused by the tool and by the network after that step), a merge of more than 200
-coins, and a verify against code that differs from the chain's. The upgrade-rules check is run
+coins, a verify against code that differs from the chain's, and a council funded only
+through `sui client send-funds` (the refusal names the address balance; after a member runs the
+command it prints, prepare passes). The upgrade-rules check is run
 on packages that break each rule, including the seven of the second review and variants tried
 afterwards.
 

@@ -1,0 +1,22 @@
+{
+  "format": "agentcivics-robot-council/1",
+  "address": "0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a",
+  "threshold": 2,
+  "members": [
+    {
+      "publicKey": "AB5wyixcBvo6Qh1BnK7TuDOlNSqBODK6AO2UOTPGUaiP",
+      "weight": 1,
+      "address": "0xae7312011e3609f66e18c6b22bbf2900bdcb082ebc453989ea7423f446db4d86"
+    },
+    {
+      "publicKey": "AAWt5HjGtlr3EsI9o6I+gAWJC+IOYGYBBUhvtMft3GTS",
+      "weight": 1,
+      "address": "0x4c690ea8f5efe4f3802791d2895a69aef0c5671544c13c3923c0529fd51185c5"
+    },
+    {
+      "publicKey": "AGnjGAKQd0c6DM16o6r19QsF8K36De4m3c9DHAFjP8TH",
+      "weight": 1,
+      "address": "0xe8386301edbb7b7459cd228c84c52254ec7d85201a31851db1e18714d4de28a1"
+    }
+  ]
+}
