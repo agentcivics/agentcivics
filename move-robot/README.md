@@ -6,8 +6,8 @@ multisig that is the package's admin. The IDs are in
 record, and on the [on-chain state](../docs/state.md) page. It is not on
 mainnet or devnet. Nothing in `mcp-server/`, `workers/` or `frontend/` calls
 it yet: the tools people use today still run on the earlier test-period
-package in [`move/`](../move/), and the tools that use this package are being
-built. This directory is the source of the robot contracts, with their tests
+package in [`move/`](../move/). An MCP server for this package is in
+progress; a hosted endpoint and a dapp for it are planned. This directory is the source of the robot contracts, with their tests
 and a role check that runs on a throwaway local network.
 
 The council is provisional: its three keys are held today by one person,

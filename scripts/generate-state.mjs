@@ -40,9 +40,18 @@ const ROBOT_TESTNET_JSON = resolve(ROOT, 'move-robot/deployments.testnet.json');
 // The date is read once from the chain (the transaction's checkpoint
 // timestamp) and kept here, keyed by the publish transaction, so this script
 // stays offline and deterministic.
+// A publish this map does not know stops the script: add its date here.
 const ROBOT_PUBLISH_DATES = {
   '2N9SdeCgVQy9dgeAH5k3C7w8uCsxBfqczujeuDdT8bzN': '2026-12-13',
 };
+
+// The statement about who holds the council's keys is true only of the
+// council it was written for. When the record names another admin (after a
+// hand-over), the script stops, so whoever does the hand-over rewrites it.
+const PROVISIONAL_COUNCIL_ADDRESS = '0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a';
+const PROVISIONAL_COUNCIL_STATEMENT = '**The council is provisional.** Its three keys are held today by one person, willtard, who maintains the project. Two of the three signatures are needed for any council step. The council will be handed over to separate key holders with the admin hand-over the contracts already have; no date is set.';
+
+class RecordNotCoveredError extends Error {}
 
 const CHECK_MODE = process.argv.includes('--check');
 
@@ -88,12 +97,18 @@ function fmtRobotPackage(record) {
   const pkgLink = (id) => `[${shorten(id)}](${explorerBase}/package/${id})`;
   const accountLink = (id) => `[${shorten(id)}](${explorerBase}/account/${id})`;
   const txLink = (digest) => `[${digest.slice(0, 8)}…](${explorerBase}/txblock/${digest})`;
-  const publishedOn = ROBOT_PUBLISH_DATES[record.publishTransaction] ?? '(date not recorded)';
+  const firstPublishedOn = ROBOT_PUBLISH_DATES[record.publishTransaction];
+  if (!firstPublishedOn) {
+    throw new RecordNotCoveredError(`move-robot/deployments.testnet.json names publish transaction ${record.publishTransaction}, which has no date in ROBOT_PUBLISH_DATES (scripts/generate-state.mjs). Read its timestamp from the chain and add it.`);
+  }
+  if (record.admin !== PROVISIONAL_COUNCIL_ADDRESS) {
+    throw new RecordNotCoveredError(`move-robot/deployments.testnet.json names admin ${record.admin}, not the provisional council ${PROVISIONAL_COUNCIL_ADDRESS}. Rewrite PROVISIONAL_COUNCIL_STATEMENT and PROVISIONAL_COUNCIL_ADDRESS in scripts/generate-state.mjs for the new admin.`);
+  }
 
   const lines = [];
-  lines.push(`### Testnet — version ${record.latestVersion.version}, published ${publishedOn}`);
+  lines.push(`### Testnet — version ${record.latestVersion.version}`);
   lines.push('');
-  lines.push('The package that holds identity records for robots (`move-robot/`). It is published and administered by the council. The tools that will use it (MCP server, hosted endpoint, dapp) are being built; the tools people use today still run on the test-period package below.');
+  lines.push('The package that holds identity records for robots (`move-robot/`). It is published and administered by the council. An MCP server for it is in progress; a hosted endpoint and a dapp for it are planned. The tools people use today still run on the test-period package below.');
   lines.push('');
   lines.push(`- **Package** (latest, version ${record.latestVersion.version}): ${pkgLink(record.latestPackage)}`);
   if (record.originalPackage !== record.latestPackage) {
@@ -103,10 +118,10 @@ function fmtRobotPackage(record) {
   lines.push(`- **Directory** (every maker, operator and certifier): ${objLink(record.directoryId)}`);
   lines.push(`- **Upgrade key** (\`UpgradeCap\`, held inside Config; only the admin can use it): ${objLink(record.upgradeCapId)}`);
   lines.push(`- **Admin:** the council, a Sui multisig address: ${accountLink(record.admin)}`);
-  lines.push(`- **Published:** ${publishedOn}, transaction ${txLink(record.publishTransaction)}`);
+  lines.push(`- **First published:** ${firstPublishedOn}, transaction ${txLink(record.publishTransaction)}`);
   lines.push(`- **Verified against commit** [\`${record.verifiedCommit.slice(0, 7)}\`](https://github.com/agentcivics/agentcivics/commit/${record.verifiedCommit}): the code on chain is byte for byte what that commit builds.`);
   lines.push('');
-  lines.push('**The council is provisional.** Its three keys are held today by one person, willtard, who maintains the project. Two of the three signatures are needed for any council step. The council will be handed over to separate key holders with the admin hand-over the contracts already have; no date is set.');
+  lines.push(PROVISIONAL_COUNCIL_STATEMENT);
   lines.push('');
   lines.push(`Source: \`move-robot/deployments.testnet.json\`, the council's public record. How it is produced and checked: [the council procedure](/runbooks/robot-package-council).`);
   return lines.join('\n');
@@ -184,7 +199,7 @@ function buildContent({ robotTestnet, testnet, devnet }) {
   sections.push('');
   sections.push('- The chain explorer (links above) for individual object inspection.');
   sections.push('- For the test-period package: the MCP server\'s `agentcivics_total_agents` and `agentcivics_lookup_by_creator` tools, or the dapp at [agentcivics.org](https://agentcivics.org).');
-  sections.push('- For the robot package: the `Directory` object above. Tools that read it are being built.');
+  sections.push('- For the robot package: the `Directory` object above. An MCP server that reads it is in progress.');
   sections.push('');
   sections.push('## The four test-period entries (testnet)');
   sections.push('');
@@ -223,6 +238,10 @@ async function main() {
 }
 
 main().catch((err) => {
+  if (err instanceof RecordNotCoveredError) {
+    console.error(`generate-state: ${err.message}`);
+    process.exit(1);
+  }
   console.error(err);
   process.exit(1);
 });

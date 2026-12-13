@@ -11,7 +11,8 @@ this procedure, from commit `5410cf4`, and deposited the upgrade key into `Confi
 in the council's public record, [`move-robot/deployments.testnet.json`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/deployments.testnet.json),
 and on the [on-chain state](/state) page. It is not on mainnet or devnet. The tools people use
 today (the MCP server, the hosted endpoint, the dapp) still run on the earlier test-period
-package; the tools that use the robot package are being built.
+package. An MCP server for the robot package is in progress; a hosted endpoint and a dapp for
+it are planned.
 
 **The council is provisional.** Its three keys are held today by one person, willtard, who
 maintains the project. Two of the three signatures are needed for any step. The council will

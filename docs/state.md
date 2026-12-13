@@ -15,16 +15,16 @@ Testnet only. There is no mainnet deployment.
 
 ## Robot package (current)
 
-### Testnet — version 1, published 2026-12-13
+### Testnet — version 1
 
-The package that holds identity records for robots (`move-robot/`). It is published and administered by the council. The tools that will use it (MCP server, hosted endpoint, dapp) are being built; the tools people use today still run on the test-period package below.
+The package that holds identity records for robots (`move-robot/`). It is published and administered by the council. An MCP server for it is in progress; a hosted endpoint and a dapp for it are planned. The tools people use today still run on the test-period package below.
 
 - **Package** (latest, version 1): [0xf86d74ee…1fab](https://testnet.suivision.xyz/package/0xf86d74ee1277844b9008611ca173e32dfe515338bee8da48cfabb7dd66881fab)
 - **Config**: [0x9d556643…f998](https://testnet.suivision.xyz/object/0x9d5566438865e0866d6a8893e2c2d11580d36156b83d09aa44a6f39c83b0f998)
 - **Directory** (every maker, operator and certifier): [0xa1000ef0…8919](https://testnet.suivision.xyz/object/0xa1000ef00967b4c51739c9038bba593dca2c795907a38a37fb4bf95dc7548919)
 - **Upgrade key** (`UpgradeCap`, held inside Config; only the admin can use it): [0x36a69da9…f120](https://testnet.suivision.xyz/object/0x36a69da984bd3b19613f966060ff3014738ae74e76482446ed6d05bea1d4f120)
 - **Admin:** the council, a Sui multisig address: [0xeab2e573…105a](https://testnet.suivision.xyz/account/0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a)
-- **Published:** 2026-12-13, transaction [2N9SdeCg…](https://testnet.suivision.xyz/txblock/2N9SdeCgVQy9dgeAH5k3C7w8uCsxBfqczujeuDdT8bzN)
+- **First published:** 2026-12-13, transaction [2N9SdeCg…](https://testnet.suivision.xyz/txblock/2N9SdeCgVQy9dgeAH5k3C7w8uCsxBfqczujeuDdT8bzN)
 - **Verified against commit** [`5410cf4`](https://github.com/agentcivics/agentcivics/commit/5410cf41a0fb1b063bc5550431e90527d05548e6): the code on chain is byte for byte what that commit builds.
 
 **The council is provisional.** Its three keys are held today by one person, willtard, who maintains the project. Two of the three signatures are needed for any council step. The council will be handed over to separate key holders with the admin hand-over the contracts already have; no date is set.
@@ -78,7 +78,7 @@ Records accumulate continuously and are not enumerated here. Use:
 
 - The chain explorer (links above) for individual object inspection.
 - For the test-period package: the MCP server's `agentcivics_total_agents` and `agentcivics_lookup_by_creator` tools, or the dapp at [agentcivics.org](https://agentcivics.org).
-- For the robot package: the `Directory` object above. Tools that read it are being built.
+- For the robot package: the `Directory` object above. An MCP server that reads it is in progress.
 
 ## The four test-period entries (testnet)
 

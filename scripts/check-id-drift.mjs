@@ -32,7 +32,14 @@
  *               appear only on a supersedes/provenance line.
  *
  * IDs are matched in full and in the shortened forms the docs use
- * (`0xa0c4c393…c9ec`, `0xa0c4c3...c9ec`).
+ * (`0xa0c4c393…c9ec`, `0xa0c4c3…c9ec`, `0xa0c4c3...c9ec`). A test-period ID
+ * counts as called current when its own line, or the line before it, says
+ * "current", "canonical", "latest", "live", "production" or "active".
+ *
+ * Robot-package IDs on a page are compared with the record: any ID token
+ * whose first six or last four hex digits are those of a record ID (package,
+ * Config, Directory, upgrade key, admin) must be a spelling of that ID, so a
+ * robot ID with one character changed fails.
  *
  * Deliberately NOT checked: CHANGELOG, docs/audits/**, docs/articles/**,
  * test/E2E-v4.mjs and `supersedes` provenance strings. Those describe history
@@ -65,6 +72,8 @@ if (robotRecord.latestVersion?.package !== robotRecord.latestPackage) {
 }
 if (!/^[0-9a-f]{40}$/.test(robotRecord.verifiedCommit ?? '')) failures.push(`${ROBOT_RECORD_PATH}: verifiedCommit is ${robotRecord.verifiedCommit ?? '(missing)'}, not a full commit`);
 const ROBOT_IDS = new Set([robotRecord.originalPackage, robotRecord.latestPackage, robotRecord.configId, robotRecord.directoryId, robotRecord.upgradeCapId]);
+// The admin (the council's address) is printed on pages too, so it is compared as well.
+const ROBOT_RECORD_IDS = new Set([...ROBOT_IDS, robotRecord.admin].filter((id) => SUI_ID.test(id ?? '')));
 
 // Test-period IDs: citable as history, never as the current package.
 const TEST_PERIOD = {
@@ -100,12 +109,37 @@ const SURFACES = [
   'skills/verify-identity/SKILL.md', 'skills/registry-overview/SKILL.md',
 ];
 
-const spellings = (id) => [id, `${id.slice(0, 10)}…${id.slice(-4)}`, `${id.slice(0, 10)}...${id.slice(-4)}`, `${id.slice(0, 8)}...${id.slice(-4)}`];
-const linesNaming = (text, id) => text.split('\n').filter((line) => spellings(id).some((spelling) => line.includes(spelling)));
+const spellings = (id) => [
+  id,
+  `${id.slice(0, 10)}…${id.slice(-4)}`, `${id.slice(0, 8)}…${id.slice(-4)}`,
+  `${id.slice(0, 10)}...${id.slice(-4)}`, `${id.slice(0, 8)}...${id.slice(-4)}`,
+];
+const namesId = (line, id) => spellings(id).some((spelling) => line.includes(spelling));
+const linesNaming = (text, id) => text.split('\n').filter((line) => namesId(line, id));
+// A line that names the ID, joined with the line before it, so wording that
+// sits just above the ID ("The current package is" / next line: the ID) counts.
+const linesNamingWithContext = (text, id) => {
+  const lines = text.split('\n');
+  return lines.flatMap((line, index) => (namesId(line, id) ? [`${index > 0 ? lines[index - 1] : ''}\n${line}`] : []));
+};
 
-const CALLS_IT_CURRENT = /\b(current|canonical|latest)\b/i;
+const CALLS_IT_CURRENT = /\b(current|canonical|latest|live|production|active)\b/i;
 const MARKS_IT_HISTORICAL = /test[- ]period|earlier package|historical/i;
 const PROVENANCE = /supersedes|superseded|retired|previously|formerly/i;
+
+// An on-chain ID as pages write it: in full, or shortened to the first six or
+// eight hex digits and the last four.
+const ID_TOKEN = /0x[0-9a-f]{64}(?![0-9a-f])|0x[0-9a-f]{6,8}(?:…|\.\.\.)[0-9a-f]{4}(?![0-9a-f])/g;
+const idTokenParts = (token) => {
+  const shortened = token.match(/^0x([0-9a-f]{6,8})(?:…|\.\.\.)([0-9a-f]{4})$/);
+  return shortened ? { head: shortened[1], tail: shortened[2] } : { head: token.slice(2, 10), tail: token.slice(-4) };
+};
+const ROBOT_ID_NAMES = {
+  [robotRecord.latestPackage]: 'package', [robotRecord.originalPackage]: 'package',
+  [robotRecord.configId]: 'Config', [robotRecord.directoryId]: 'Directory',
+  [robotRecord.upgradeCapId]: 'upgrade key', [robotRecord.admin]: 'admin (council)',
+};
+const robotIdName = (id) => `${ROBOT_ID_NAMES[id]} ${id.slice(0, 10)}…${id.slice(-4)}`;
 
 for (const file of SURFACES) {
   let text;
@@ -117,8 +151,16 @@ for (const file of SURFACES) {
   }
   for (const [id, why] of Object.entries(TEST_PERIOD)) {
     // A test-period ID may be cited, but not called current without saying which era.
-    const offending = linesNaming(text, id).filter((line) => CALLS_IT_CURRENT.test(line) && !MARKS_IT_HISTORICAL.test(line));
-    if (offending.length) failures.push(`${file}: calls the ${why} current without saying it is the test-period package — ${offending.length} line(s), first: ${offending[0].trim().slice(0, 90)}`);
+    const offending = linesNamingWithContext(text, id).filter((lines) => CALLS_IT_CURRENT.test(lines) && !MARKS_IT_HISTORICAL.test(lines));
+    if (offending.length) failures.push(`${file}: calls the ${why} current without saying it is the test-period package — ${offending.length} line(s), first: ${offending[0].replace(/\s+/g, ' ').trim().slice(0, 90)}`);
+  }
+  // A token that looks like a robot-package ID must be exactly one.
+  for (const token of new Set(text.match(ID_TOKEN) ?? [])) {
+    const { head, tail } = idTokenParts(token);
+    const lookalikes = [...ROBOT_RECORD_IDS].filter((id) => id.slice(2, 8) === head.slice(0, 6) || id.slice(-4) === tail);
+    if (lookalikes.length && !lookalikes.some((id) => spellings(id).includes(token))) {
+      failures.push(`${file}: ${token} looks like the robot package's ${lookalikes.map(robotIdName).join(' or ')} but is not in ${ROBOT_RECORD_PATH}`);
+    }
   }
 }
 

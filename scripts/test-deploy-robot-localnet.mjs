@@ -293,12 +293,14 @@ function expectRulesCheck(description, packageDirectory, { exit, says, script = 
 
 /** The two checks of scripts/check-robot-upgrade-rules.mjs, on copies of the package. No network. */
 function upgradeRuleRows() {
-  // The package as merged passes against whatever the council has published
-  // (move-robot/deployments.<network>.json): nothing yet, the same sources as
-  // the published commit, or a VERSION above the published one.
+  // The package as merged passes against the council's published record
+  // (move-robot/deployments.testnet.json): either the same sources as the
+  // published commit, or, in an upgrade, a VERSION above the published one.
+  // "Nothing is published yet" is not accepted: the record is in the
+  // repository, so that answer would mean the check stopped reading it.
   expectRulesCheck('the package as merged: both checks pass against the published record', PACKAGE_DIRECTORY, {
     exit: 0,
-    says: ['Nothing is published yet', 'The sources are those of the published version', 'is above the last published version'],
+    says: ['The sources are those of the published version', 'is above the last published version'],
   });
   expectRulesCheck('commit_upgrade changed', packageVersion('rules-commit-changed', 1, '', { changeCommitUpgrade: true }), { exit: 1, says: 'commit_upgrade changed' });
   expectRulesCheck('assert_admin changed', packageVersion('rules-admin-changed', 1, '', { changeAssertAdmin: true }), { exit: 1, says: 'assert_admin changed' });
