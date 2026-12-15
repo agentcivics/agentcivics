@@ -31,7 +31,7 @@ description = "Resilient env-aware deploy. Reads `sui client active-env` and ada
 run = "node scripts/deploy.mjs"
 
 [tasks.upgrade]
-description = "Resilient UpgradeCap upgrade on the currently active sui environment. Wraps `sui client upgrade --json`, captures the new packageId from objectChanges, writes back to move/deployments.json (the gap that broke 2026-05-21's v5.5 testnet rollout — see scripts/upgrade.mjs header), refreshes mcp-server bundle, regenerates docs/state.md. Refuses to run on devnet (use `mise run deploy` instead — devnet doesn't support upgrades). Refuses to run on mainnet without --confirm-mainnet. Gas budget 1 SUI."
+description = "Resilient UpgradeCap upgrade on the currently active sui environment. Wraps `sui client upgrade --json`, captures the new packageId from objectChanges, writes back to move/deployments.json (the gap that broke 2026-05-21's v5.5 testnet rollout — see scripts/upgrade.mjs header), refreshes mcp-server bundle, regenerates docs/state.md. Refuses to run on devnet (use `mise run deploy` instead — devnet doesn't support upgrades). Refuses to run on mainnet without --confirm-mainnet. Gas budget 2 SUI. Refuses up front unless the active address owns the UpgradeCap (on testnet it is meant to move to the council). Not for the earlier package's council hand-over: use docs/runbooks/earlier-package-council-handover.md."
 run = "node scripts/upgrade.mjs"
 
 [tasks.create-refusal-board]

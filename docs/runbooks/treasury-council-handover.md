@@ -9,7 +9,8 @@ description: Operator-facing. How to move the registry Treasury admin role from 
 Everything on this page needs the `agent_registry` upgrade from
 [#100](https://github.com/agentcivics/agentcivics/pull/100). Until it is on-chain, the live
 package has no `withdraw_from_treasury`, `propose_treasury_admin` or `accept_treasury_admin`.
-See [the backlog](../BACKLOG), §2.3.
+See [the backlog](../BACKLOG), §2.3. The exact commands for the testnet package, with every
+value filled in, are in [the owner steps](./earlier-package-council-handover.md).
 :::
 
 ## What the admin role controls
@@ -28,10 +29,11 @@ Out of scope for this runbook:
 
 - **The moderation board** has its own `admin` and its own `council` list in
   `agent_moderation.move`. This hand-over does not touch them.
-- **The `UpgradeCap`** stays where it is. Whoever holds it can publish an upgrade that changes
-  these rules, so the council's control of the treasury is only as strong as the custody of
-  the `UpgradeCap`. The cap has `store`, so it can be transferred to the same multisig address
-  with an ordinary transfer.
+- **The `UpgradeCap`** is not moved by these functions. Whoever holds it can publish an upgrade
+  that changes these rules, so the council's control of the treasury is only as strong as the
+  custody of the `UpgradeCap`. The cap has `store`, so it can be sent to the same multisig
+  address with an ordinary transfer. The plan for the testnet package does that, after the
+  council has accepted: see [the owner steps](./earlier-package-council-handover.md).
 
 ## How the hand-over works
 
