@@ -265,6 +265,7 @@ async function main() {
     gasOnly: new Ed25519Keypair(),
     addressBalanceFunder: new Ed25519Keypair(),
     addressBalanceLab: new Ed25519Keypair(),
+    shortLab: new Ed25519Keypair(),
     robot: Secp256r1Keypair.generate(),
     otherRobot: Secp256r1Keypair.generate(),
     selfPayingRobot: Secp256r1Keypair.generate(),
@@ -528,6 +529,19 @@ async function main() {
   recordCheck("address-balance lab", "agentcivics_issue_certification", "council received exactly the fee; the lab paid fee + gas, the unused 600000 came back", "council +400000, lab -(400000+gas)",
     `council +${councilGainFromAddressBalance}, lab -${addressBalanceLabSpent} (gas ${addressBalanceGasCost})`,
     councilGainFromAddressBalance === 400_000n && addressBalanceLabSpent === 400_000n + addressBalanceGasCost);
+  // A balance that covers gas but not the fee: a shortfall, said with the
+  // amount, and not blamed on the contract.
+  await network.sendFundsToAddressBalance(keys.addressBalanceFunder, address.shortLab, 60_000_000n);
+  const shortLab = await partyServer("shortLab", { AGENTCIVICS_MAX_FEE_MIST: "500000000" }).start();
+  servers.push(shortLab);
+  const shortLabParty = await expectDone(shortLab, "agentcivics_create_party", "a lab with 0.06 SUI creates its party", { name: "Short lab" },
+    (payload) => (payload.created?.party_id ? null : "no party_id"));
+  await network.setFee(keys.council, deploymentRecord, "set_certification_fee", 200_000_000n);
+  const shortfall = await expectRefusal(shortLab, "agentcivics_issue_certification", "fee above the balance: refused with the amount, nothing signed",
+    { party_id: shortLabParty?.created?.party_id, unit_id: unitId, kind: "Too dear", summary: "x", max_fee_mist: 200_000_000 }, /too little SUI for the 0\.2 SUI \(200000000 MIST\) this call sets aside for the fee, plus gas\. It holds 0\.0[0-9]+ SUI\. Nothing was signed\./);
+  recordCheck("shortLab", "agentcivics_issue_certification", "the shortfall is not called a contract refusal", "refused_by names the payer's balance, not the contract", String(shortfall.refused_by),
+    /not a refusal by the robot contracts/.test(shortfall.refused_by ?? "") && !/^the contract/.test(shortfall.refused_by ?? ""));
+  await network.setFee(keys.council, deploymentRecord, "set_certification_fee", 1_000_000n);
   const balanceAfterPaidCall = (await network.client.core.getBalance({ owner: address.addressBalanceLab })).balance;
   const ownedAfterPaidCall = await network.ownedObjectCount(address.addressBalanceLab);
   recordCheck("address-balance lab", "agentcivics_issue_certification", "after both calls it still owns no coin object", "coin balance 0, 0 objects",
@@ -829,6 +843,11 @@ async function main() {
   await expectAnswer(explicitOfficial, "agentcivics_server_status", "explicit file equal to the official record: official", {}, (status) =>
     status.robot_contracts?.official === true && status.robot_contracts.chain_check?.startsWith("passed: ") ? null : JSON.stringify(status.robot_contracts).slice(0, 200));
   await expectRefusal(staleAdmin, "agentcivics_create_party", "official record naming another admin than Config: refused", { name: "x" }, /names admin .* but the official deployment record names/);
+  await expectAnswer(staleAdmin, "agentcivics_server_status", "official record but a failed chain check: not shown as official", {}, (status) => {
+    const contracts = status.robot_contracts ?? {};
+    if (!String(contracts.chain_check).startsWith("failed: ")) return `chain_check ${contracts.chain_check}`;
+    return contracts.official === false && /chain does not match it/.test(contracts.official_note ?? "") ? null : `official ${contracts.official}: ${contracts.official_note}`;
+  });
 
   await expectRefusal(maker, "agentcivics_nominate_operator", "nominee that is a unit, not a party (type check)", { party_id: createdParty.maker, unit_id: secondUnitId, nominee_party_id: secondUnitId }, /not a party record of the robot package/);
 

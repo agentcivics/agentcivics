@@ -1483,13 +1483,14 @@ function createdByType(result, registry) {
  * Runs one write: preview, or sign and send. `call(transaction, target)` adds
  * the Move calls; `target(module, function)` names the latest package.
  */
-async function runWrite(registry, { toolArguments, signerRole, plan, call, next, extra = {} }) {
+async function runWrite(registry, { toolArguments, signerRole, plan, call, next, extra = {}, paymentMist = null }) {
   const target = (moduleName, functionName) => `${registry.record.latestPackage}::${moduleName}::${functionName}`;
   const fullPlan = `${plan} ${signingKeyLine(registry, signerRole)}`;
   const result = await registry.signAndExecute({
     signerRole,
     plan: fullPlan,
     previewOnly: Boolean(toolArguments.preview),
+    paymentMist,
     build: (transaction) => call(transaction, target),
   });
   const output = { network: registry.network, registry: registry.official ? "official" : "unofficial", ...result, ...extra };
@@ -1898,6 +1899,7 @@ const WRITE_HANDLERS = {
       toolArguments,
       signerRole: "party",
       extra: { fee: agreement.feeInfo },
+      paymentMist: agreement.agreedMaximum,
       plan: `As ${markText("party_name", party.name)} (${party.party_id}), certify ${unitDescription}: ${markText("kind", toolArguments.kind)}, ${markText("summary", toolArguments.summary)}${validUntil ? `, valid until ${new Date(Number(validUntil)).toISOString()}` : ", no end date"}. Fee: ${formatSui(agreement.currentFee)} now, at most ${formatSui(agreement.agreedMaximum)} (${agreement.agreedMaximum} MIST), paid to the council's address; plus gas.`,
       call: (transaction, target) => {
         const [payment] = transaction.splitCoins(transaction.gas, [transaction.pure.u64(agreement.agreedMaximum)]);
@@ -1943,6 +1945,7 @@ const WRITE_HANDLERS = {
       toolArguments,
       signerRole: "party",
       extra: { fee: agreement.feeInfo },
+      paymentMist: agreement.agreedMaximum,
       plan: `As ${markText("party_name", party.name)} (${party.party_id}), issue a permit on ${unitDescription}: ${markText("scope", toolArguments.scope)}, ${markText("summary", toolArguments.summary)}, valid from ${new Date(Number(validFrom)).toISOString()} until ${new Date(Number(validUntil)).toISOString()}. Fee: ${formatSui(agreement.currentFee)} now, at most ${formatSui(agreement.agreedMaximum)} (${agreement.agreedMaximum} MIST), paid to the council's address; plus gas.`,
       call: (transaction, target) => {
         const [payment] = transaction.splitCoins(transaction.gas, [transaction.pure.u64(agreement.agreedMaximum)]);
@@ -2127,6 +2130,11 @@ async function serverStatus() {
     }
   } catch (verificationError) {
     status.robot_contracts.chain_check = `failed: ${verificationError.message}`;
+    // Not official while the chain disagrees with the record: no write is signed until it passes.
+    if (status.robot_contracts.official) {
+      status.robot_contracts.official = false;
+      status.robot_contracts.official_note = "The deployment record is the official one, but the chain does not match it (see chain_check), so this registry is not treated as official and this server signs nothing until the check passes.";
+    }
   }
   return status;
 }

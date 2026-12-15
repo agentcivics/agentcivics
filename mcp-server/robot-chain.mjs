@@ -385,8 +385,26 @@ export class RobotRegistry {
    * Returns a result object; a refusal by the contract in simulation comes
    * back as { status: 'refused', signed: false }, a refusal on chain as
    * { status: 'refused_on_chain', signed: true, digest }.
+   *   paymentMist: what the call splits from the gas payer's balance besides
+   *     gas (a fee's agreed maximum), so that a balance too small for it is
+   *     reported with the amount, as a shortfall and not as a contract refusal.
    */
-  async signAndExecute({ signerRole, build, plan, previewOnly = false }) {
+  /** A balance too small for what the call splits from it: said with the amounts, and not blamed on the contract. */
+  async #describePaymentShortfall(payerAddress, paymentMist, { onChain = false } = {}) {
+    let heldText = "";
+    try {
+      heldText = ` It holds ${formatSui(await this.balanceOf(payerAddress))}.`;
+    } catch { /* the balance read is only a courtesy */ }
+    const paymentText = paymentMist != null
+      ? `the ${formatSui(paymentMist)} (${paymentMist} MIST) this call sets aside for the fee, plus gas`
+      : "this payment plus gas";
+    return {
+      reason: `The gas payer ${payerAddress} has too little SUI for ${paymentText}.${heldText} ${onChain ? "The transaction was sent and failed; gas was paid." : "Nothing was signed."}`,
+      refusedBy: `the payer's balance (a Sui framework check, not a refusal by the robot contracts), ${onChain ? "on chain (gas was paid)" : "in a simulation before signing"}`,
+    };
+  }
+
+  async signAndExecute({ signerRole, build, plan, previewOnly = false, paymentMist = null }) {
     const signer = signerRole === "robot" ? this.robotSigner : this.partySigner;
     if (!signer) {
       throw new Refusal(signerRole === "robot"
@@ -424,6 +442,11 @@ export class RobotRegistry {
     } catch (buildError) {
       if (buildError?.executionError) {
         const explanation = explainExecutionError(buildError.executionError, (packageId) => this.#isRobotPackage(packageId));
+        if (explanation.paymentShortfall) {
+          const shortfall = await this.#describePaymentShortfall(gasPayer.address, paymentMist);
+          if (previewOnly) return { status: "preview", signed: false, sent: false, signer: signer.address, plan, would_be_refused: true, reason: shortfall.reason, abort: explanation.abort, refused_by: shortfall.refusedBy };
+          return { status: "refused", signed: false, sent: false, signer: signer.address, plan, reason: shortfall.reason, abort: explanation.abort, refused_by: shortfall.refusedBy };
+        }
         if (previewOnly) return { status: "preview", signed: false, sent: false, signer: signer.address, plan, would_be_refused: true, reason: explanation.reason, abort: explanation.abort };
         return { status: "refused", signed: false, sent: false, signer: signer.address, plan, reason: explanation.reason, abort: explanation.abort, refused_by: "the contract, in a simulation before signing" };
       }
@@ -466,6 +489,10 @@ export class RobotRegistry {
     if (!readable) base.note = `The transaction is on chain (digest ${executed.digest}) but the node did not serve it within ${WRITE_READABLE_TIMEOUT_MS / 1000} s. Do not send it again; read it again in a moment.`;
     if (!executed.status.success) {
       const explanation = explainExecutionError(executed.status.error, (packageId) => this.#isRobotPackage(packageId));
+      if (explanation.paymentShortfall) {
+        const shortfall = await this.#describePaymentShortfall(gasPayer.address, paymentMist, { onChain: true });
+        return { ...base, status: "refused_on_chain", reason: shortfall.reason, abort: explanation.abort, refused_by: shortfall.refusedBy };
+      }
       return { ...base, status: "refused_on_chain", reason: explanation.reason, abort: explanation.abort, refused_by: "the contract, on chain (gas was paid)" };
     }
     const createdIds = new Set((executed.effects?.changedObjects ?? []).filter((change) => change.idOperation === "Created").map((change) => change.objectId));

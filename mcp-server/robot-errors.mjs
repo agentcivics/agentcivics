@@ -67,7 +67,7 @@ export function explainExecutionError(executionError, isRobotPackage = () => tru
       return { reason: known.sentence, abort: { ...abort, name: known.name } };
     }
     if (moduleName === "balance" || moduleName === "coin") {
-      return { reason: "The signer's SUI balance is too small for this payment.", abort };
+      return { reason: "The signer's SUI balance is too small for this payment.", abort, paymentShortfall: true };
     }
     return { reason: `The transaction stopped in ${moduleName ?? "an unknown module"}::${location.functionName ?? "?"} with code ${abortCode}, which is not one of the robot package's own refusals.`, abort };
   }
@@ -76,7 +76,7 @@ export function explainExecutionError(executionError, isRobotPackage = () => tru
     return { reason: "The gas budget ran out before the call finished.", abort: null };
   }
   if (/InsufficientCoinBalance|insufficient.*balance/i.test(`${kind} ${executionError?.message ?? ""}`)) {
-    return { reason: "The signer's SUI balance is too small for this payment.", abort: null };
+    return { reason: "The signer's SUI balance is too small for this payment.", abort: null, paymentShortfall: true };
   }
   return { reason: `The transaction failed before the contract could decide (${kind}${executionError?.message ? `: ${executionError.message}` : ""}).`, abort: null };
 }
