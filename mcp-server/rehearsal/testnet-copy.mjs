@@ -332,40 +332,54 @@ async function step(server, toolName, stepName, toolArguments, expectation) {
   if (payload.digest) state.digests.push({ label: `${server.label}: ${stepName}`, digest: payload.digest, success: payload.status === "done" }), saveState();
   let problem;
   try { problem = await expectation(payload, outcome.isError); } catch (error) { problem = `check threw: ${error.message}`; }
-  const actual = problem ?? `${payload.status ?? (outcome.isError ? "error" : "answer")}${payload.registry ? `, registry ${payload.registry}` : ""}`;
+  // A passing row shows the values its check tested, not a status that may be unrelated.
+  let actual = problem;
+  if (!problem) {
+    try { actual = expectation.shows ? expectation.shows(payload) : `checked: ${expectationText(expectation)}`; } catch (error) { actual = `passed; could not show the checked values: ${error.message}`; }
+  }
   recordResult(`${server.label} → ${toolName}: ${stepName}`, expectationText(expectation), actual, !problem, payload.digest ?? null);
   return payload;
 }
 const expectationText = (expectation) => expectation.description ?? "as described";
-const described = (description, check) => Object.assign(check, { description });
+/** A check with its description and `shows`, which prints the values the check tested for the Actual column. */
+const described = (description, check, shows = null) => Object.assign(check, { description, shows });
 
 /** A write signed on the copy: done, marked unofficial in the result and the plan. */
-const doneUnofficial = (extraCheck = null) => described("done, registry unofficial, plan says so", async (payload, isError) => {
+const doneUnofficial = (extraCheck = null, extraShows = null) => described("done, registry unofficial, plan says so", async (payload, isError) => {
   if (isError || payload.status !== "done") return `${payload.status}: ${payload.reason ?? JSON.stringify(payload).slice(0, 300)}`;
   if (payload.registry !== "unofficial") return `registry ${payload.registry}`;
   if (!String(payload.plan ?? "").includes(UNOFFICIAL_WORDS)) return `plan lacks the unofficial words: ${String(payload.plan).slice(-200)}`;
   return extraCheck ? extraCheck(payload) : null;
-});
+}, (payload) => `status ${payload.status}, registry ${payload.registry}, plan has the unofficial words${extraShows ? `; ${extraShows(payload)}` : ""}`);
 const heldUnofficial = described("held_for_confirmation, nothing signed, plan unofficial and 'cannot be undone'", async (payload, isError) => {
   if (isError || payload.status !== "held_for_confirmation" || payload.signed !== false) return `${payload.status}: ${payload.reason ?? ""}`;
   if (payload.registry !== "unofficial" || !String(payload.plan).includes(UNOFFICIAL_WORDS)) return `registry ${payload.registry}`;
   return /This cannot be undone/.test(payload.plan) ? null : "plan lacks 'This cannot be undone'";
-});
+}, (payload) => `status ${payload.status}, signed ${payload.signed}, registry ${payload.registry}, plan has the unofficial words and 'This cannot be undone'`);
 const refusedBecause = (pattern, abortName = null) => described(`refused (nothing signed): ${abortName ?? pattern.source}`, async (payload, isError) => {
   if (!isError || payload.signed !== false) return `not a refusal: ${payload.status}`;
   if (abortName && payload.abort?.name !== abortName) return `abort ${payload.abort?.name}: ${payload.reason}`;
   return pattern.test(String(payload.reason ?? "")) ? null : `reason: ${payload.reason}`;
-});
-const answer = (description, check) => described(description, async (payload, isError) => (isError ? `error: ${payload.reason ?? JSON.stringify(payload).slice(0, 200)}` : check(payload)));
+}, (payload) => `status ${payload.status}, signed ${payload.signed}${abortName ? `, abort ${payload.abort?.name}` : ""}; reason: ${String(payload.reason ?? "").slice(0, 160)}`);
+const answer = (description, check, shows) => described(description, async (payload, isError) => (isError ? `error: ${payload.reason ?? JSON.stringify(payload).slice(0, 200)}` : check(payload)), shows);
 const UNOFFICIAL_READ_WORDS = "Read from an unofficial registry (not the council's official record: whoever published this copy controls it). Nothing here is on the official robot registry.";
 /** A read of the copy: answered, and marked unofficial in a field and in plain words, naming the copy's package. */
-const readUnofficial = (description, check) => described(`${description}; marked unofficial in plain words`, async (payload, isError) => {
+const readUnofficial = (description, check, shows) => described(`${description}; marked unofficial in plain words`, async (payload, isError) => {
   if (isError) return `error: ${payload.reason ?? JSON.stringify(payload).slice(0, 200)}`;
   if (payload.network !== TARGET.network || payload.registry !== "unofficial" || payload.registry_note !== UNOFFICIAL_READ_WORDS || payload.robot_package !== state.copyPackage) {
     return `not marked: network ${payload.network}, registry ${payload.registry}, registry_note ${payload.registry_note}, robot_package ${payload.robot_package}`;
   }
   return check(payload);
-});
+}, (payload) => `network ${payload.network}, registry ${payload.registry}, registry_note as expected, robot_package the copy; ${shows(payload)}`);
+
+/** The throwaway role an address belongs to, for the Actual column. */
+const roleOf = (address) => Object.entries(addresses).find(([, roleAddress]) => roleAddress === address)?.[0] ?? address;
+/** A paid call without max_fee_mist: the fee is shown, nothing is signed, and the answer is marked unofficial. */
+const feeAnswerUnofficial = described("fee_agreement_needed, nothing signed, fee 1000000 MIST, marked unofficial in plain words", async (payload) => {
+  if (payload.status !== "fee_agreement_needed" || payload.signed !== false) return `status ${payload.status}, signed ${payload.signed}`;
+  if (payload.fee?.current_fee_mist !== "1000000") return `fee ${JSON.stringify(payload.fee)}`;
+  return payload.registry === "unofficial" && payload.registry_note === UNOFFICIAL_READ_WORDS && payload.robot_package === state.copyPackage ? null : `registry ${payload.registry}, note ${payload.registry_note}`;
+}, (payload) => `status ${payload.status}, signed ${payload.signed}, current_fee_mist ${payload.fee?.current_fee_mist}, registry ${payload.registry}, registry_note as expected`);
 
 async function run() {
   await guardTestnet();
@@ -387,7 +401,7 @@ async function run() {
       if (status.robot_contracts?.published !== false || !/is not the official .*AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY=/.test(status.robot_contracts.reason ?? "")) return JSON.stringify(status.robot_contracts).slice(0, 300);
       noOptIn.refusesEveryWrite = true;
       return null;
-    }));
+    }, (status) => `published ${status.robot_contracts?.published}; reason: ${String(status.robot_contracts?.reason ?? "").slice(0, 200)}`));
     await step(noOptIn, "agentcivics_create_party", "a write without the opt-in is refused", { name: "Should not exist" }, refusedBecause(/is not the official/));
     }
 
@@ -399,7 +413,7 @@ async function run() {
     await step(lookAlike, "agentcivics_server_status", "a record claiming the official IDs with the copy's objects is not shown as official", {}, answer("official false, chain_check failed", (status) => {
       const contracts = status.robot_contracts ?? {};
       return contracts.official === false && String(contracts.chain_check).startsWith("failed: ") ? null : `official ${contracts.official}; chain_check ${contracts.chain_check}`;
-    }));
+    }, (status) => `official ${status.robot_contracts?.official}; chain_check ${String(status.robot_contracts?.chain_check ?? "").slice(0, 120)}`));
     await step(lookAlike, "agentcivics_get_unit", "the look-alike's reads are refused", { unit_id: "0x" + "1".repeat(64) }, refusedBecause(/is not the configuration of package|does not describe the robot package/));
 
     // ── the role servers, opted in to the copy ─────────────────────────
@@ -414,19 +428,20 @@ async function run() {
         if (contracts.admin !== addresses.admin) return `admin ${contracts.admin}`;
         server.checkedCopy = record.originalPackage;
         return null;
-      }));
+      }, (status) => `package the copy, official ${status.robot_contracts?.official}, chain_check '${String(status.robot_contracts?.chain_check ?? "").slice(0, 40)}…', admin the copy's admin`));
     }
 
     // ── parties, model, units ───────────────────────────────────────────
     const created = {};
+    const createdShows = (field) => (payload) => `${field} ${payload.created?.[field]}`;
     const remember = (name, field) => (payload) => { created[name] = payload.created?.[field]; return created[name] ? null : `no ${field} in ${JSON.stringify(payload.created)}`; };
-    await step(maker, "agentcivics_create_party", "maker party", { name: "Rehearsal maker (throwaway copy)" }, doneUnofficial(remember("makerParty", "party_id")));
-    await step(operator, "agentcivics_create_party", "operator party", { name: "Rehearsal operator (throwaway copy)" }, doneUnofficial(remember("operatorParty", "party_id")));
-    await step(certifier, "agentcivics_create_party", "certifier party", { name: "Rehearsal lab (throwaway copy)" }, doneUnofficial(remember("certifierParty", "party_id")));
-    await step(maker, "agentcivics_register_model", "a model", { party_id: created.makerParty, name: "Rehearsal rover", model_code: "RR-1" }, doneUnofficial(remember("model", "model_id")));
+    await step(maker, "agentcivics_create_party", "maker party", { name: "Rehearsal maker (throwaway copy)" }, doneUnofficial(remember("makerParty", "party_id"), createdShows("party_id")));
+    await step(operator, "agentcivics_create_party", "operator party", { name: "Rehearsal operator (throwaway copy)" }, doneUnofficial(remember("operatorParty", "party_id"), createdShows("party_id")));
+    await step(certifier, "agentcivics_create_party", "certifier party", { name: "Rehearsal lab (throwaway copy)" }, doneUnofficial(remember("certifierParty", "party_id"), createdShows("party_id")));
+    await step(maker, "agentcivics_register_model", "a model", { party_id: created.makerParty, name: "Rehearsal rover", model_code: "RR-1" }, doneUnofficial(remember("model", "model_id"), createdShows("model_id")));
     await step(maker, "agentcivics_publish_firmware_release", "the model's firmware release 1.1.0", { party_id: created.makerParty, model_id: created.model, firmware_hash: firmwareUpdate, version_label: "1.1.0" }, doneUnofficial());
-    await step(maker, "agentcivics_register_unit", "unit A, of the model", { party_id: created.makerParty, model_id: created.model, serial_number: "REHEARSAL-A", shipped_firmware_hash: firmwareShipped, shipped_firmware_version: "1.0.0" }, doneUnofficial(remember("unitA", "unit_id")));
-    await step(maker, "agentcivics_register_unit", "unit B, to be decommissioned", { party_id: created.makerParty, serial_number: "REHEARSAL-B", shipped_firmware_hash: firmwareShipped, shipped_firmware_version: "1.0.0" }, doneUnofficial(remember("unitB", "unit_id")));
+    await step(maker, "agentcivics_register_unit", "unit A, of the model", { party_id: created.makerParty, model_id: created.model, serial_number: "REHEARSAL-A", shipped_firmware_hash: firmwareShipped, shipped_firmware_version: "1.0.0" }, doneUnofficial(remember("unitA", "unit_id"), createdShows("unit_id")));
+    await step(maker, "agentcivics_register_unit", "unit B, to be decommissioned", { party_id: created.makerParty, serial_number: "REHEARSAL-B", shipped_firmware_hash: firmwareShipped, shipped_firmware_version: "1.0.0" }, doneUnofficial(remember("unitB", "unit_id"), createdShows("unit_id")));
 
     // ── custody, robot key, firmware, declined action, status ──────────
     await step(maker, "agentcivics_nominate_operator", "maker nominates the operator for unit A", { party_id: created.makerParty, unit_id: created.unitA, nominee_party_id: created.operatorParty }, doneUnofficial());
@@ -441,20 +456,21 @@ async function run() {
       if (status.robot_contracts?.original_package !== record.originalPackage || status.robot_contracts.official !== false) return JSON.stringify(status.robot_contracts).slice(0, 200);
       robot.checkedCopy = record.originalPackage;
       return null;
-    }));
+    }, (status) => `package the copy, official ${status.robot_contracts?.official}`));
+    const sponsorShows = (payload) => `signer ${roleOf(payload.signer)} key, gas paid_by ${roleOf(payload.gas?.paid_by)}, sponsored ${payload.gas?.sponsored}`;
     const sponsoredBy = (payerAddress) => (payload) => (payload.signer === addresses.robot && payload.gas?.paid_by === payerAddress && payload.gas.sponsored === true ? null : `signer ${payload.signer} gas ${JSON.stringify(payload.gas)}`);
-    await step(robot, "agentcivics_report_firmware", "the robot reports firmware 1.1.0 with its own key (operator pays gas)", { firmware_hash: firmwareUpdate, version_label: "1.1.0" }, doneUnofficial(sponsoredBy(addresses.operator)));
-    await step(robot, "agentcivics_record_declined_action", "the robot records a declined action", { action: "Enter the loading bay during shift change", reason: "Rehearsal: people in the bay" }, doneUnofficial(sponsoredBy(addresses.operator)));
+    await step(robot, "agentcivics_report_firmware", "the robot reports firmware 1.1.0 with its own key (operator pays gas)", { firmware_hash: firmwareUpdate, version_label: "1.1.0" }, doneUnofficial(sponsoredBy(addresses.operator), sponsorShows));
+    await step(robot, "agentcivics_record_declined_action", "the robot records a declined action", { action: "Enter the loading bay during shift change", reason: "Rehearsal: people in the bay" }, doneUnofficial(sponsoredBy(addresses.operator), sponsorShows));
     await step(operator, "agentcivics_set_status", "the operator pauses unit A", { party_id: created.operatorParty, unit_id: created.unitA, status: "paused" }, doneUnofficial());
     await step(operator, "agentcivics_set_status", "the operator sets unit A active again", { party_id: created.operatorParty, unit_id: created.unitA, status: "active" }, doneUnofficial());
 
     // ── a paid certification; the fee reaches the copy's admin ─────────
-    await step(certifier, "agentcivics_issue_certification", "no max_fee_mist: the fee is shown, nothing signed", { party_id: created.certifierParty, unit_id: created.unitA, kind: "Rehearsal check", summary: "Throwaway copy" }, described("fee_agreement_needed, nothing signed", async (payload) => (payload.status === "fee_agreement_needed" && payload.signed === false ? null : payload.status)));
+    await step(certifier, "agentcivics_issue_certification", "no max_fee_mist: the fee is shown, nothing signed", { party_id: created.certifierParty, unit_id: created.unitA, kind: "Rehearsal check", summary: "Throwaway copy" }, feeAnswerUnofficial);
     const adminBeforeFee = await balanceOf(addresses.admin);
     const certification = await step(certifier, "agentcivics_issue_certification", "a paid certification on unit A", { party_id: created.certifierParty, unit_id: created.unitA, kind: "Rehearsal check", summary: "Throwaway copy, not a real certification", max_fee_mist: 1_000_000 }, doneUnofficial((payload) => {
       created.certification = payload.created?.certification_id;
       return created.certification && payload.fee?.fee_paid_mist === "1000000" ? null : `created ${JSON.stringify(payload.created)} fee ${JSON.stringify(payload.fee)}`;
-    }));
+    }, (payload) => `certification_id ${payload.created?.certification_id}, fee_paid_mist ${payload.fee?.fee_paid_mist}`));
     const adminAfterFee = await balanceOf(addresses.admin);
     recordResult("the fee reached the copy's admin address", "admin balance +1000000 MIST", `admin balance +${adminAfterFee.total - adminBeforeFee.total} MIST`, adminAfterFee.total - adminBeforeFee.total === 1_000_000n, certification.digest ?? null);
 
@@ -463,7 +479,7 @@ async function run() {
     await step(certifier, "agentcivics_confirm", "confirm signs the revocation", { confirmation_id: revocationHold.confirmation_id ?? "x" }, doneUnofficial());
     await step(certifier, "agentcivics_confirm", "the confirmation works once", { confirmation_id: revocationHold.confirmation_id ?? "x" }, refusedBecause(/No pending action/));
     const decommissionHold = await step(maker, "agentcivics_decommission", "decommissioning unit B is held", { party_id: created.makerParty, unit_id: created.unitB, reason: "Rehearsal: retired" }, heldUnofficial);
-    await step(maker, "agentcivics_get_unit", "unit B is not decommissioned while held", { unit_id: created.unitB }, readUnofficial("not decommissioned", (unit) => (unit.decommissioned?.is_decommissioned === false ? null : JSON.stringify(unit.decommissioned))));
+    await step(maker, "agentcivics_get_unit", "unit B is not decommissioned while held", { unit_id: created.unitB }, readUnofficial("not decommissioned, status not decommissioned", (unit) => (unit.decommissioned?.is_decommissioned === false && unit.status !== "decommissioned" ? null : `status ${unit.status}, ${JSON.stringify(unit.decommissioned)}`), (unit) => `is_decommissioned ${unit.decommissioned?.is_decommissioned}, status ${unit.status}`));
     await step(maker, "agentcivics_confirm", "confirm decommissions unit B", { confirmation_id: decommissionHold.confirmation_id ?? "x" }, doneUnofficial());
     const unconfirmedHold = await step(operator, "agentcivics_release_operator", "stepping down from unit A is held and never confirmed", { party_id: created.operatorParty, unit_id: created.unitA }, heldUnofficial);
     void unconfirmedHold;
@@ -473,16 +489,26 @@ async function run() {
       if (unit.operator?.party_id !== created.operatorParty) return `operator ${JSON.stringify(unit.operator)}`;
       if (unit.robot_key !== addresses.robot || unit.status !== "active" || unit.decommissioned?.is_decommissioned !== false) return `key ${unit.robot_key} status ${unit.status} decommissioned ${JSON.stringify(unit.decommissioned)}`;
       return null;
-    }));
-    await step(maker, "agentcivics_get_unit", "unit B decommissioned with its reason", { unit_id: created.unitB }, readUnofficial("decommissioned by the maker", (unit) =>
-      unit.decommissioned?.is_decommissioned && unit.decommissioned.by_party_id === created.makerParty && /retired/.test(unit.decommissioned.reason ?? "") ? null : JSON.stringify(unit.decommissioned)));
+    }, (unit) => `operator the operator's party, robot_key the robot's key, status ${unit.status}, is_decommissioned ${unit.decommissioned?.is_decommissioned}`));
+    await step(maker, "agentcivics_get_unit", "unit B decommissioned with its reason", { unit_id: created.unitB }, readUnofficial("status decommissioned, decommissioned by the maker with its reason", (unit) =>
+      unit.status === "decommissioned" && unit.decommissioned?.is_decommissioned && unit.decommissioned.by_party_id === created.makerParty && /retired/.test(unit.decommissioned.reason ?? "") ? null : `status ${unit.status}, ${JSON.stringify(unit.decommissioned)}`,
+    (unit) => `status ${unit.status} (status_label ${unit.status_label}), is_decommissioned ${unit.decommissioned?.is_decommissioned}, by the maker's party, reason ${unit.decommissioned?.reason}`));
+    await step(maker, "agentcivics_get_unit", "an unknown serial is refused, and the refusal says it is about the copy", { maker_party_id: created.makerParty, serial_number: "NOT-REGISTERED" }, described("refused (nothing signed): no unit with this serial number; marked unofficial in plain words", async (payload, isError) => {
+      if (!isError || payload.signed !== false || !/has no unit with serial number/.test(payload.reason ?? "")) return `status ${payload.status}: ${payload.reason}`;
+      return payload.registry === "unofficial" && payload.registry_note === UNOFFICIAL_READ_WORDS && payload.robot_package === state.copyPackage ? null : `registry ${payload.registry}, note ${payload.registry_note}`;
+    }, (payload) => `status ${payload.status}, signed ${payload.signed}, registry ${payload.registry}, registry_note as expected; reason: ${String(payload.reason).slice(0, 160)}`));
     await step(maker, "agentcivics_list_unit_records", "unit A's record lists", { unit_id: created.unitA }, readUnofficial("certification revoked; firmware by custodian and robot; one declined action; one open operator term; robot key set", (records) => {
       const certificationEntry = records.certifications.find((entry) => entry.certification_id === created.certification);
       if (!certificationEntry || certificationEntry.revoked !== true || certificationEntry.signed_by !== addresses.certifier) return `certification ${JSON.stringify(certificationEntry)}`;
+      if (!records.firmware.some((entry) => !entry.signed_by_robot_key && entry.signed_by === addresses.operator)) return "no firmware entry signed by the custodian (operator)";
       if (!records.firmware.some((entry) => entry.signed_by_robot_key && entry.signed_by === addresses.robot)) return "no firmware entry signed by the robot key";
       if (records.declined_actions.length !== 1 || records.declined_actions[0].signed_by !== addresses.robot) return `declined ${JSON.stringify(records.declined_actions)}`;
       if (records.operator_terms.length !== 1 || records.operator_terms[0].ended_at !== null) return `terms ${JSON.stringify(records.operator_terms)}`;
+      if (!records.robot_key_history.some((entry) => entry.robot_key === addresses.robot)) return `robot key history ${JSON.stringify(records.robot_key_history)}`;
       return null;
+    }, (records) => {
+      const certificationEntry = records.certifications.find((entry) => entry.certification_id === created.certification);
+      return `certification revoked ${certificationEntry?.revoked} (signed by ${roleOf(certificationEntry?.signed_by)}); firmware signers ${records.firmware.map((entry) => `${roleOf(entry.signed_by)}${entry.signed_by_robot_key ? " (robot key)" : ""}`).join(", ")}; declined actions ${records.declined_actions.length} by ${records.declined_actions.map((entry) => roleOf(entry.signed_by)).join(", ")}; operator terms ${records.operator_terms.length}, open ${records.operator_terms.filter((term) => term.ended_at === null).length}; robot keys set ${records.robot_key_history.filter((entry) => entry.robot_key).map((entry) => roleOf(entry.robot_key)).join(", ")}`;
     }));
     state.created = { ...created }, saveState();
   } finally {
@@ -527,23 +553,23 @@ async function permits() {
       if (contracts.original_package !== record.originalPackage || contracts.official !== false || contracts.admin !== addresses.admin) return JSON.stringify(contracts).slice(0, 300);
       certifier.checkedCopy = record.originalPackage;
       return null;
-    }));
+    }, (status) => `package the copy, official ${status.robot_contracts?.official}, admin ${roleOf(status.robot_contracts?.admin)}`));
     // ── every read tool, marked unofficial ─────────────────────────────
-    const unit = await step(certifier, "agentcivics_get_unit", "unit A before the permit", { unit_id: created.unitA }, readUnofficial("unit A", (payload) => (payload.unit_id === created.unitA ? null : payload.unit_id)));
-    await step(certifier, "agentcivics_get_party", "the certifier's party", { party_id: created.certifierParty }, readUnofficial("the party", (payload) => (payload.controller === addresses.certifier ? null : `controller ${payload.controller}`)));
-    if (unit.model_id) await step(certifier, "agentcivics_get_model", "unit A's model", { model_id: unit.model_id }, readUnofficial("the model", (payload) => (payload.model_id === unit.model_id ? null : payload.model_id)));
-    await step(certifier, "agentcivics_list_unit_records", "no permit on unit A yet", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("no permit", (payload) => (payload.permits.length === 0 ? null : `${payload.permits.length} permits`)));
+    const unit = await step(certifier, "agentcivics_get_unit", "unit A before the permit", { unit_id: created.unitA }, readUnofficial("unit A", (payload) => (payload.unit_id === created.unitA ? null : payload.unit_id), (payload) => `unit_id unit A, status ${payload.status}`));
+    await step(certifier, "agentcivics_get_party", "the certifier's party", { party_id: created.certifierParty }, readUnofficial("the party", (payload) => (payload.controller === addresses.certifier ? null : `controller ${payload.controller}`), (payload) => `controller ${roleOf(payload.controller)}`));
+    if (unit.model_id) await step(certifier, "agentcivics_get_model", "unit A's model", { model_id: unit.model_id }, readUnofficial("the model", (payload) => (payload.model_id === unit.model_id ? null : payload.model_id), (payload) => `model_id unit A's model, ${payload.release_count} release(s)`));
+    await step(certifier, "agentcivics_list_unit_records", "no permit on unit A yet", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("no permit", (payload) => (payload.permits.length === 0 ? null : `${payload.permits.length} permits`), (payload) => `${payload.permits.length} permits`));
 
     // ── a paid permit; the fee reaches the copy's admin ────────────────
     const validFrom = new Date(Date.now() - 60_000).toISOString();
     const validUntil = new Date(Date.now() + 30 * 24 * 3600_000).toISOString();
     const permitArguments = { party_id: created.certifierParty, unit_id: created.unitA, scope: "Rehearsal yard, throwaway copy", summary: "Not a real permit", valid_from: validFrom, valid_until: validUntil };
-    await step(certifier, "agentcivics_issue_permit", "no max_fee_mist: the fee is shown, nothing signed", permitArguments, described("fee_agreement_needed, nothing signed", async (payload) => (payload.status === "fee_agreement_needed" && payload.signed === false ? null : payload.status)));
+    await step(certifier, "agentcivics_issue_permit", "no max_fee_mist: the fee is shown, nothing signed", permitArguments, feeAnswerUnofficial);
     const adminBeforeFee = await balanceOf(addresses.admin);
     const permit = await step(certifier, "agentcivics_issue_permit", "a paid permit on unit A", { ...permitArguments, max_fee_mist: 1_000_000 }, doneUnofficial((payload) => {
       created.permit = payload.created?.permit_id;
       return created.permit && payload.fee?.fee_paid_mist === "1000000" ? null : `created ${JSON.stringify(payload.created)} fee ${JSON.stringify(payload.fee)}`;
-    }));
+    }, (payload) => `permit_id ${payload.created?.permit_id}, fee_paid_mist ${payload.fee?.fee_paid_mist}`));
     const adminAfterFee = await balanceOf(addresses.admin);
     recordResult("the permit fee reached the copy's admin address", "admin balance +1000000 MIST", `admin balance +${adminAfterFee.total - adminBeforeFee.total} MIST`, adminAfterFee.total - adminBeforeFee.total === 1_000_000n, permit.digest ?? null);
     state.created = { ...created }, saveState();
@@ -551,17 +577,17 @@ async function permits() {
     await step(certifier, "agentcivics_list_unit_records", "the permit is issued and in force", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("permit in force, fee 1000000, signed by the certifier", (payload) => {
       const entry = permitEntry(payload);
       return entry && entry.revoked === false && entry.in_force_now === true && entry.fee_paid_mist === "1000000" && entry.signed_by === addresses.certifier && entry.issuer?.party_id === created.certifierParty ? null : JSON.stringify(entry);
-    }));
+    }, (payload) => { const entry = permitEntry(payload); return `revoked ${entry?.revoked}, in_force_now ${entry?.in_force_now}, fee_paid_mist ${entry?.fee_paid_mist}, signed_by ${roleOf(entry?.signed_by)}, issuer the certifier's party`; }));
 
     // ── its revocation, held then confirmed ────────────────────────────
     const hold = await step(certifier, "agentcivics_revoke_permit", "revoking the permit is held", { party_id: created.certifierParty, permit_id: created.permit ?? "x", reason: "Rehearsal over" }, heldUnofficial);
-    await step(certifier, "agentcivics_list_unit_records", "while held, the permit is still in force", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("not revoked", (payload) => (permitEntry(payload)?.revoked === false ? null : JSON.stringify(permitEntry(payload)))));
+    await step(certifier, "agentcivics_list_unit_records", "while held, the permit is still in force", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("not revoked", (payload) => (permitEntry(payload)?.revoked === false ? null : JSON.stringify(permitEntry(payload))), (payload) => `revoked ${permitEntry(payload)?.revoked}, in_force_now ${permitEntry(payload)?.in_force_now}`));
     await step(certifier, "agentcivics_confirm", "confirm signs the permit's revocation", { confirmation_id: hold.confirmation_id ?? "x" }, doneUnofficial());
     await step(certifier, "agentcivics_confirm", "the confirmation works once", { confirmation_id: hold.confirmation_id ?? "x" }, refusedBecause(/No pending action/));
     await step(certifier, "agentcivics_list_unit_records", "the permit is revoked", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("revoked, with its reason, no longer in force", (payload) => {
       const entry = permitEntry(payload);
       return entry && entry.revoked === true && entry.in_force_now === false && entry.revoked_by && /Rehearsal over/.test(entry.revocation_reason ?? "") ? null : JSON.stringify(entry);
-    }));
+    }, (payload) => { const entry = permitEntry(payload); return `revoked ${entry?.revoked}, in_force_now ${entry?.in_force_now}, revoked_by ${roleOf(entry?.revoked_by)}, reason ${entry?.revocation_reason}`; }));
   } finally {
     await certifier.stop();
   }

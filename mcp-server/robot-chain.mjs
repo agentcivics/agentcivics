@@ -452,7 +452,9 @@ export class RobotRegistry {
       }
       const message = String(buildError?.message ?? buildError);
       if (/No valid gas coins|insufficient.*gas|Unable to find.*gas|balance/i.test(message)) {
-        throw new Refusal(`The gas payer ${gasPayer.address} has too little SUI for this transaction (${message}). Nothing was signed.`);
+        // On a paid call, gas selection needs the fee and the gas from one payer: name the fee too.
+        const feeText = paymentMist != null ? `, which sets aside ${formatSui(paymentMist)} (${paymentMist} MIST) for the fee on top of gas` : "";
+        throw new Refusal(`The gas payer ${gasPayer.address} has too little SUI for this transaction${feeText} (${message}). Nothing was signed.`);
       }
       throw new Refusal(`The transaction could not be prepared: ${message}. Nothing was signed.`);
     }

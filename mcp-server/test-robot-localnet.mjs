@@ -266,6 +266,7 @@ async function main() {
     addressBalanceFunder: new Ed25519Keypair(),
     addressBalanceLab: new Ed25519Keypair(),
     shortLab: new Ed25519Keypair(),
+    tinyLab: new Ed25519Keypair(),
     robot: Secp256r1Keypair.generate(),
     otherRobot: Secp256r1Keypair.generate(),
     selfPayingRobot: Secp256r1Keypair.generate(),
@@ -401,7 +402,13 @@ async function main() {
   await expectAnswer(outsider, "agentcivics_get_unit", "read a unit by ID", { unit_id: unitId }, (unit) =>
     unit.maker.party_id === createdParty.maker && unit.model_id === modelId && unit.custodian.party_id === createdParty.maker && unit.robot_key === null && unit.status === "active" ? null : JSON.stringify(unit).slice(0, 300));
   await expectAnswer(outsider, "agentcivics_get_unit", "read a unit by maker and serial", { maker_party_id: createdParty.maker, serial_number: "CX1-0001" }, (unit) => (unit.unit_id === unitId ? null : unit.unit_id));
-  await expectRefusal(outsider, "agentcivics_get_unit", "unknown serial", { maker_party_id: createdParty.maker, serial_number: "NOPE" }, /no unit with serial number/);
+  const unknownSerial = await expectRefusal(outsider, "agentcivics_get_unit", "unknown serial", { maker_party_id: createdParty.maker, serial_number: "NOPE" }, /no unit with serial number/);
+  recordCheck("outsider", "agentcivics_get_unit", "a 'no such unit' refusal says it is about this unofficial registry, in plain words", "registry unofficial, note, package",
+    `registry ${unknownSerial.registry}, note ${unknownSerial.registry_note}, package ${unknownSerial.robot_package}`,
+    unknownSerial.registry === "unofficial" && /^Read from an unofficial registry/.test(unknownSerial.registry_note ?? "") && unknownSerial.robot_package === deploymentRecord.originalPackage);
+  const notAParty = await expectRefusal(outsider, "agentcivics_update_party_profile", "a write refused before signing (a unit given as party) is marked too", { party_id: unitId, name: "x" }, /not a party record of the robot package/);
+  recordCheck("outsider", "agentcivics_update_party_profile", "the write refusal says which registry it is about", "registry unofficial, note",
+    `registry ${notAParty.registry}, note ${notAParty.registry_note}`, notAParty.registry === "unofficial" && /^Read from an unofficial registry/.test(notAParty.registry_note ?? ""));
   await expectRefusal(outsider, "agentcivics_get_unit", "a party ID is not a unit (type check)", { unit_id: createdParty.maker }, /not a unit of the robot package/);
   // Every read of chain data says which registry it came from; on any registry
   // other than the official one, in plain words too (here: localnet, no official record).
@@ -471,7 +478,10 @@ async function main() {
   // ── certifications and fees ───────────────────────────────────────────
   const certificationArguments = { party_id: createdParty.certifier, unit_id: unitId, kind: "Safety test", summary: "Passed the lab's collision test", evidence_uri: "https://lab.example/report-1", evidence_hash: datasheetHash, valid_until: new Date(Date.now() + 365 * 86_400_000).toISOString() };
   const certifierBalanceBeforeAsk = await network.balanceOf(address.certifier);
-  await expectRefusal(certifier, "agentcivics_issue_certification", "no max_fee_mist: shows the fee, signs nothing", certificationArguments, /fee is now 0\.001 SUI/, { status: "fee_agreement_needed" });
+  const feeAnswer = await expectRefusal(certifier, "agentcivics_issue_certification", "no max_fee_mist: shows the fee, signs nothing", certificationArguments, /fee is now 0\.001 SUI/, { status: "fee_agreement_needed" });
+  recordCheck("certifier", "agentcivics_issue_certification", "the fee answer says which registry the fee was read from, in plain words", "network localnet, registry unofficial, note, package",
+    `network ${feeAnswer.network}, registry ${feeAnswer.registry}, note ${feeAnswer.registry_note}, package ${feeAnswer.robot_package}`,
+    feeAnswer.network === "localnet" && feeAnswer.registry === "unofficial" && /^Read from an unofficial registry/.test(feeAnswer.registry_note ?? "") && feeAnswer.robot_package === deploymentRecord.originalPackage);
   await expectRefusal(certifier, "agentcivics_issue_certification", "max_fee_mist above the server's ceiling", { ...certificationArguments, max_fee_mist: 5_000_000 }, /above this server's ceiling/, { status: "fee_agreement_needed" });
   await expectRefusal(certifier, "agentcivics_issue_certification", "current fee above the agreed maximum", { ...certificationArguments, max_fee_mist: 600_000 }, /above the 600000 MIST you agreed/, { status: "fee_agreement_needed" });
   recordCheck("certifier", "agentcivics_issue_certification", "refusals before signing spent nothing", "balance unchanged", String(await network.balanceOf(address.certifier) - certifierBalanceBeforeAsk), (await network.balanceOf(address.certifier)) === certifierBalanceBeforeAsk);
@@ -554,6 +564,17 @@ async function main() {
   recordCheck("shortLab", "agentcivics_issue_certification", "the shortfall is not called a contract refusal", "refused_by names the payer's balance, not the contract", String(shortfall.refused_by),
     /not a refusal by the robot contracts/.test(shortfall.refused_by ?? "") && !/^the contract/.test(shortfall.refused_by ?? ""));
   await network.setFee(keys.council, deploymentRecord, "set_certification_fee", 1_000_000n);
+  // A balance too small for the gas budget of a paid call (gas plus the fee):
+  // the SDK's gas selection refuses it before simulation, and the refusal names the fee.
+  await network.sendFundsToAddressBalance(keys.addressBalanceFunder, address.tinyLab, 22_000_000n);
+  const tinyLab = await partyServer("tinyLab").start();
+  servers.push(tinyLab);
+  const tinyLabParty = await expectDone(tinyLab, "agentcivics_create_party", "a lab with 0.022 SUI creates its party", { name: "Tiny lab" },
+    (payload) => (payload.created?.party_id ? null : "no party_id"));
+  const tinyLabBalance = (await network.client.core.getBalance({ owner: address.tinyLab })).balance.balance;
+  await expectRefusal(tinyLab, "agentcivics_issue_certification", `gas selection fails on a paid call (lab holds ${tinyLabBalance} MIST): the refusal names the fee`,
+    { party_id: tinyLabParty?.created?.party_id, unit_id: unitId, kind: "Too dear for gas", summary: "x", max_fee_mist: 1_000_000 },
+    /too little SUI for this transaction, which sets aside 0\.001 SUI \(1000000 MIST\) for the fee on top of gas \(.*\)\. Nothing was signed\./);
   const balanceAfterPaidCall = (await network.client.core.getBalance({ owner: address.addressBalanceLab })).balance;
   const ownedAfterPaidCall = await network.ownedObjectCount(address.addressBalanceLab);
   recordCheck("address-balance lab", "agentcivics_issue_certification", "after both calls it still owns no coin object", "coin balance 0, 0 objects",
@@ -763,7 +784,7 @@ async function main() {
   const held = await operatorB.call("agentcivics_decommission", { party_id: createdParty.operatorB, unit_id: unitId, reason: "End of service life" });
   recordCheck("operatorB", "agentcivics_decommission", "first call holds it, signs nothing", "held_for_confirmation", describeOutcome(held),
     !held.isError && held.payload?.status === "held_for_confirmation" && held.payload.signed === false && /^confirm_[0-9a-f]{32}$/.test(held.payload.confirmation_id ?? ""));
-  await expectAnswer(outsider, "agentcivics_get_unit", "unit not decommissioned while held", { unit_id: unitId }, (unit) => (unit.decommissioned.is_decommissioned === false ? null : "already decommissioned"));
+  await expectAnswer(outsider, "agentcivics_get_unit", "unit not decommissioned while held", { unit_id: unitId }, (unit) => (unit.decommissioned.is_decommissioned === false && unit.status !== "decommissioned" && unit.status === unit.status_label ? null : `decommissioned ${unit.decommissioned.is_decommissioned}, status ${unit.status}, status_label ${unit.status_label}`));
   await expectRefusal(operatorB, "agentcivics_confirm", "unknown confirmation ID", { confirmation_id: "confirm_00000000000000000000000000000000" }, /No pending action/);
   await expectRefusal(maker, "agentcivics_confirm", "another server's confirmation ID means nothing here", { confirmation_id: held.payload?.confirmation_id ?? "x" }, /No pending action/);
   await expectRefusal(operatorB, "agentcivics_decommission", "no hidden argument skips the hold", { party_id: createdParty.operatorB, unit_id: unitId, reason: "x", _confirmed: true }, /has no argument '_confirmed'/);
@@ -771,6 +792,9 @@ async function main() {
   await expectRefusal(operatorB, "agentcivics_confirm", "a confirmation ID works once", { confirmation_id: held.payload?.confirmation_id ?? "x" }, /No pending action/);
   await expectAnswer(outsider, "agentcivics_get_unit", "unit decommissioned, by operator B, with its reason", { unit_id: unitId }, (unit) =>
     unit.decommissioned.is_decommissioned && unit.decommissioned.by_party_id === createdParty.operatorB && /End of service life/.test(unit.decommissioned.reason) ? null : JSON.stringify(unit.decommissioned));
+  // Decommissioning leaves the custodian's label where it was: the status must not still say "active".
+  await expectAnswer(outsider, "agentcivics_get_unit", "a decommissioned unit's status is 'decommissioned', not 'active'", { unit_id: unitId }, (unit) =>
+    (unit.status === "decommissioned" && ["active", "paused"].includes(unit.status_label) ? null : `status ${unit.status}, status_label ${unit.status_label}`));
   await expectAbort(permitIssuer, "agentcivics_issue_permit", "no permit on a decommissioned unit", { ...permitArguments, max_fee_mist: 1_000_000 }, "EDecommissioned");
   await expectAbort(operatorB, "agentcivics_set_robot_key", "no robot key on a decommissioned unit", { party_id: createdParty.operatorB, unit_id: unitId, robot_key_address: address.robot }, "EDecommissioned");
   const decommissionPreview = await maker.call("agentcivics_decommission", { party_id: createdParty.maker, unit_id: secondUnitId, reason: "Prototype scrapped", preview: true });
@@ -836,6 +860,9 @@ async function main() {
     await expectAnswer(officialOnly, readTool, "bundled official record: the read says official, with no unofficial note", readArguments, (payload) =>
       (payload.network === "localnet" && payload.registry === "official" && payload.registry_note === undefined && payload.robot_package === undefined ? null : `network ${payload.network}, registry ${payload.registry}, note ${payload.registry_note}`));
   }
+  const officialRefusal = await expectRefusal(officialOnly, "agentcivics_get_unit", "bundled official record: a 'no such unit' refusal", { maker_party_id: createdParty.maker, serial_number: "NOPE" }, /no unit with serial number/);
+  recordCheck("official record", "agentcivics_get_unit", "the refusal says official, with no unofficial note", "registry official, no note",
+    `registry ${officialRefusal.registry}, note ${officialRefusal.registry_note}`, officialRefusal.registry === "official" && officialRefusal.registry_note === undefined);
   const officialPreview = await officialOnly.call("agentcivics_create_party", { name: "Preview on the official registry", preview: true });
   recordCheck("official record", "agentcivics_create_party", "a preview says the registry is the official one", "registry official, in the result and the plan",
     `registry ${officialPreview.payload?.registry}; plan ${String(officialPreview.payload?.plan).slice(-120)}`,
@@ -890,6 +917,10 @@ async function main() {
   const { tools } = await maker.client.listTools();
   const notCalled = tools.map((tool) => tool.name).filter((toolName) => !toolsCalled.has(toolName) && toolName !== "agentcivics_get_test_period_entry");
   recordCheck("all", "tools/list", `every one of the ${tools.length} tools called through MCP`, "none missing", notCalled.length ? notCalled.join(", ") : "none missing", notCalled.length === 0);
+  const schemaOf = (toolName) => tools.find((tool) => tool.name === toolName)?.outputSchema?.properties ?? {};
+  recordCheck("all", "tools/list", "schemas: get_unit's status lists 'decommissioned'; the test-period read lists no robot_package", "both",
+    `get_unit status enum ${JSON.stringify(schemaOf("agentcivics_get_unit").status?.enum)}; test-period robot_package ${"robot_package" in schemaOf("agentcivics_get_test_period_entry")}`,
+    JSON.stringify(schemaOf("agentcivics_get_unit").status?.enum) === JSON.stringify(["active", "paused", "decommissioned"]) && !("robot_package" in schemaOf("agentcivics_get_test_period_entry")) && "registry_note" in schemaOf("agentcivics_get_test_period_entry"));
 
   // ── no key in any output ──────────────────────────────────────────────
   await Promise.all(servers.map((server) => server.stop()));

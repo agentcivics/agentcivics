@@ -474,7 +474,7 @@ const TOOLS = [
       whenToUse: "To look a robot up by its record ID, or by its maker's party and serial number. For the certifications, permits and histories attached to it, use agentcivics_list_unit_records.",
       sideEffects: "None. Reads only.",
       prerequisites: "Either unit_id, or maker_party_id and serial_number.",
-      returns: "{unit_id, maker, serial_number, model_id, shipped_firmware, current_firmware_hash, custodian, operator, nominated_operator, robot_key, status, decommissioned, counts, records_id}.",
+      returns: "{unit_id, maker, serial_number, model_id, shipped_firmware, current_firmware_hash, custodian, operator, nominated_operator, robot_key, status (active, paused or decommissioned), status_label, decommissioned, counts, records_id}.",
       errors: "'not a unit of the robot package'; 'no unit with this serial number' for an unknown serial.",
     }),
     inputSchema: {
@@ -504,7 +504,8 @@ const TOOLS = [
         operator: { type: ["object", "null"], description: "{party_id, name} of the current operator, or null." },
         nominated_operator: { type: ["object", "null"], description: "{party_id, name} of a nominated operator that has not accepted yet, or null." },
         robot_key: { type: ["string", "null"], description: "The robot's own key (an address), or null when none is set." },
-        status: { type: "string", description: "'active' or 'paused' (a label: no function checks it)." },
+        status: { type: "string", enum: ["active", "paused", "decommissioned"], description: "'decommissioned' when the unit was decommissioned (final: the record takes no new entry); otherwise the custodian's label, 'active' or 'paused' (a label: no function checks it, and 'active' says nothing about certifications or permits)." },
+        status_label: { type: "string", enum: ["active", "paused"], description: "The custodian's last label, unchanged by decommissioning. Read status, not this, to know whether the unit is decommissioned." },
         decommissioned: { type: "object", description: "{is_decommissioned, at, by_party_id, reason}." },
         counts: { type: "object", description: "How many firmware entries, declined actions, operator terms, robot-key changes and record-list entries the unit has." },
       },
@@ -1000,8 +1001,13 @@ const READ_MARKING_PROPERTIES = {
   registry_note: { type: "string", description: "When the registry is not the official one: in plain words, where this was read from and that it is not the official robot registry." },
   robot_package: { type: "string", description: "On an unofficial registry: the package the data was read from." },
 };
+const { robot_package: robotPackageProperty, ...TEST_PERIOD_MARKING_PROPERTIES } = READ_MARKING_PROPERTIES;
+void robotPackageProperty;
 for (const tool of TOOLS) {
-  if (["agentcivics_get_unit", "agentcivics_list_unit_records", "agentcivics_get_party", "agentcivics_get_model", "agentcivics_get_test_period_entry"].includes(tool.name) && tool.outputSchema) {
+  if (!tool.outputSchema) continue;
+  // The test-period read never names a robot package, so its schema does not list one.
+  if (tool.name === "agentcivics_get_test_period_entry") tool.outputSchema = { ...tool.outputSchema, properties: { ...TEST_PERIOD_MARKING_PROPERTIES, ...tool.outputSchema.properties } };
+  else if (["agentcivics_get_unit", "agentcivics_list_unit_records", "agentcivics_get_party", "agentcivics_get_model"].includes(tool.name)) {
     tool.outputSchema = { ...tool.outputSchema, properties: { ...READ_MARKING_PROPERTIES, ...tool.outputSchema.properties } };
   }
 }
@@ -1230,7 +1236,10 @@ async function getUnit(toolArguments) {
     operator: partyReference(unit.operatorId),
     nominated_operator: partyReference(unit.nominatedId),
     robot_key: unit.robotKey,
-    status: Number(json.status) === 1 ? "paused" : "active",
+    // Decommissioning is final and leaves the custodian's label where it was, so
+    // the label alone would still say "active": the status says decommissioned.
+    status: unit.decommissioned ? "decommissioned" : Number(json.status) === 1 ? "paused" : "active",
+    status_label: Number(json.status) === 1 ? "paused" : "active",
     decommissioned: {
       is_decommissioned: unit.decommissioned,
       at: unit.decommissioned ? millisecondsToIso(json.decommissioned_at) : null,
@@ -1528,8 +1537,10 @@ async function feeAgreement(registry, toolArguments, feeKind) {
   const currentFee = feeKind === "certification" ? config.certificationFeeMist : config.permitFeeMist;
   const ceiling = registry.maxFeeMist;
   const feeInfo = { current_fee_mist: String(currentFee), server_ceiling_mist: String(ceiling) };
+  // The fee is read from this registry's Config: say which registry, as every read does.
   const answer = (reason) => ({
     status: "fee_agreement_needed",
+    ...registryMarking(registry),
     signed: false,
     sent: false,
     reason,
@@ -2159,7 +2170,14 @@ async function getTestPeriodEntry(toolArguments) {
   const typeAnchor = normalizeSuiAddress(deployment.originalPackageId);
   const entryType = `${typeAnchor}::agent_registry::AgentIdentity`;
   const readEntry = async (agentObjectId) => {
-    const response = await legacyClient.getObject({ id: agentObjectId, options: { showContent: true, showType: true } });
+    let response;
+    try {
+      response = await legacyClient.getObject({ id: agentObjectId, options: { showContent: true, showType: true } });
+    } catch (readError) {
+      // The node answers "not found" for an unknown ID: a refusal, not an unexpected error.
+      if (/not found|does not exist|NotExists|deleted/i.test(String(readError?.message ?? readError))) throw new Refusal(`${agentObjectId} does not exist on testnet. Nothing was signed.`);
+      throw readError;
+    }
     const objectData = response?.data;
     if (!objectData?.content?.fields) throw new Refusal(`${agentObjectId} does not exist on testnet.`);
     if (objectData.type !== entryType) throw new Refusal(`${agentObjectId} is not an entry of the test-period package (it is ${objectData.type}).`);
@@ -2171,7 +2189,7 @@ async function getTestPeriodEntry(toolArguments) {
       creator: fields.creator,
       registered_at: millisecondsToIso(fields.birth_timestamp),
       firmware_hash: bytesToHex(fields.cognitive_fingerprint),
-      status: ["active", "paused", "retired", "decommissioned"][Number(fields.status)] ?? "unknown",
+      status: fields.is_dead ? "decommissioned" : ["active", "paused", "retired", "decommissioned"][Number(fields.status)] ?? "unknown",
       decommissioned: Boolean(fields.is_dead),
     };
   };
@@ -2234,19 +2252,24 @@ export async function handleTool(toolName, toolArguments, { confirmed = false } 
   if (toolName === "agentcivics_hash_firmware") return hashFirmware(toolArguments);
   if (toolName === "agentcivics_get_test_period_entry") return { network: NETWORK, registry: "test-period", registry_note: TEST_PERIOD_READ_NOTE, ...(await getTestPeriodEntry(toolArguments)) };
   const robotReadHandler = ROBOT_READ_HANDLERS[toolName];
-  if (robotReadHandler) {
-    const registry = await robotRegistry();
-    return { ...registryMarking(registry), ...(await robotReadHandler(toolArguments)) };
-  }
   const writeHandler = WRITE_HANDLERS[toolName];
-  if (!writeHandler) throw new Refusal(`Unknown tool: ${toolName}.`);
+  if (!robotReadHandler && !writeHandler) throw new Refusal(`Unknown tool: ${toolName}.`);
   const registry = await robotRegistry();
-  if (HELD_TOOLS.has(toolName) && !confirmed && !toolArguments.preview) {
-    const preview = await writeHandler(registry, { ...toolArguments, preview: true });
-    if (preview.would_be_refused) return { ...preview, status: "refused", refused_by: "the contract, in a simulation before signing" };
-    return holdForConfirmation(toolName, toolArguments, preview);
+  try {
+    if (robotReadHandler) return { ...registryMarking(registry), ...(await robotReadHandler(toolArguments)) };
+    if (HELD_TOOLS.has(toolName) && !confirmed && !toolArguments.preview) {
+      const preview = await writeHandler(registry, { ...toolArguments, preview: true });
+      if (preview.would_be_refused) return { ...preview, status: "refused", refused_by: "the contract, in a simulation before signing" };
+      return holdForConfirmation(toolName, toolArguments, preview);
+    }
+    return await writeHandler(registry, toolArguments);
+  } catch (caughtError) {
+    // A refusal can quote what this registry holds ("no unit with serial
+    // number …"): say which registry it is, so an answer from a copy is not
+    // read as one about the official registry.
+    if (caughtError && typeof caughtError === "object" && !caughtError.registryMarking) caughtError.registryMarking = registryMarking(registry);
+    throw caughtError;
   }
-  return writeHandler(registry, toolArguments);
 }
 
 /** The MCP result for a tool's outcome; every text passes through redaction. */
@@ -2257,9 +2280,10 @@ export function toToolResult(outcome) {
 }
 
 export function errorToToolResult(caughtError) {
+  const marking = caughtError?.registryMarking ?? {};
   const outcome = caughtError instanceof Refusal
-    ? { status: "refused", signed: false, sent: false, reason: caughtError.message }
-    : { status: "error", signed: false, reason: `Unexpected error: ${caughtError?.message ?? String(caughtError)}. If a transaction was sent, its digest would be in this message; none was.` };
+    ? { status: "refused", ...marking, signed: false, sent: false, reason: caughtError.message }
+    : { status: "error", ...marking, signed: false, reason: `Unexpected error: ${caughtError?.message ?? String(caughtError)}. If a transaction was sent, its digest would be in this message; none was.` };
   return { content: [{ type: "text", text: redactSecrets(JSON.stringify(outcome, null, 2)) }], isError: true };
 }
 
