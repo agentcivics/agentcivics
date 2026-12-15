@@ -7,7 +7,8 @@
  *
  *   - the robot package, from move-robot/deployments.testnet.json: the
  *     council's public record, written by `scripts/deploy-robot.mjs verify
- *     --public-record` and committed unchanged (this script only reads it);
+ *     --public-record` and committed unchanged (this script only reads it),
+ *     and the council's own file next to it, move-robot/council.testnet.json;
  *   - the earlier test-period package, from move/deployments.json (testnet)
  *     and move/deployments.devnet.json (devnet). Today's tools still run on it.
  *
@@ -35,6 +36,9 @@ const STATE_PATH = resolve(ROOT, 'docs/state.md');
 const TESTNET_JSON = resolve(ROOT, 'move/deployments.json');
 const DEVNET_JSON = resolve(ROOT, 'move/deployments.devnet.json');
 const ROBOT_TESTNET_JSON = resolve(ROOT, 'move-robot/deployments.testnet.json');
+// The council's own file, committed next to its record. check-id-drift.mjs
+// checks that its address is the record's admin and follows from its keys.
+const ROBOT_COUNCIL_TESTNET_JSON = resolve(ROOT, 'move-robot/council.testnet.json');
 
 // The council's public record names its publish transaction but not its date.
 // The date is read once from the chain (the transaction's checkpoint
@@ -91,7 +95,7 @@ function fmtNetwork(deployment, heading) {
   return lines.join('\n');
 }
 
-function fmtRobotPackage(record) {
+function fmtRobotPackage(record, councilFile) {
   const explorerBase = EXPLORER[record.network] ?? EXPLORER.testnet;
   const objLink = (id) => `[${shorten(id)}](${explorerBase}/object/${id})`;
   const pkgLink = (id) => `[${shorten(id)}](${explorerBase}/package/${id})`;
@@ -118,6 +122,10 @@ function fmtRobotPackage(record) {
   lines.push(`- **Directory** (every maker, operator and certifier): ${objLink(record.directoryId)}`);
   lines.push(`- **Upgrade key** (\`UpgradeCap\`, held inside Config; only the admin can use it): ${objLink(record.upgradeCapId)}`);
   lines.push(`- **Admin:** the council, a Sui multisig address: ${accountLink(record.admin)}`);
+  if (councilFile && councilFile.address === record.admin) {
+    const totalWeight = councilFile.members.reduce((sum, member) => sum + member.weight, 0);
+    lines.push(`- **Council file:** [\`move-robot/council.testnet.json\`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/council.testnet.json), the council's own file: its address, its threshold and the ${councilFile.members.length} members' public keys. From it anyone can recompute the address and check that it is a ${councilFile.threshold}-of-${totalWeight} multisig, without decoding a transaction; CI checks this on every pull request. It does not show who holds the keys.`);
+  }
   lines.push(`- **First published:** ${firstPublishedOn}, transaction ${txLink(record.publishTransaction)}`);
   lines.push(`- **Verified against commit** [\`${record.verifiedCommit.slice(0, 7)}\`](https://github.com/agentcivics/agentcivics/commit/${record.verifiedCommit}): the code on chain is byte for byte what that commit builds.`);
   lines.push('');
@@ -137,7 +145,7 @@ async function loadJson(path) {
   }
 }
 
-function buildContent({ robotTestnet, testnet, devnet }) {
+function buildContent({ robotTestnet, robotCouncilTestnet, testnet, devnet }) {
   const generatedAt = new Date().toISOString().slice(0, 10);
   const sections = [];
 
@@ -159,7 +167,7 @@ function buildContent({ robotTestnet, testnet, devnet }) {
   sections.push('## Robot package (current)');
   sections.push('');
   if (robotTestnet) {
-    sections.push(fmtRobotPackage(robotTestnet));
+    sections.push(fmtRobotPackage(robotTestnet, robotCouncilTestnet));
     sections.push('');
   } else {
     sections.push('*(no `move-robot/deployments.testnet.json` found)*');
@@ -217,8 +225,8 @@ function buildContent({ robotTestnet, testnet, devnet }) {
 }
 
 async function main() {
-  const [robotTestnet, testnet, devnet] = await Promise.all([loadJson(ROBOT_TESTNET_JSON), loadJson(TESTNET_JSON), loadJson(DEVNET_JSON)]);
-  const content = buildContent({ robotTestnet, testnet, devnet });
+  const [robotTestnet, robotCouncilTestnet, testnet, devnet] = await Promise.all([loadJson(ROBOT_TESTNET_JSON), loadJson(ROBOT_COUNCIL_TESTNET_JSON), loadJson(TESTNET_JSON), loadJson(DEVNET_JSON)]);
+  const content = buildContent({ robotTestnet, robotCouncilTestnet, testnet, devnet });
 
   if (CHECK_MODE) {
     const existing = await readFile(STATE_PATH, 'utf8').catch(() => '');

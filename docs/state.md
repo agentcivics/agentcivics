@@ -24,6 +24,7 @@ The package that holds identity records for robots (`move-robot/`). It is publis
 - **Directory** (every maker, operator and certifier): [0xa1000ef0…8919](https://testnet.suivision.xyz/object/0xa1000ef00967b4c51739c9038bba593dca2c795907a38a37fb4bf95dc7548919)
 - **Upgrade key** (`UpgradeCap`, held inside Config; only the admin can use it): [0x36a69da9…f120](https://testnet.suivision.xyz/object/0x36a69da984bd3b19613f966060ff3014738ae74e76482446ed6d05bea1d4f120)
 - **Admin:** the council, a Sui multisig address: [0xeab2e573…105a](https://testnet.suivision.xyz/account/0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a)
+- **Council file:** [`move-robot/council.testnet.json`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/council.testnet.json), the council's own file: its address, its threshold and the 3 members' public keys. From it anyone can recompute the address and check that it is a 2-of-3 multisig, without decoding a transaction; CI checks this on every pull request. It does not show who holds the keys.
 - **First published:** 2026-12-13, transaction [2N9SdeCg…](https://testnet.suivision.xyz/txblock/2N9SdeCgVQy9dgeAH5k3C7w8uCsxBfqczujeuDdT8bzN)
 - **Verified against commit** [`5410cf4`](https://github.com/agentcivics/agentcivics/commit/5410cf41a0fb1b063bc5550431e90527d05548e6): the code on chain is byte for byte what that commit builds.
 

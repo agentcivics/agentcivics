@@ -41,6 +41,11 @@
  * Config, Directory, upgrade key, admin) must be a spelling of that ID, so a
  * robot ID with one character changed fails.
  *
+ * The council's own file, move-robot/council.testnet.json, is checked against
+ * the record by scripts/check-robot-council-file.mjs: its address must be
+ * the record's admin (so a hand-over that forgets to replace it fails), and
+ * must follow from its public keys, weights and threshold.
+ *
  * Deliberately NOT checked: CHANGELOG, docs/audits/**, docs/articles/**,
  * test/E2E-v4.mjs and `supersedes` provenance strings. Those describe history
  * and are correct precisely because they name old IDs.
@@ -48,6 +53,7 @@
 import { readFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
+import { committedCouncilFileProblems } from './check-robot-council-file.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => readFileSync(join(repoRoot, p), 'utf8');
@@ -74,6 +80,8 @@ if (!/^[0-9a-f]{40}$/.test(robotRecord.verifiedCommit ?? '')) failures.push(`${R
 const ROBOT_IDS = new Set([robotRecord.originalPackage, robotRecord.latestPackage, robotRecord.configId, robotRecord.directoryId, robotRecord.upgradeCapId]);
 // The admin (the council's address) is printed on pages too, so it is compared as well.
 const ROBOT_RECORD_IDS = new Set([...ROBOT_IDS, robotRecord.admin].filter((id) => SUI_ID.test(id ?? '')));
+// The council's own file, committed next to the record, names that admin and its keys.
+failures.push(...committedCouncilFileProblems(repoRoot));
 
 // Test-period IDs: citable as history, never as the current package.
 const TEST_PERIOD = {
