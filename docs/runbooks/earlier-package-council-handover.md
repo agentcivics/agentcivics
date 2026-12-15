@@ -1,13 +1,13 @@
 ---
 title: Upgrade the earlier package and hand it to the council (owner steps)
-description: "Not for running until reviewed. The owner's commands, in order, to upgrade the test-period package on testnet and hand its treasury admin role and its upgrade key to the council. Every value that can be read today is filled in."
+description: "The owner's commands, in order, to upgrade the test-period package on testnet and hand its treasury admin role and its upgrade key to the council. Every value that can be read today is filled in."
 ---
 
-# Not for running until reviewed
+# Upgrade the earlier package and hand it to the council (owner steps)
 
-::: danger Not for running until reviewed
-A second reviewer reads this page before the owner runs any command on it. Until that review
-is recorded on the pull request that adds this page, do not paste anything from it.
+::: info Reviewed
+A second worker reviewed this page in three passes, the last on commit `4948928`. What cannot
+be proven before the real run stays listed under [What was proven](#what-was-proven).
 :::
 
 This page upgrades the **earlier package** (the test-period package `0xa0c4c393…c9ec`, the one
@@ -117,7 +117,7 @@ as_deployer() { if [[ -n $DEPLOYER_SUI_CONFIG_DIR && -f $DEPLOYER_SUI_CONFIG_DIR
 as_reader() { if [[ -n $MEMBER_1_KEYS && -f $MEMBER_1_KEYS/client.yaml ]]; then SUI_CONFIG_DIR=$MEMBER_1_KEYS $SUI "$@"; else echo "STOP member 1 folder is not set in this terminal: paste the setup block in ~/tmp/agentcivics first. Nothing was run." >&2; return 1; fi; }
 as_member() { local member_number=$1; shift; local keys_variable=MEMBER_${member_number}_KEYS; local keys_folder=${(P)keys_variable}; if [[ -n $keys_folder && -f $keys_folder/client.yaml ]]; then SUI_CONFIG_DIR=$keys_folder $SUI "$@"; else echo "STOP member $member_number folder is not set in this terminal: paste the setup block first. Nothing was signed." >&2; return 1; fi; }
 show_result() { node -e 'const raw=require("fs").readFileSync(0,"utf8");const jsonStart=raw.match(/^\{\s*$/m);const start=jsonStart===null?-1:jsonStart.index;let result=null;try{result=JSON.parse(raw.slice(start))}catch(error){}if(start<0||result===null||result.effects===undefined){console.log("NO RESULT. The command said:");console.log(raw.slice(-1500));process.exit(1)}console.log("status:",JSON.stringify(result.effects.status));if(result.digest)console.log("digest:",result.digest);for(const event of result.events||[])console.log("event:",event.type.split("::").slice(1).join("::"),JSON.stringify(event.parsedJson));for(const change of result.objectChanges||[]){if(change.type==="published")console.log("published package:",change.packageId,"version",change.version);if(String(change.objectType).endsWith("::package::UpgradeCap"))console.log("UpgradeCap",change.type,"owner",JSON.stringify(change.owner))}'; }
-save_result() { local result_file=$1 command_output; command_output=$(cat); if [[ -f $result_file ]] && show_result < $result_file | /usr/bin/grep -q '^status: {"status":"success"}'; then print -r -- "$command_output" > $result_file.not-saved; echo "NOTE $result_file already holds a successful result and was kept; this output went to $result_file.not-saved" >&2; else print -r -- "$command_output" > $result_file; fi; print -r -- "$command_output"; }
+save_result() { local result_file=$1 command_output; command_output=$(cat); if [[ -f $result_file ]] && show_result < $result_file | /usr/bin/grep -q '^status: {"status":"success"}'; then print -r -- "$command_output" >| $result_file.not-saved; echo "NOTE $result_file already holds a successful result and was kept; this output went to $result_file.not-saved" >&2; else print -r -- "$command_output" >| $result_file; fi; print -r -- "$command_output"; }
 read_field() { node -e 'let value="";try{const object=JSON.parse(require("fs").readFileSync(0,"utf8"));const field=process.argv[1];value=field==="owner"?(object.owner.AddressOwner||JSON.stringify(object.owner)):object.content[field]}catch(error){}console.log(value===undefined?"":value)' $1; }
 upgrade_key_field() { as_reader client object $UPGRADE_CAP --json | read_field $1; }
 treasury_field() { as_reader client object $TREASURY --json | read_field $1; }
