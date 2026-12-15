@@ -50,7 +50,8 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
@@ -92,6 +93,17 @@ const SIGNING_MEMBERS = [1, 2];
 const RESULT_FILES = { upgrade: '1-upgrade.json', propose: '2-propose.json', accept: '3-accept.json', 'send-key': '4-transfer-upgrade-key.json' };
 const RECORD_FILE = 'handover-record.json';
 const SCRIPT_COMMAND = 'node ~/tmp/agentcivics/checkout/scripts/earlier-package-handover.mjs';
+/**
+ * The files that run with the owner's keys, besides move/ (pinned by tree) and
+ * node_modules (installed from package-lock.json). The setup block on the page
+ * hashes them (`git hash-object`, then one hash of the list), compares the
+ * result with the value written on the page, and only then writes it to
+ * REVIEWED_COMMANDS_FILE. Keep this list and the page's list the same.
+ */
+const REVIEWED_FILES = ['scripts/earlier-package-handover.mjs', 'scripts/deploy-robot.mjs', 'scripts/check-robot-upgrade-rules.mjs', 'package.json', 'package-lock.json'];
+const REVIEWED_COMMANDS_FILE = 'reviewed-commands.txt';
+/** The modules of the earlier package; an upgrade must publish exactly these. */
+const EXPECTED_MODULES = ['agent_memory', 'agent_moderation', 'agent_refusal', 'agent_registry', 'agent_reputation'];
 
 // ── refusals ────────────────────────────────────────────────────────────
 
@@ -294,6 +306,9 @@ function checkSources(network, upgradeKey) {
   const changes = git(['status', '--porcelain', '--untracked-files=all']).output.split('\n').filter(Boolean);
   const otherChanges = changes.filter((line) => line !== ' M move/Published.toml');
   if (otherChanges.length) refuse(`the checkout has local changes:\n    ${otherChanges.join('\n    ')}`, 'do not delete, discard, stash or commit them. Stop and report this list.');
+  // git status does not list ignored files; sui would still compile and publish them.
+  const ignoredUnderMove = git(['ls-files', '--others', '--ignored', '--exclude-standard', '--', 'move', ':(exclude)move/build/']).output.split('\n').filter(Boolean);
+  if (ignoredUnderMove.length) refuse(`files that git ignores sit under move/, and sui would compile them:\n    ${ignoredUnderMove.join('\n    ')}`, 'do not delete them yourself. Stop and report this list.');
   const differsFromProven = git(['diff', '--quiet', network.provenCommit, '--', 'move', ':(exclude)move/Published.toml']);
   if (!differsFromProven.ok) {
     const changedFiles = git(['diff', '--name-only', network.provenCommit, '--', 'move', ':(exclude)move/Published.toml']).output;
@@ -310,6 +325,59 @@ function checkSources(network, upgradeKey) {
   if (problems.length) refuse(`move/Published.toml does not agree with the chain: ${problems.join('; ')}.`, 'stop and report this line; do not edit the file.');
   const head = git(['rev-parse', 'HEAD']).output;
   return `checkout at ${head}; move/ is the proven tree of ${network.provenCommit}; Published.toml names version ${published.version}${changes.length ? ' (rewritten by the upgrade, as expected)' : ''}`;
+}
+
+/**
+ * After the upgrade has landed nothing that follows needs the local move/
+ * files: propose, accept and send-key do not read them, and prove compiles a
+ * copy of the proven tree. So from then on a difference is reported, not
+ * refused, and the owner is never stuck on what `sui client upgrade` left in
+ * the checkout.
+ */
+function sourcesLineAfterUpgrade(network, upgradeKey) {
+  try {
+    return { ok: true, line: checkSources(network, upgradeKey) };
+  } catch (error) {
+    if (!(error instanceof Refusal)) throw error;
+    return { ok: false, line: `the local move/ files differ from what was expected; nothing from here uses them, so the hand-over goes on. Do not edit them; report this in the follow-up:\n    ${error.message.split('\n  What to do:')[0].replace(/\n/g, '\n    ')}` };
+  }
+}
+
+function printSourcesAfterUpgrade(sources) {
+  say(`  ${sources.ok ? 'OK' : 'WARN'} ${sources.line}`);
+}
+
+/**
+ * The proven move/ tree, exported from git into a temporary folder, with its
+ * Published.toml naming the package and version the upgrade key holds now.
+ * prove compiles this copy, not the checkout.
+ */
+function provenMoveCopy(network, upgradeKey) {
+  const copyFolder = mkdtempSync(join(tmpdir(), 'agentcivics-proven-move-'));
+  const archive = spawnSync('git', ['-C', REPOSITORY_ROOT, 'archive', '--format=tar', network.provenCommit, 'move'], { maxBuffer: 256 * 1024 * 1024 });
+  const extracted = archive.status === 0 ? spawnSync('tar', ['-x', '-C', copyFolder], { input: archive.stdout }) : null;
+  if (!extracted || extracted.status !== 0) refuse(`the proven tree of ${network.provenCommit} could not be copied.`, 'stop and report this line.');
+  const publishedPath = join(copyFolder, 'move', 'Published.toml');
+  const [beforeSection, testnetSection = ''] = readFileSync(publishedPath, 'utf8').split('[published.testnet]');
+  const [sectionBody, ...laterSections] = testnetSection.split(/^(?=\[)/m);
+  const rewrittenBody = sectionBody
+    .replace(/^published-at\s*=.*$/m, `published-at = "${upgradeKey.package}"`)
+    .replace(/^version\s*=.*$/m, `version = ${upgradeKey.version}`);
+  writeFileSync(publishedPath, `${beforeSection}[published.testnet]${rewrittenBody}${laterSections.join('')}`);
+  const moveFolder = realpathSync(join(copyFolder, 'move'));
+  let upgradeCommand = network.upgradeCommand;
+  if (network.isRehearsal) {
+    // Rehearsal only: test-upgrade finds the package in its pubfile by source folder, so the copy
+    // gets its own pubfile entry, naming the copy and what the upgrade key holds now.
+    const pubfileText = readFileSync(network.pubfilePath, 'utf8')
+      .replace(/^source = \{ local = "[^"]*" \}$/m, `source = { local = "${moveFolder}" }`)
+      .replace(/^published-at\s*=.*$/m, `published-at = "${upgradeKey.package}"`)
+      .replace(/^version\s*=.*$/m, `version = ${upgradeKey.version}`);
+    const copyPubfile = join(copyFolder, 'Pub.rehearsal.toml');
+    writeFileSync(copyPubfile, pubfileText);
+    upgradeCommand = ['client', 'test-upgrade', '--build-env', 'testnet', '--pubfile-path', copyPubfile];
+  }
+  return { moveFolder, upgradeCommand, remove: () => rmSync(copyFolder, { recursive: true, force: true }) };
 }
 
 // ── reading the chain ───────────────────────────────────────────────────
@@ -461,24 +529,81 @@ function saveResult(fileName, content) {
 
 // ── confirmation ────────────────────────────────────────────────────────
 
+/** Sending commands need a person at a terminal: a word piped in is never an answer. */
+function requireTerminal() {
+  if (!process.stdin.isTTY) refuse('this command sends a transaction, and its input is not a terminal (it is piped or redirected).', `type the command yourself in a terminal: ${SCRIPT_COMMAND} ${process.argv[2]}`);
+}
+
+/**
+ * Throws away whatever was typed before the question is shown (during the
+ * checks, the dry run or the compile), so the answer can only be typed after
+ * the dry run has been printed. Reads the terminal raw for a short while.
+ */
+async function discardTypedAhead() {
+  const discarded = [];
+  const collect = (chunk) => discarded.push(chunk);
+  process.stdin.setRawMode(true);
+  process.stdin.on('data', collect);
+  process.stdin.resume();
+  await new Promise((resolveWait) => setTimeout(resolveWait, 300));
+  process.stdin.off('data', collect);
+  process.stdin.pause();
+  process.stdin.setRawMode(false);
+  const typedAhead = Buffer.concat(discarded.map((chunk) => Buffer.from(chunk)));
+  // Ctrl-C (0x03) typed during the dry run still stops everything.
+  if (typedAhead.includes(3)) refuse('Ctrl-C was pressed before the question.', 'run the same command again when you want to send it.');
+  if (typedAhead.length) say(`(${typedAhead.length} character(s) typed before this question were thrown away: the answer counts only once the question is shown.)`);
+}
+
 async function confirm(word, whatItDoes) {
   say('');
   say(whatItDoes);
+  requireTerminal();
+  await discardTypedAhead();
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   // End of input (Ctrl-D, or a closed pipe) counts as nothing typed.
   const answer = await new Promise((resolveAnswer) => {
     prompt.once('close', () => resolveAnswer(''));
+    prompt.once('SIGINT', () => resolveAnswer(null));
     prompt.question(`Type ${word} and press Enter to send it. Anything else sends nothing: `).then(resolveAnswer, () => resolveAnswer(''));
   });
   prompt.close();
+  if (answer === null) refuse('Ctrl-C was pressed at the question.', 'run the same command again when you want to send it.');
   if (answer.trim() !== word) refuse(`you typed ${JSON.stringify(answer.trim())}, not ${word}.`, `run the same command again when you want to send it.`);
+}
+
+// ── the commands that run: the reviewed ones ────────────────────────────
+
+/** One hash of the REVIEWED_FILES as they are on disk, computed as the setup block does. */
+function reviewedFilesHash() {
+  const blobHashes = spawnSync('git', ['-C', REPOSITORY_ROOT, 'hash-object', '--', ...REVIEWED_FILES], { encoding: 'utf8' });
+  if (blobHashes.status !== 0) return null;
+  const listHash = spawnSync('git', ['-C', REPOSITORY_ROOT, 'hash-object', '--stdin'], { encoding: 'utf8', input: blobHashes.stdout });
+  return listHash.status === 0 ? listHash.stdout.trim() : null;
+}
+
+/**
+ * The value the setup block wrote after it found the page's hash: the files
+ * that run must still hash to it. The expected value comes from the page, not
+ * from this file, which cannot hold its own hash. This catches a checkout
+ * moved or edited after the setup; it cannot stop a changed script from
+ * skipping it, which is what the setup block's own check is for.
+ */
+function checkReviewedFiles() {
+  const recordPath = join(WORK_FOLDER, REVIEWED_COMMANDS_FILE);
+  if (!existsSync(recordPath)) refuse(`${recordPath} does not exist: the setup block has not confirmed that the checkout holds the reviewed commands.`, 'paste the setup block on the page; go on only if it prints OK the commands are the reviewed ones.');
+  const expected = readFileSync(recordPath, 'utf8').trim();
+  const actual = reviewedFilesHash();
+  if (actual !== expected) refuse(`the files that run (${REVIEWED_FILES.join(', ')}) hash to ${actual}, not ${expected}, the value the setup block confirmed: the checkout was moved or changed since.`, 'paste the setup block on the page again; if it prints STOP, stop and report it.');
+  return `commands: ${REVIEWED_FILES.length} files are the reviewed ones (${expected})`;
 }
 
 // ── the common checks ───────────────────────────────────────────────────
 
-async function openSession({ needsDeployer }) {
+async function openSession({ needsDeployer, needsReviewedFiles = true }) {
   const network = loadNetwork();
   if (network.isRehearsal) say(`REHEARSAL on a local network (chain ${network.chainIdHex}). Nothing here touches testnet.`);
+  const reviewedLine = needsReviewedFiles ? checkReviewedFiles() : null;
   const suiVersion = spawnSync(SUI_BINARY, ['--version'], { encoding: 'utf8' });
   if (suiVersion.error || !String(suiVersion.stdout).startsWith(SUI_VERSION_PREFIX)) {
     refuse(`${SUI_BINARY} is ${suiVersion.error ? 'missing' : String(suiVersion.stdout).trim()}, not Sui 1.86.`, 'install Sui 1.86 with Homebrew; this page was proven with it.');
@@ -490,7 +615,7 @@ async function openSession({ needsDeployer }) {
     refuse(`the checkout's Node modules could not be loaded (${error.message.split('\n')[0]}).`, `run: cd ${REPOSITORY_ROOT} && npm ci`);
   }
   const values = loadCouncilValues(network);
-  const report = [`sui: ${String(suiVersion.stdout).trim()}`];
+  const report = [`sui: ${String(suiVersion.stdout).trim()}`, ...(reviewedLine ? [reviewedLine] : [])];
   for (const member of values.members) {
     report.push(checkFolder(member.folder, `member ${member.number}'s folder`, member.address, network, { expectedPublicKey: member.publicKey, whereNamed: `set MEMBER_${member.number}_KEYS in ${join(WORK_FOLDER, '.mise.toml')} to the folder that holds it.` }));
   }
@@ -526,8 +651,11 @@ function printReport(lines) {
 // ── commands ────────────────────────────────────────────────────────────
 
 async function commandStatus() {
-  const { values, report } = await openSession({ needsDeployer: false });
+  const { values, report } = await openSession({ needsDeployer: false, needsReviewedFiles: false });
   printReport(report);
+  const reviewedRecord = join(WORK_FOLDER, REVIEWED_COMMANDS_FILE);
+  const reviewed = existsSync(reviewedRecord) && readFileSync(reviewedRecord, 'utf8').trim() === reviewedFilesHash();
+  say(`commands: ${reviewed ? 'the reviewed ones, as the setup block confirmed' : 'NOT confirmed as the reviewed ones: paste the setup block on the page before any other command'}`);
   const state = readStage(values);
   for (const line of describeStage(state)) say(line);
   for (const [stepName, fileName] of Object.entries(RESULT_FILES)) {
@@ -545,8 +673,10 @@ async function commandStatus() {
 async function commandCheck() {
   const { values, report } = await openSession({ needsDeployer: true });
   const state = readStage(values);
-  report.push(checkSources(values.network, state.upgradeKey));
+  const beforeUpgrade = state.stage === 'before-upgrade';
+  if (beforeUpgrade) report.push(checkSources(values.network, state.upgradeKey));
   printReport(report);
+  if (!beforeUpgrade) printSourcesAfterUpgrade(sourcesLineAfterUpgrade(values.network, state.upgradeKey));
   for (const line of describeStage(state)) say(line);
   const deployerGas = readGas(values, values.network.deployer);
   const councilGas = readGas(values, values.network.council);
@@ -563,6 +693,7 @@ async function commandCheck() {
 }
 
 async function commandUpgrade() {
+  requireTerminal();
   const { network, values } = await openSession({ needsDeployer: true });
   const state = readStage(values);
   requireStage(state, 'before-upgrade', 'the upgrade');
@@ -579,11 +710,18 @@ async function commandUpgrade() {
   say('Dry run (sends nothing):');
   const dryRun = summarize(runSui(values.deployerFolder, 'the deployer\'s folder', [...upgradeArguments, '--dry-run']));
   printSummary(dryRun);
-  const dryRunVersion = (dryRun.result?.objectChanges ?? []).find((change) => change.type === 'published')?.version;
+  const dryRunPublished = (dryRun.result?.objectChanges ?? []).find((change) => change.type === 'published');
+  const dryRunVersion = dryRunPublished?.version;
   if (!dryRun.ok || Number(dryRunVersion) !== network.versionBeforeUpgrade + 1) refuse(`the dry run did not succeed with version ${network.versionBeforeUpgrade + 1}.`, 'stop and report the lines above.');
+  const publishedModules = [...(dryRunPublished.modules ?? [])].sort();
+  say(`  modules: ${publishedModules.join(', ')}`);
+  if (publishedModules.join() !== EXPECTED_MODULES.join()) refuse(`the dry run publishes the modules ${publishedModules.join(', ')}, not exactly ${EXPECTED_MODULES.join(', ')}.`, 'stop and report the lines above.');
   await confirm('upgrade', `Cannot be undone: version ${network.versionBeforeUpgrade + 1} will exist for ever, and until accept lands the deployer's key alone can withdraw from the treasury. Run propose and accept straight after.`);
   const stateNow = readStage(values);
   if (stateNow.stage !== 'before-upgrade') refuse(`the chain changed while you were reading: ${describeStage(stateNow).at(-1)}.`, `run ${SCRIPT_COMMAND} status.`);
+  // sui compiles move/ again when it sends: check the files once more, now.
+  checkSources(network, stateNow.upgradeKey);
+  checkReviewedFiles();
   const sent = summarize(runSui(values.deployerFolder, 'the deployer\'s folder', upgradeArguments));
   return finishSend('upgrade', sent, values, () => {
     const after = readStage(values);
@@ -591,12 +729,17 @@ async function commandUpgrade() {
     const publishedCopy = join(RESULTS_FOLDER, 'Published.toml.after-upgrade');
     writeFileSync(publishedCopy, readFileSync(join(moveFolder, 'Published.toml')));
     say(`new package: ${after.newPackage} (version ${after.upgradeKey.version})`);
-    say(`move/Published.toml in the checkout now names it, as sui writes after a real upgrade; leave it. A copy is in ${publishedCopy}.`);
+    const published = publishedTomlValues();
+    if (published.publishedAt === after.newPackage && published.version === after.upgradeKey.version) say(`OK move/Published.toml now names it, as sui writes after an upgrade; leave it. A copy is in ${publishedCopy}.`);
+    else say(`WARN move/Published.toml names ${published.publishedAt} version ${published.version}, not the new package: sui did not rewrite it as expected. Nothing from here uses it; leave it and report it. A copy is in ${publishedCopy}.`);
+    const otherChanges = git(['status', '--porcelain', '--untracked-files=all']).output.split('\n').filter((line) => line && line !== ' M move/Published.toml');
+    if (otherChanges.length) say(`WARN the upgrade also changed these files in the checkout; nothing from here uses them; leave them and report them:\n    ${otherChanges.join('\n    ')}`);
     say(`NEXT: ${SCRIPT_COMMAND} propose (straight away)`);
   });
 }
 
 async function commandPropose() {
+  requireTerminal();
   const { network, values } = await openSession({ needsDeployer: true });
   const state = readStage(values);
   requireStage(state, 'upgraded', 'the proposal');
@@ -634,8 +777,16 @@ function checkAcceptBytes(values, bytes, newPackage) {
   const programmable = transaction.kind?.ProgrammableTransaction ?? {};
   const commands = (programmable.commands ?? []).map((command) => (command.MoveCall ? `${command.MoveCall.package}::${command.MoveCall.module}::${command.MoveCall.function}` : Object.keys(command)[0]));
   const payment = transaction.gas_data?.payment ?? [];
+  const inputs = programmable.inputs ?? [];
+  const treasuryInput = inputs[0]?.Object?.SharedObject;
+  const moveCallArguments = (programmable.commands ?? [])[0]?.MoveCall?.arguments ?? [];
+  const validity = transaction.expiration?.Validity;
+  // The folder answered with the pinned chain (checked at the start); its Base58 form is what the bytes carry.
+  const chainBase58 = /^Base58:\s*(\S+)\s*$/m.exec(runSui(values.reader.folder, 'member 1\'s folder', ['client', 'chain-identifier']).stdout)?.[1];
   say(`  sender: ${transaction.sender}`);
   say(`  commands: ${commands.join(' | ')}`);
+  say(`  argument: ${treasuryInput ? `the shared object ${treasuryInput.id} (${String(treasuryInput.mutability).toLowerCase()})` : JSON.stringify(inputs)}`);
+  say(`  chain: ${validity?.chain ?? 'not named'}`);
   say(`  gas: paid from ${payment.length === 0 ? 'the council\'s address balance' : `${payment.length} coin(s)`}, budget ${suiAmount(transaction.gas_data?.budget ?? 0)}`);
   say(`  valid in epochs: ${JSON.stringify(transaction.expiration)}`);
   const problems = [];
@@ -643,10 +794,14 @@ function checkAcceptBytes(values, bytes, newPackage) {
   if (commands.length !== 1 || commands[0].toLowerCase() !== `${newPackage}::agent_registry::accept_treasury_admin`.toLowerCase()) problems.push(`the commands are ${commands.join(' | ')}`);
   if (BigInt(transaction.gas_data?.budget ?? 0) !== ORDINARY_GAS_BUDGET) problems.push(`the gas budget is ${transaction.gas_data?.budget}`);
   if (String(transaction.gas_data?.owner).toLowerCase() !== network.council) problems.push(`gas is paid by ${transaction.gas_data?.owner}`);
+  if (inputs.length !== 1 || String(treasuryInput?.id).toLowerCase() !== network.treasury || treasuryInput?.mutability !== 'Mutable') problems.push(`the inputs are ${JSON.stringify(inputs)}`);
+  if (moveCallArguments.length !== 1 || moveCallArguments[0]?.Input !== 0) problems.push(`the call's arguments are ${JSON.stringify(moveCallArguments)}`);
+  if (!validity || !chainBase58 || validity.chain !== chainBase58) problems.push(`the bytes name chain ${validity?.chain ?? 'none'}, not ${chainBase58 ?? 'the chain the folders answer with'}`);
   if (problems.length) refuse(`the bytes are not the council's acceptance: ${problems.join('; ')}.`, 'stop and report these lines.');
 }
 
 async function commandAccept() {
+  requireTerminal();
   const { network, values, council, robotTool } = await openSession({ needsDeployer: false });
   const { verifyTransactionSignature } = await import('@mysten/sui/verify');
   const { fromBase64 } = await import('@mysten/sui/utils');
@@ -706,6 +861,7 @@ async function commandAccept() {
 }
 
 async function commandSendKey() {
+  requireTerminal();
   const { network, values, council } = await openSession({ needsDeployer: true });
   const state = readStage(values);
   requireStage(state, 'accepted', 'sending the upgrade key');
@@ -754,9 +910,12 @@ async function commandProve() {
   const { network, values, report } = await openSession({ needsDeployer: true });
   const state = readStage(values);
   requireStage(state, 'complete', 'the proof');
-  report.push(checkSources(network, state.upgradeKey));
   printReport(report);
-  const moveFolder = join(REPOSITORY_ROOT, 'move');
+  const sources = sourcesLineAfterUpgrade(network, state.upgradeKey);
+  printSourcesAfterUpgrade(sources);
+  // The upgrade proofs compile a copy of the proven tree, so they never depend on the local move/ files.
+  const provenCopy = provenMoveCopy(network, state.upgradeKey);
+  const moveFolder = provenCopy.moveFolder;
   const deployerTries = (label, callArguments) => {
     const attempt = summarize(runSui(values.deployerFolder, 'the deployer\'s folder', [...callArguments, '--dry-run', '--json']));
     const refused = attempt.landed ? !attempt.ok : true;
@@ -771,15 +930,16 @@ async function commandProve() {
   checks.push(withdraw, feeNew, feeOld);
   const councilFee = summarize(runSui(values.reader.folder, 'member 1\'s folder', [...callFrom(state.newPackage, 'set_attestation_fee', [network.treasury, String(state.treasury.attestationFee)]), '--sender', network.council, '--dry-run', '--json']));
   checks.push({ label: 'the council changes a fee (to its current value)', expected: 'success', passed: councilFee.ok, detail: councilFee.ok ? 'success' : (councilFee.landed ? councilFee.status.error : councilFee.text.split('\n')[0]) });
-  const upgradeArguments = [...network.upgradeCommand, moveFolder, '--upgrade-capability', network.upgradeCap, '--gas-budget', String(UPGRADE_GAS_BUDGET), '--dry-run', '--json'];
+  const upgradeArguments = [...provenCopy.upgradeCommand, moveFolder, '--upgrade-capability', network.upgradeCap, '--gas-budget', String(UPGRADE_GAS_BUDGET), '--dry-run', '--json'];
   const deployerUpgrade = summarize(runSui(values.deployerFolder, 'the deployer\'s folder', upgradeArguments));
   // Sui refuses before running anything: "Object <key> is owned by account address <council>, but
   // given owner/signer address is <deployer>". Any other failure does not count as the proof.
   const ownerRefusal = new RegExp(`Object ${network.upgradeCap} is owned by account address (0x[0-9a-f]+)`).exec(deployerUpgrade.fullText ?? '');
   checks.push({ label: 'the deployer tries to upgrade', expected: 'refused: the key is the council\'s', passed: !deployerUpgrade.ok && ownerRefusal?.[1] === network.council, detail: deployerUpgrade.ok ? 'succeeded' : (ownerRefusal ? `refused: the key is owned by ${ownerRefusal[1]}` : (deployerUpgrade.landed ? deployerUpgrade.status.error : (deployerUpgrade.text ?? '').split('\n').filter((line) => line.trim()).pop() ?? '')) });
   const councilUpgrade = summarize(runSui(values.reader.folder, 'member 1\'s folder', [...upgradeArguments, '--sender', network.council]));
+  provenCopy.remove();
   const councilUpgradeVersion = (councilUpgrade.result?.objectChanges ?? []).find((change) => change.type === 'published')?.version;
-  checks.push({ label: 'the council upgrades (same code, simulated)', expected: `success, version ${state.upgradeKey.version + 1}`, passed: councilUpgrade.ok && Number(councilUpgradeVersion) === state.upgradeKey.version + 1, detail: councilUpgrade.ok ? `success, version ${councilUpgradeVersion}` : (councilUpgrade.landed ? councilUpgrade.status.error : councilUpgrade.text.split('\n')[0]) });
+  checks.push({ label: 'the council upgrades (same code, simulated)', expected: `success, version ${state.upgradeKey.version + 1}`, passed: councilUpgrade.ok && Number(councilUpgradeVersion) === state.upgradeKey.version + 1, detail: councilUpgrade.ok ? `success, version ${councilUpgradeVersion}` : (councilUpgrade.landed ? councilUpgrade.status.error : councilUpgrade.text.replace(/\n\s*/g, ' | ')) });
   say('Proof on chain (dry runs, nothing is sent):');
   for (const check of checks) say(`  ${check.passed ? 'OK' : 'FAIL'} ${check.label}: ${check.detail} (expected ${check.expected})`);
   const steps = Object.entries(RESULT_FILES).map(([stepName, fileName]) => {
@@ -795,6 +955,8 @@ async function commandProve() {
     recordedAt: new Date().toISOString(),
     checkoutCommit: git(['rev-parse', 'HEAD']).output,
     provenCommit: network.provenCommit,
+    reviewedCommands: readFileSync(join(WORK_FOLDER, REVIEWED_COMMANDS_FILE), 'utf8').trim(),
+    localMoveFiles: sources.ok ? 'as expected' : sources.line,
     originalPackage: network.originalPackage,
     previousPackage: network.currentPackage,
     newPackage: state.newPackage,

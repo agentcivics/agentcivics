@@ -122,6 +122,10 @@ MAIN_STAND_IN=$(stand_in $(git -C $REPO rev-parse HEAD) "harness: main with loca
 git -C $HARNESS/origin branch -q -f main $MAIN_STAND_IN
 # On GitHub 038199f is an ancestor of main; here the stand-in is a side branch, fetched with main.
 git -C $HARNESS/origin branch -q -f proven-stand-in $PROVEN_STAND_IN
+# A main whose commands are not the reviewed ones: one byte added to scripts/deploy-robot.mjs.
+git -C $HARNESS/origin checkout -q --detach $MAIN_STAND_IN && printf ' ' >> $HARNESS/origin/scripts/deploy-robot.mjs
+git -C $HARNESS/origin -c user.name=harness -c user.email=harness@localhost commit -q -am "harness: main with an unreviewed change"
+UNREVIEWED_MAIN=$(git -C $HARNESS/origin rev-parse HEAD)
 [ -z "$(git -C $HARNESS/origin diff $PROVEN_STAND_IN $MAIN_STAND_IN -- move)" ] || { echo "ABORT: move/ differs between the proven stand-in and main"; exit 1; }
 git -C $WORK/checkout cat-file -e $MAIN_STAND_IN 2>/dev/null && echo "UNEXPECTED: the checkout already has main" || echo "the checkout does not have main yet: the setup block's fetch must bring it"
 cp $HARNESS/origin/move-robot/council.testnet.json $WORK/council/council.json
@@ -148,7 +152,7 @@ print(json.dumps({"chainIdHex":"$LOCAL_CHAIN_ID","deployer":"$DEPLOYER","council
 PY
 find $FAKE_HOME -name client.yaml | sort > $HARNESS/client-yaml-before.txt
 
-export HARNESS WORK FAKE_HOME RUNBOOK DEPLOYER_FOLDER USER_ADDRESS DEPLOYER COUNCIL
+export HARNESS WORK FAKE_HOME RUNBOOK DEPLOYER_FOLDER USER_ADDRESS DEPLOYER COUNCIL TREASURY REPO MAIN_STAND_IN UNREVIEWED_MAIN
 export NODE_DIR=$(dirname "$(command -v node)") MISE_DIR=$(dirname "$(command -v mise)") SUI
 python3 - <<'PY'
 import os,pty,re,select,signal,subprocess,sys,time
@@ -181,7 +185,7 @@ class Terminal:
         self.send("stty -echo; unsetopt zle; PS1=''; PROMPT_EOL_MARK=''; echo __READY__\n"); self.read_until(r'\n__READY__',30)
         log.write('\n################ TERMINAL %s\n'%name)
     def send(self,data): os.write(self.fd,data.encode())
-    def read_until(self,pattern,timeout,answer=None,interrupt_when=None,marker_line=None):
+    def read_until(self,pattern,timeout,answer=None,interrupt_when=None,marker_line=None,resend_marker=True):
         buffer=''; deadline=time.time()+timeout; answered=False; interrupted=False
         while time.time()<deadline:
             ready,_,_=select.select([self.fd],[],[],1)
@@ -194,16 +198,19 @@ class Terminal:
                 if interrupt_when is not None and not interrupted and interrupt_when in buffer:
                     # Ctrl-C, as a person would press it. zsh then drops the rest of the line, so
                     # the marker is typed again on its own line.
-                    time.sleep(0.5); self.send('\x03'); interrupted=True; time.sleep(1); self.send(marker_line)
+                    time.sleep(0.5); self.send('\x03'); interrupted=True
+                    if resend_marker: time.sleep(1); self.send(marker_line)
                 if re.search(pattern,buffer): return buffer.replace('\r','')
         return buffer.replace('\r','')+'\n[harness: timed out]'
-    def run(self,label,commands,expect_exit=None,expect_text=(),answer=None,timeout=900,harness_step=False,interrupt_when=None):
+    def run(self,label,commands,expect_exit=None,expect_text=(),answer=None,timeout=900,harness_step=False,interrupt_when=None,resend_marker=True,typed_ahead=None,unexpected_text=()):
         self.counter+=1
         marker='__DONE_%d__'%self.counter
         # The marker goes on the command's own line: a separate line would wait in the terminal's
         # input and be read by the command's confirmation prompt as the answer.
         self.send(commands.rstrip('\n')+'; echo "__DONE_$((%d))__ exit=$?"\n'%self.counter)
-        output=self.read_until(re.escape(marker)+r' exit=\d+',timeout,answer,interrupt_when,'echo "__DONE_$((%d))__ exit=$?"\n'%self.counter)
+        # A person who types the word at once, before any output and before the dry run.
+        if typed_ahead is not None: time.sleep(0.5); self.send(typed_ahead+'\n')
+        output=self.read_until(re.escape(marker)+r' exit=\d+',timeout,answer,interrupt_when,'echo "__DONE_$((%d))__ exit=$?"\n'%self.counter,resend_marker)
         exit_match=re.search(re.escape(marker)+r' exit=(\d+)',output)
         exit_code=int(exit_match.group(1)) if exit_match else None
         log.write('\n===== %s [%s]%s\n%s\n'%(label,self.name,' (answer typed: %r)'%answer if answer is not None else '',output))
@@ -213,6 +220,8 @@ class Terminal:
         if expect_exit is not None and exit_code!=expect_exit: problems.append('exit %s, expected %s'%(exit_code,expect_exit))
         for expected in expect_text:
             if expected not in output: problems.append('missing %r'%expected)
+        for unexpected in unexpected_text:
+            if unexpected in output: problems.append('unexpected %r'%unexpected)
         results.append((self.name,label,'PASS' if not problems else 'FAIL',', '.join(problems)))
         print('%s %s: %s %s'%('PASS' if not problems else 'FAIL',self.name,label,'; '.join(problems)),flush=True)
         return output
@@ -226,12 +235,53 @@ def harness_do(terminal,label,shell): return terminal.run('harness: '+label,shel
 NEXT=lambda command: 'NEXT: '+command_of[command]
 REFUSED='REFUSED:'; NOTHING='Nothing was sent.'
 
+# The page's fingerprint must be the one of this branch's HEAD (the files as committed).
+page_hash_match=re.search(r'^REVIEWED_COMMANDS=(\S+)$',setup_block,re.M)
+page_files_match=re.search(r'git hash-object -- (.*?) 2>/dev/null',setup_block)
+page_hash=page_hash_match.group(1) if page_hash_match else 'none on the page'
+page_files=page_files_match.group(1).split() if page_files_match else []
+script_files_match=re.search(r"const REVIEWED_FILES = \[(.*?)\];",open(environment['REPO']+'/scripts/earlier-package-handover.mjs').read())
+script_files=script_files_match.group(1).replace("'",'').replace(' ','').split(',') if script_files_match else ['none in the script']
+blob_list=''.join(subprocess.run(['git','-C',environment['REPO'],'rev-parse','HEAD:'+path],capture_output=True,text=True).stdout for path in page_files)
+head_hash=subprocess.run(['git','hash-object','--stdin'],input=blob_list,capture_output=True,text=True).stdout.strip()
+problems=([] if head_hash==page_hash else ['page %s, HEAD %s'%(page_hash,head_hash)])+([] if page_files==script_files else ['page lists %s, the script %s'%(page_files,script_files)])
+results.append(('page','the fingerprint on the page is that of HEAD, and lists the script\'s files','PASS' if not problems else 'FAIL',', '.join(problems)))
+print('%s page: the fingerprint on the page is that of HEAD (%s) %s'%('PASS' if not problems else 'FAIL',head_hash,'; '.join(problems)),flush=True)
+
 first=Terminal('terminal-1')
-first.run('setup block (page)',setup_block,expect_exit=0,expect_text=('OK the checkout is on origin/main','OK node modules installed','DEPLOYER_SUI_CONFIG_DIR='+environment['DEPLOYER_FOLDER']))
-first.run('setup block pasted again',setup_block,expect_exit=0,expect_text=('OK the checkout is on origin/main',))
+UNCHANGED_AFTER_STOP='test ! -e ~/tmp/agentcivics/deployer.env && test ! -e ~/tmp/agentcivics/reviewed-commands.txt && test ! -e ~/tmp/agentcivics/checkout/node_modules && echo "UNCHANGED no deployer.env, no reviewed-commands.txt, no node_modules"'
+harness_do(first,'an untracked file in the checkout (still at 5410cf4)','print notes > ~/tmp/agentcivics/checkout/notes.txt')
+first.run('setup block STOP: local changes, nothing after it runs',setup_block,expect_exit=1,expect_text=('STOP the checkout has local changes: nothing was changed',),unexpected_text=('OK node modules','OK the commands'))
+first.run('after that STOP: nothing was written or installed',UNCHANGED_AFTER_STOP,expect_exit=0,expect_text=('UNCHANGED',))
+harness_do(first,'untracked file removed; origin/main is a commit with one byte changed in scripts/deploy-robot.mjs','rm ~/tmp/agentcivics/checkout/notes.txt; git -C %s/origin branch -q -f main %s'%(harness,environment['UNREVIEWED_MAIN']))
+first.run('setup block STOP: origin/main does not hold the reviewed commands',setup_block,expect_exit=1,expect_text=('STOP origin/main does not hold the reviewed commands',),unexpected_text=('OK node modules','OK the commands'))
+first.run('after that STOP: nothing was written or installed',UNCHANGED_AFTER_STOP,expect_exit=0,expect_text=('UNCHANGED',))
+step(first,'check after that STOP','check',expect_exit=2,expect_text=(REFUSED,'reviewed-commands.txt does not exist',NOTHING))
+harness_do(first,'origin/main is the reviewed main again','git -C %s/origin branch -q -f main %s'%(harness,environment['MAIN_STAND_IN']))
+first.run('setup block (page)',setup_block,expect_exit=0,expect_text=('OK the checkout was moved to origin/main','OK node modules installed','DEPLOYER_SUI_CONFIG_DIR='+environment['DEPLOYER_FOLDER'],'OK the commands are the reviewed ones'))
+first.run('setup block pasted again: not moved',setup_block,expect_exit=0,expect_text=('OK the checkout already holds the reviewed commands','OK the commands are the reviewed ones'))
+first.run('npm ran no install script and skipped the optional binary','test ! -e ~/tmp/agentcivics/checkout/node_modules/@resvg/resvg-js-darwin-arm64 && echo "NO NATIVE BINARY"',expect_exit=0,expect_text=('NO NATIVE BINARY',))
 step(first,'status before anything','status',expect_exit=0,expect_text=(NEXT('upgrade'),'state: nothing has landed yet'))
 step(first,'check','check',expect_exit=0,expect_text=('OK every check passed. NEXT: '+command_of['upgrade'],))
 step(first,'check again','check',expect_exit=0,expect_text=('OK every check passed',))
+harness_do(first,'a file that runs is changed after the setup (one byte in scripts/deploy-robot.mjs)','print -n " " >> ~/tmp/agentcivics/checkout/scripts/deploy-robot.mjs')
+step(first,'commands changed after the setup: check','check',expect_exit=2,expect_text=(REFUSED,'the checkout was moved or changed since',NOTHING))
+step(first,'commands changed after the setup: upgrade','upgrade',expect_exit=2,expect_text=(REFUSED,'the checkout was moved or changed since',NOTHING))
+harness_do(first,'restored','git -C ~/tmp/agentcivics/checkout checkout -- scripts/deploy-robot.mjs')
+harness_do(first,'an ignored file under move/ (move/sources/build/extra.move)','mkdir -p ~/tmp/agentcivics/checkout/move/sources/build && print "module agent_civics::extra;" > ~/tmp/agentcivics/checkout/move/sources/build/extra.move; git -C ~/tmp/agentcivics/checkout status --porcelain --untracked-files=all')
+step(first,'ignored file under move/: check','check',expect_exit=2,expect_text=(REFUSED,'files that git ignores sit under move/','move/sources/build/extra.move',NOTHING))
+harness_do(first,'removed','rm -r ~/tmp/agentcivics/checkout/move/sources/build')
+harness_do(first,'a committed change under move/ (Move.toml)','print "# changed" >> ~/tmp/agentcivics/checkout/move/Move.toml && git -C ~/tmp/agentcivics/checkout -c user.name=harness -c user.email=harness@localhost commit -q -am "harness: committed change in move/"')
+step(first,'committed change under move/: check','check',expect_exit=2,expect_text=(REFUSED,'not those of the proven commit','move/Move.toml',NOTHING))
+harness_do(first,'back to main','git -C ~/tmp/agentcivics/checkout checkout -q --detach HEAD~1')
+harness_do(first,'Published.toml names version 4 before the upgrade','/usr/bin/sed -i "" -e "s/^version = 3$/version = 4/" ~/tmp/agentcivics/checkout/move/Published.toml')
+step(first,'Published.toml disagrees with the chain: check','check',expect_exit=2,expect_text=(REFUSED,'does not agree with the chain',NOTHING))
+harness_do(first,'restored','git -C ~/tmp/agentcivics/checkout checkout -- move/Published.toml')
+harness_do(first,'.mise.toml: member 2 and 3 folders swapped','cp ~/tmp/agentcivics/.mise.toml %s/mise.saved; python3 -c "import sys;p=sys.argv[1];t=open(p).read().replace(\'keys/member-2\',\'SWAP\').replace(\'keys/member-3\',\'keys/member-2\').replace(\'SWAP\',\'keys/member-3\');open(p,\'w\').write(t)" ~/tmp/agentcivics/.mise.toml'%harness)
+step(first,'member folders swapped in .mise.toml','check',expect_exit=2,expect_text=(REFUSED,'set MEMBER_2_KEYS',NOTHING))
+harness_do(first,'.mise.toml: members 2 and 3 swapped whole (folder, address, public key)','cp %s/mise.saved ~/tmp/agentcivics/.mise.toml; python3 -c "import sys;p=sys.argv[1];t=open(p).read().replace(\'MEMBER_2_\',\'SWAP_\').replace(\'MEMBER_3_\',\'MEMBER_2_\').replace(\'SWAP_\',\'MEMBER_3_\');open(p,\'w\').write(t)" ~/tmp/agentcivics/.mise.toml'%harness)
+step(first,'members swapped whole in .mise.toml','check',expect_exit=2,expect_text=(REFUSED,'in the same order',NOTHING))
+harness_do(first,'.mise.toml restored','cp %s/mise.saved ~/tmp/agentcivics/.mise.toml'%harness)
 for command,earlier in [('propose','upgrade'),('accept','upgrade'),('send-key','upgrade'),('prove','upgrade')]:
     step(first,'out of order: %s before upgrade'%command,command,expect_exit=2,expect_text=(REFUSED,'run %s first'%command_of[earlier],NOTHING))
 # The deployer folder: missing file, missing folder, empty folder, wrong active address, other key, exported value.
@@ -273,19 +323,24 @@ step(first,'too little SUI: upgrade','upgrade',expect_exit=2,expect_text=(REFUSE
 harness_do(first,'the deployer gets SUI back','SUI_CONFIG_DIR=%s/keys-user /opt/homebrew/bin/sui client ptb --split-coins gas "[100000000000]" --assign refund --transfer-objects "[refund]" @%s --gas-budget 50000000 >/dev/null; echo refunded'%(harness,environment['DEPLOYER']))
 step(first,'upgrade, "no" typed','upgrade',answer='no',expect_exit=2,expect_text=('Dry run (sends nothing)','published package:',REFUSED,'you typed "no"',NOTHING))
 step(first,'upgrade, only Enter pressed','upgrade',answer='',expect_exit=2,expect_text=(REFUSED,'you typed ""',NOTHING))
-step(first,'status after the refusals: nothing landed','status',expect_exit=0,expect_text=('state: nothing has landed yet',))
-step(first,'upgrade','upgrade',answer='upgrade',expect_exit=0,expect_text=('signed by: the deployer','status: success','new package:','(version 4)',NEXT('propose')))
+step(first,'upgrade, the word typed at once (before the dry run), then Enter','upgrade',typed_ahead='upgrade',answer='',expect_exit=2,expect_text=('Dry run (sends nothing)','thrown away',REFUSED,'you typed ""',NOTHING),unexpected_text=('status: success\n  digest',))
+step(first,'upgrade, the word piped in','echo upgrade | '+command_of['upgrade'],expect_exit=2,expect_text=(REFUSED,'input is not a terminal',NOTHING))
+step(first,'status after the refusals: nothing landed','status',expect_exit=0,expect_text=('state: nothing has landed yet','commands: the reviewed ones'))
+step(first,'upgrade','upgrade',answer='upgrade',expect_exit=0,expect_text=('signed by: the deployer','modules: agent_memory, agent_moderation, agent_refusal, agent_registry, agent_reputation','status: success','new package:','(version 4)','WARN move/Published.toml names',NEXT('propose')))
+step(first,'check after the upgrade, Published.toml not rewritten (local test-upgrade): goes on','check',expect_exit=0,expect_text=('WARN the local move/ files differ','does not agree with the chain','NEXT: '+command_of['propose']))
 harness_do(first,'Published.toml rewritten as the real sui client upgrade does',
   'NEW_PACKAGE=$(python3 -c "import json,sys;print([c[\'packageId\'] for c in json.load(open(sys.argv[1]))[\'objectChanges\'] if c[\'type\']==\'published\'][0])" ~/tmp/agentcivics/results/1-upgrade.json); /usr/bin/sed -i "" -e "s/^published-at = .*/published-at = \\"$NEW_PACKAGE\\"/" -e "s/^version = 3$/version = 4/" ~/tmp/agentcivics/checkout/move/Published.toml; git -C ~/tmp/agentcivics/checkout status --short')
 step(first,'upgrade typed again: no second version','upgrade',expect_exit=0,expect_text=('ALREADY DONE','Nothing was sent.',NEXT('propose')))
 step(first,'check after the upgrade (Published.toml accepted)','check',expect_exit=0,expect_text=('rewritten by the upgrade, as expected','NEXT: '+command_of['propose']))
-first.run('setup block pasted after the upgrade',setup_block,expect_exit=0,expect_text=('OK the checkout is on origin/main',))
+first.run('setup block pasted after the upgrade: not moved',setup_block,expect_exit=0,expect_text=('OK the checkout already holds the reviewed commands','OK the commands are the reviewed ones'))
 first.close()
 
 second=Terminal('terminal-2 (new terminal mid-way)')
 step(second,'status in a new terminal','status',expect_exit=0,expect_text=(NEXT('propose'),'saved result of upgrade: success'))
 step(second,'out of order: send-key before propose','send-key',expect_exit=2,expect_text=(REFUSED,'run %s first'%command_of['propose'],NOTHING))
 step(second,'out of order: accept before propose','accept',expect_exit=2,expect_text=(REFUSED,'run %s first'%command_of['propose'],NOTHING))
+step(second,'propose, Ctrl-C at the question','propose',interrupt_when='Type propose and press Enter',resend_marker=False,expect_exit=2,expect_text=('Dry run (sends nothing)',REFUSED,'Ctrl-C was pressed at the question',NOTHING))
+step(second,'status after Ctrl-C: nothing was proposed','status',expect_exit=0,expect_text=(NEXT('propose'),))
 step(second,'propose','propose',answer='propose',expect_exit=0,expect_text=('TreasuryAdminProposed','status: success',NEXT('accept')))
 step(second,'propose typed again','propose',expect_exit=0,expect_text=('ALREADY DONE',NEXT('accept')))
 harness_do(second,'accept will pause after the members sign, before sending','export HANDOVER_REHEARSAL_PAUSE_AFTER_SIGNING=yes')
@@ -293,7 +348,7 @@ step(second,'accept interrupted (Ctrl-C) between signing and sending','accept',a
 harness_do(second,'no pause from here','unset HANDOVER_REHEARSAL_PAUSE_AFTER_SIGNING')
 step(second,'status after the interruption: nothing was sent','status',expect_exit=0,expect_text=(NEXT('accept'),'saved result of accept: none'))
 step(second,'accept, "yes" typed','accept',answer='yes',expect_exit=2,expect_text=('sender: '+environment['COUNCIL'],'address balance',REFUSED,'you typed "yes"',NOTHING))
-step(second,'accept','accept',answer='accept',expect_exit=0,expect_text=('member 1 signed','member 2 signed','combined: 2 of 3','TreasuryAdminAccepted','status: success',NEXT('send-key')))
+step(second,'accept','accept',answer='accept',expect_exit=0,expect_text=('argument: the shared object '+environment['TREASURY']+' (mutable)','chain: ','member 1 signed','member 2 signed','combined: 2 of 3','TreasuryAdminAccepted','status: success',NEXT('send-key')))
 step(second,'accept typed again','accept',expect_exit=0,expect_text=('ALREADY DONE',NEXT('send-key')))
 step(second,'out of order: prove before send-key','prove',expect_exit=2,expect_text=(REFUSED,'run %s first'%command_of['send-key'],NOTHING))
 second.close()
@@ -305,7 +360,8 @@ step(third,'send-key, "no" typed','send-key',answer='no',expect_exit=2,expect_te
 step(third,'send-key','send-key',answer='send-key',expect_exit=0,expect_text=('written in this script: '+environment['COUNCIL'],'status: success',NEXT('prove')))
 step(third,'send-key typed again','send-key',expect_exit=0,expect_text=('ALREADY DONE',NEXT('prove')))
 step(third,'upgrade typed after send-key','upgrade',expect_exit=0,expect_text=('ALREADY DONE',))
-step(third,'prove','prove',expect_exit=0,expect_text=('OK the deployer tries to withdraw','OK the deployer tries to upgrade: refused: the key is owned by '+environment['COUNCIL'],'OK the council upgrades','record saved:','DONE.'))
+harness_do(third,'local move/ files not as expected: Published.toml back to version 3, one byte added to Move.lock','git -C ~/tmp/agentcivics/checkout checkout -- move/Published.toml; print >> ~/tmp/agentcivics/checkout/move/Move.lock')
+step(third,'prove, with the local move/ files not as expected','prove',expect_exit=0,expect_text=('WARN the local move/ files differ','OK the deployer tries to withdraw','OK the deployer tries to upgrade: refused: the key is owned by '+environment['COUNCIL'],'OK the council upgrades','record saved:','DONE.'))
 step(third,'prove typed again (record kept)','prove',expect_exit=0,expect_text=('already holds a saved result and was kept',))
 step(third,'status at the end','status',expect_exit=0,expect_text=('the hand-over is complete','NEXT: nothing.'))
 third.close()

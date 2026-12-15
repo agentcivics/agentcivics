@@ -34,7 +34,6 @@ SUI_CONFIG_DIR=$HARNESS/reader $SUI client chain-identifier | /usr/bin/grep -q '
 
 # The owner's layout, with this branch's HEAD as the checkout and the real council values.
 git clone -q $REPO $WORK/checkout && git -C $WORK/checkout checkout -q --detach $(git -C $REPO rev-parse HEAD)
-cp -cR $REPO/node_modules $WORK/checkout/node_modules
 mkdir -p $WORK/council && cp $REPO/move-robot/council.testnet.json $WORK/council/council.json
 python3 - $REPO/move-robot/council.testnet.json > $WORK/.mise.toml <<'PY'
 import json, sys
@@ -45,7 +44,11 @@ for index, member in enumerate(council['members'], 1):
     print(f'MEMBER_{index}_ADDRESS = "{member["address"]}"')
     print(f'MEMBER_{index}_PUBLIC_KEY = "{member["publicKey"]}"')
 PY
-echo "DEPLOYER_SUI_CONFIG_DIR=$FAKE_HOME/.sui/sui_config" > $WORK/deployer.env
+# The page's setup block, as written: the checkout already holds the reviewed commands, so it is
+# not moved; it installs the node modules, writes deployer.env and reviewed-commands.txt.
+python3 -c "import re,sys;print([block for block in re.findall(r'\`\`\`zsh\n(.*?)\`\`\`',open(sys.argv[1]).read(),re.S) if 'npm ci' in block][0],end='')" $REPO/docs/runbooks/earlier-package-council-handover.md > $HARNESS/setup-block.zsh
+setup_output=$(cd $FAKE_HOME && HOME=$FAKE_HOME zsh -f $HARNESS/setup-block.zsh 2>&1); echo "----- setup block"; echo "$setup_output"
+[[ $setup_output == *"OK the checkout already holds the reviewed commands"* && $setup_output == *"OK the commands are the reviewed ones" ]] && pass "the page's setup block finds the reviewed commands at HEAD" || fail "the page's setup block"
 find $HARNESS -name client.yaml | sort > $HARNESS/client-yaml-before.txt
 
 for subcommand in status check; do
@@ -63,7 +66,7 @@ find $HARNESS -name client.yaml | sort | cmp -s - $HARNESS/client-yaml-before.tx
 git -C $WORK/checkout diff --quiet 038199f6825d80ea2707a2a15e8e2e3b9d40b2b0 -- move && pass "move/ at HEAD is identical to 038199f" || fail "move/ at HEAD differs from 038199f"
 upgrade_output=$(SUI_CONFIG_DIR=$HARNESS/reader $SUI client upgrade $WORK/checkout/move --upgrade-capability $UPGRADE_CAP --gas-budget 2000000000 --sender $DEPLOYER --dry-run --json 2>&1)
 echo "$upgrade_output" > $HARNESS/upgrade-dry-run.json
-python3 - $HARNESS/upgrade-dry-run.json $DEPLOYER $UPGRADE_CAP <<'PY' && pass "the deployer's upgrade dry run succeeds and gives version 4" || fail "the deployer's upgrade dry run"
+python3 - $HARNESS/upgrade-dry-run.json $DEPLOYER $UPGRADE_CAP <<'PY' && pass "the deployer's upgrade dry run succeeds, gives version 4 and publishes exactly the five modules" || fail "the deployer's upgrade dry run"
 import json, sys
 text = open(sys.argv[1]).read()
 start = next(index for index, line in enumerate(text.splitlines()) if line.strip() in ('{', '['))
@@ -73,9 +76,28 @@ published = [change for change in result['objectChanges'] if change['type'] == '
 upgrade_key = [change for change in result['objectChanges'] if change.get('objectId') == sys.argv[3]]
 print('status:', status, '| sender:', result['input']['sender'] if 'input' in result else '?',
       '| new package:', published[0]['packageId'] if published else None, 'version', published[0]['version'] if published else None,
-      '| upgrade key owner:', upgrade_key[0].get('owner') if upgrade_key else None)
-sys.exit(0 if status['status'] == 'success' and published and str(published[0]['version']) == '4' else 1)
+      '| upgrade key owner:', upgrade_key[0].get('owner') if upgrade_key else None,
+      '| modules:', ', '.join(sorted(published[0].get('modules', []))) if published else None)
+expected_modules = ['agent_memory', 'agent_moderation', 'agent_refusal', 'agent_registry', 'agent_reputation']
+sys.exit(0 if status['status'] == 'success' and published and str(published[0]['version']) == '4' and sorted(published[0].get('modules', [])) == expected_modules else 1)
 PY
 [ -z "$(git -C $WORK/checkout status --porcelain)" ] && pass "the dry run changed no file in the checkout" || fail "the dry run changed the checkout"
+# prove compiles a copy of the proven tree exported from git into a temporary folder, not the
+# checkout. The same, simulated here before the upgrade: the copy's Published.toml names version 3,
+# which is what the upgrade key holds on testnet today.
+PROVEN_COPY=$(mktemp -d -t agentcivics-proven-move)
+git -C $WORK/checkout archive --format=tar 038199f6825d80ea2707a2a15e8e2e3b9d40b2b0 move | tar -x -C $PROVEN_COPY
+copy_output=$(SUI_CONFIG_DIR=$HARNESS/reader $SUI client upgrade $PROVEN_COPY/move --upgrade-capability $UPGRADE_CAP --gas-budget 2000000000 --sender $DEPLOYER --dry-run --json 2>&1)
+echo "$copy_output" > $HARNESS/upgrade-dry-run-from-copy.json
+python3 - $HARNESS/upgrade-dry-run-from-copy.json <<'PY' && pass "the same dry run from a copy of the proven tree outside the checkout succeeds, version 4" || fail "the dry run from a copy of the proven tree"
+import json, sys
+lines = open(sys.argv[1]).read().splitlines()
+start = next(index for index, line in enumerate(lines) if line.strip() in ('{', '['))
+result = json.loads('\n'.join(lines[start:]))
+published = [change for change in result['objectChanges'] if change['type'] == 'published']
+print('from the copy: status', result['effects']['status'], '| version', published[0]['version'] if published else None)
+sys.exit(0 if result['effects']['status']['status'] == 'success' and published and str(published[0]['version']) == '4' else 1)
+PY
+rm -rf $PROVEN_COPY
 echo "failures: $FAILURES"
 [ $FAILURES = 0 ]

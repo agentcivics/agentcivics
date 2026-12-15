@@ -40,30 +40,45 @@ treasury held 0 SUI on 2026-12-15.
 
 Open a terminal and paste this block. Its first line names the folder that holds the
 deployer's `client.yaml`; if yours is elsewhere, change that line before pasting. Only the path
-is used; nothing reads the key.
+is used; nothing reads the key. Its second line is the fingerprint of the reviewed commands:
+leave it as it is.
 
 ```zsh
 DEPLOYER_SUI_CONFIG_DIR=~/.sui/sui_config
+REVIEWED_COMMANDS=00d4f9b284140420cf45322f83b806831a56bdd6
 cd ~/tmp/agentcivics
-[[ -z $(git -C checkout status --porcelain --untracked-files=all | /usr/bin/grep -v '^ M move/Published.toml$') ]] && git -C checkout fetch --quiet origin && git -C checkout checkout --quiet --detach origin/main && echo "OK the checkout is on origin/main" || echo "STOP the checkout has local changes or could not be moved: nothing was changed"
-git --no-pager -C checkout log -1 --format='checkout: %H %s'
-(cd checkout && npm ci --no-audit --no-fund --loglevel=error) && echo "OK node modules installed"
-print -r -- "DEPLOYER_SUI_CONFIG_DIR=$DEPLOYER_SUI_CONFIG_DIR" >| deployer.env && cat deployer.env
+reviewed_files_hash() { (cd checkout && git hash-object -- scripts/earlier-package-handover.mjs scripts/deploy-robot.mjs scripts/check-robot-upgrade-rules.mjs package.json package-lock.json 2>/dev/null) | git hash-object --stdin; }
+if [[ $(reviewed_files_hash) == $REVIEWED_COMMANDS ]]; then echo "OK the checkout already holds the reviewed commands; it was not moved"
+elif [[ -n $(git -C checkout status --porcelain --untracked-files=all) ]]; then echo "STOP the checkout has local changes: nothing was changed"; false
+elif ! { git -C checkout fetch --quiet origin && git -C checkout checkout --quiet --detach origin/main; }; then echo "STOP the checkout could not be moved to origin/main: nothing was changed"; false
+elif [[ $(reviewed_files_hash) != $REVIEWED_COMMANDS ]]; then echo "STOP origin/main does not hold the reviewed commands: the checkout was moved to it, and nothing else was changed"; false
+else echo "OK the checkout was moved to origin/main"; fi && git --no-pager -C checkout log -1 --format='checkout: %H %s' && (cd checkout && npm ci --ignore-scripts --omit=optional --no-audit --no-fund --loglevel=error) && echo "OK node modules installed" && print -r -- "DEPLOYER_SUI_CONFIG_DIR=$DEPLOYER_SUI_CONFIG_DIR" >| deployer.env && cat deployer.env && print -r -- $REVIEWED_COMMANDS >| reviewed-commands.txt && echo "OK the commands are the reviewed ones"
 ```
 
-**Expect:** `OK the checkout is on origin/main`, the commit it is at, `OK node modules
-installed`, and `DEPLOYER_SUI_CONFIG_DIR=` with the full path. If it prints `STOP`, nothing
-was moved: run nothing more and report the lines. Pasting it again is harmless.
+**Expect:** `OK the checkout was moved to origin/main` (or, when pasted again, `OK the checkout
+already holds the reviewed commands`), the commit it is at, `OK node modules installed`,
+`DEPLOYER_SUI_CONFIG_DIR=` with the full path, and last `OK the commands are the reviewed ones`.
+If it prints `STOP`, nothing after it ran: run nothing more and report the lines. Pasting it
+again is harmless: once the checkout holds the reviewed commands it is never moved again.
 
-The setup writes one file, `~/tmp/agentcivics/deployer.env`. The commands read the council's
-values from `~/tmp/agentcivics/.mise.toml` themselves, so mise does not need to be switched on
-in the terminal. Nothing else needs pasting, in this terminal or a new one.
+What the second line checks: the files that run with your keys (the commands, the
+`deploy-robot.mjs` code they reuse, the rules file it loads, and the two files `npm ci` installs
+from) must have exactly the content that was reviewed, by git's own hash of each file. A newer
+`main` that changed any of them gives `STOP`. `npm ci` runs no install script
+(`--ignore-scripts`) and skips the optional image library the commands do not use.
+
+The setup writes two files, `~/tmp/agentcivics/deployer.env` and
+`~/tmp/agentcivics/reviewed-commands.txt`; each command refuses to run if the checkout's files no
+longer match the second. The commands read the council's values from
+`~/tmp/agentcivics/.mise.toml` themselves, so mise does not need to be switched on in the
+terminal. Nothing else needs pasting, in this terminal or a new one.
 
 ## The commands
 
 Type each one in any terminal. Each starts by checking everything again, so a new terminal,
-an interruption or a command typed twice is safe. Paste one command at a time: a line pasted
-after it would be read as the answer to its question, and refused.
+an interruption or a command typed twice is safe. Type the step's word only once its question
+is on the screen: anything typed earlier is thrown away. The sending commands refuse to run with
+piped input.
 
 ### Where am I (any time, sends nothing)
 
@@ -80,9 +95,10 @@ and a line `NEXT:` with the command to type.
 node ~/tmp/agentcivics/checkout/scripts/earlier-package-handover.mjs check
 ```
 
-**Prints when it goes well:** lines starting with `OK` for Sui 1.86, each member's folder and the
-deployer's folder (testnet, the expected address), the council address recomputed two ways,
-the checkout (the Move code is the proven commit `038199f`), then the upgrade key at version 3
+**Prints when it goes well:** lines starting with `OK` for Sui 1.86, the commands (the reviewed
+ones, as the setup block confirmed), each member's folder and the deployer's folder (testnet,
+the expected address), the council address recomputed two ways, the checkout (the Move code is
+the proven commit `038199f`, with no ignored or untracked file under `move/`), then the upgrade key at version 3
 and the deployer as treasury admin, the SUI each holds, and
 `OK every check passed. NEXT: … upgrade`.
 
@@ -94,11 +110,17 @@ node ~/tmp/agentcivics/checkout/scripts/earlier-package-handover.mjs upgrade
 
 It prints what it will send (the deployer signs; version 4 from `checkout/move`; the upgrade
 key; a 2 SUI gas budget), the dry run (`status: success`, `published package: 0x… version 4`),
-then asks you to type `upgrade`. **Prints when it goes well:** `status: success`, a digest,
-`new package: 0x… (version 4)` and `NEXT: … propose`.
+`modules: agent_memory, agent_moderation, agent_refusal, agent_registry, agent_reputation`
+(exactly these five), then asks you to type `upgrade`. It checks `move/` again after you type the
+word, because `sui` compiles it again when it sends. **Prints when it goes well:**
+`status: success`, a digest, `new package: 0x… (version 4)`, `OK move/Published.toml now names
+it` and `NEXT: … propose`.
 
-After it, `checkout/move/Published.toml` names the new version: the real `sui client upgrade`
-writes that, and the commands expect it. Leave the file as it is.
+`sui client upgrade` rewrites `checkout/move/Published.toml`; leave it as it is. If it prints
+`WARN` instead (the file was not rewritten as expected, or the upgrade changed other files), go
+on: from here no command uses the local `move/` files. `check` and `prove` print the same `WARN`
+line and carry on, and `prove` compiles a fresh copy of the proven tree. Report the `WARN` lines
+with the results.
 
 ### 2. Propose (sends a transaction)
 
@@ -157,13 +179,21 @@ follow-up pull request updates the records from them.
   the command again when ready.
 - `FAILED:` something was sent and did not land as expected. Run `status` and report the lines
   before anything else.
+- **Interrupted while sending** (Ctrl-C, a closed terminal, a lost connection after you typed the
+  word): the transaction may or may not have landed. Run `status`: it reads the chain and names
+  the next command. Do not type the step again before `status` says so.
+- If a step landed without its result being saved (for example after such an interruption),
+  `prove` lists it as `MISSING` and the record holds `"digest": null` for it. The hand-over is
+  not affected: `status` and `prove` read the chain. Report it; the digest is then found on the
+  chain from the upgrade key's or the treasury's history.
 
 The commands refuse, among others, when: `.mise.toml` is not trusted by mise (it says how to
 trust it); a key folder holds no `client.yaml`; a folder's active address is not the expected one
 (it gives the `sui client switch` line when the folder holds the right key); a folder is not on
 testnet (mainnet and devnet included); the council file, `council/council.json` and `.mise.toml`
-do not give the same council; the checkout has a local change or its Move code is not the proven
-commit's; the deployer has too little SUI in coins (2.1 SUI for the upgrade) or the council too
+do not give the same council; the checkout's commands are not the reviewed ones; the checkout has
+a local change, an ignored file under `move/`, or Move code that is not the proven commit's
+(before the upgrade only); the deployer has too little SUI in coins (2.1 SUI for the upgrade) or the council too
 little to pay its transaction; or the step before has not landed.
 
 Results go to `~/tmp/agentcivics/results/`. A file that holds a success is never overwritten.
@@ -320,9 +350,13 @@ was refused with nothing sent. Script: `scripts/rehearse-earlier-package-handove
 On testnet, reads and dry runs only (`scripts/rehearse-earlier-package-handover-testnet-reads.sh`):
 `status` and `check`, from a copy of that layout whose folders hold throwaway keys, refuse at
 member 1's folder with nothing sent and no key prompt; and the deployer's upgrade of `main`,
-simulated as `0x358b0ce1…cfeab`, succeeds and gives version 4.
+simulated as `0x358b0ce1…cfeab`, succeeds, gives version 4 and publishes exactly the five
+modules, both from the checkout and from a copy of the proven tree outside it (as `prove` does);
+and the setup block, as written above, finds the reviewed commands at the commit it was run on.
 
 **Not proven, and cannot be without the real run:** the owner's real key folders and
 `.mise.toml`; the first council-signed transaction on this package on testnet (`accept`); a real
 `sui client upgrade` executed on testnet (only its dry run, and `test-upgrade` on a local
-network); how long a transaction paid from the address balance stays valid on testnet.
+network); whether that real upgrade rewrites `Published.toml` as expected or also changes
+`Move.lock` (the commands report it and carry on either way); how long a transaction paid from
+the address balance stays valid on testnet.
