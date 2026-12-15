@@ -1369,41 +1369,50 @@ async function commandVerify(options) {
 
 // ── main ─────────────────────────────────────────────────────────────────
 
-const { positional, options } = (() => {
+// Other tools import the council helpers below; the command line runs only
+// when this file is started directly (node scripts/deploy-robot.mjs …).
+export { Refusal, councilFromMembers, multisigOf, loadCouncil, describeCouncil };
+
+const startedDirectly = process.argv[1] !== undefined && existsSync(process.argv[1])
+  && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+
+if (startedDirectly) {
+  const { positional, options } = (() => {
+    try {
+      return parseCommandLine(process.argv.slice(2));
+    } catch (error) {
+      console.error(`REFUSED: ${error.message}`);
+      process.exit(2);
+    }
+  })();
+
+  const COMMANDS = {
+    'council-address': () => commandCouncilAddress(options),
+    'my-key': () => commandMyKey(options),
+    prepare: () => commandPrepare(positional, options),
+    inspect: () => commandInspect(positional, options),
+    sign: () => commandSign(positional, options),
+    execute: () => commandExecute(positional, options),
+    verify: () => commandVerify(options),
+  };
+
+  const commandName = positional[0];
+  if (!COMMANDS[commandName]) {
+    console.error(`Usage: node scripts/deploy-robot.mjs <${Object.keys(COMMANDS).join('|')}> … (see the header of this file, and docs/runbooks/robot-package-council.md)`);
+    process.exit(2);
+  }
   try {
-    return parseCommandLine(process.argv.slice(2));
+    await COMMANDS[commandName]();
   } catch (error) {
-    console.error(`REFUSED: ${error.message}`);
-    process.exit(2);
+    if (error instanceof Refusal) {
+      console.error(`REFUSED: ${error.message}`);
+      process.exit(2);
+    }
+    if (error instanceof ChainFailure) {
+      console.error(`FAILED: ${error.message}`);
+      process.exit(3);
+    }
+    console.error(`ERROR: ${error.stack ?? error.message}`);
+    process.exit(1);
   }
-})();
-
-const COMMANDS = {
-  'council-address': () => commandCouncilAddress(options),
-  'my-key': () => commandMyKey(options),
-  prepare: () => commandPrepare(positional, options),
-  inspect: () => commandInspect(positional, options),
-  sign: () => commandSign(positional, options),
-  execute: () => commandExecute(positional, options),
-  verify: () => commandVerify(options),
-};
-
-const commandName = positional[0];
-if (!COMMANDS[commandName]) {
-  console.error(`Usage: node scripts/deploy-robot.mjs <${Object.keys(COMMANDS).join('|')}> … (see the header of this file, and docs/runbooks/robot-package-council.md)`);
-  process.exit(2);
-}
-try {
-  await COMMANDS[commandName]();
-} catch (error) {
-  if (error instanceof Refusal) {
-    console.error(`REFUSED: ${error.message}`);
-    process.exit(2);
-  }
-  if (error instanceof ChainFailure) {
-    console.error(`FAILED: ${error.message}`);
-    process.exit(3);
-  }
-  console.error(`ERROR: ${error.stack ?? error.message}`);
-  process.exit(1);
 }

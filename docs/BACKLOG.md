@@ -134,9 +134,12 @@ below run, every page that says so is still correct and must stay as it is.
 The owner's decision (2026-12-15): upgrade it, and hand both the treasury admin role and the
 upgrade key to the council, the same 2-of-3 multisig that administers the robot package
 (`0xeab2e573…105a`, see `move-robot/council.testnet.json`). The owner signs every
-transaction. The steps, with every value filled in and a read-only check after each, are in
-[the owner steps](./runbooks/earlier-package-council-handover.md). A second worker reviewed
-that page in three passes, the last on commit `4948928`. The order:
+transaction. The steps are in [the owner steps](./runbooks/earlier-package-council-handover.md):
+one setup block, then one command per step (`scripts/earlier-package-handover.mjs`), each of
+which checks the chain, shows a dry run and waits for a typed word before it sends anything.
+The earlier version, one block of commands per step, stays as
+[the manual fallback](./runbooks/earlier-package-council-handover-manual.md); a second worker
+reviewed that one in three passes, the last on commit `4948928`. The order:
 
 1. The deployer upgrades the package to `main` (`038199f`): version 4. Not `mise run upgrade`,
    which uses whichever `sui` is first on `PATH`; `scripts/upgrade.mjs` also had a 1 SUI gas
