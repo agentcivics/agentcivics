@@ -76,6 +76,27 @@ const previousVersion = current.version;
 info(`previous packageId: ${previousPackageId}`);
 info(`previous version:   ${previousVersion}`);
 
+// Refuse up front unless the active address owns the upgrade key. On testnet
+// the key is meant to move to the council multisig
+// (docs/runbooks/earlier-package-council-handover.md); from then on a single
+// key cannot upgrade, and the council builds, signs and sends the upgrade.
+const upgradeCapId = current.objects?.upgradeCap;
+if (!upgradeCapId) fail(`${deploymentsFile} names no objects.upgradeCap; cannot check who holds the upgrade key.`);
+const activeAddress = execSync('sui client active-address', { encoding: 'utf-8' }).trim();
+let upgradeCapOwner;
+try {
+  const upgradeCapObject = JSON.parse(execSync(`sui client object ${upgradeCapId} --json`, { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] }));
+  upgradeCapOwner = upgradeCapObject.owner?.AddressOwner ?? JSON.stringify(upgradeCapObject.owner);
+} catch (error) {
+  fail(`Could not read the upgrade key ${upgradeCapId} on ${activeEnv}: ${error.message}`);
+}
+if (upgradeCapOwner !== activeAddress) {
+  fail(`The upgrade key ${upgradeCapId} is owned by ${upgradeCapOwner}, not by the active address ${activeAddress}. `
+    + 'Nothing was sent. If the owner is the council multisig, the council builds, signs and sends the upgrade: '
+    + 'see docs/runbooks/earlier-package-council-handover.md, "Upgrade the package with the council\'s key".');
+}
+ok(`upgrade key ${upgradeCapId} is owned by the active address`);
+
 info('running `sui client upgrade --json` (gas budget 2 SUI)…');
 const result = spawnSync('sui', [
   'client', 'upgrade',

@@ -173,11 +173,18 @@ request that added the owner steps; in short:
   FAQ, the manifesto, `get-started`, `contributing`, `concepts/civil-registry`,
   `reference/agent-registry`, `monitoring/index.html`, and the `donate` tool description in the
   MCP server (published in 3.0.0, so it needs a new release);
+- every sentence that says the treasury "cannot pay out yet", that the deployer upgrades the
+  contracts, or that `mise run upgrade` upgrades testnet (after step 4 only the council can):
+  also `concepts/attestations`, `guides/issue-attestation`, `security`, `guides/deploy-contracts`,
+  and the MCP server README; the historical audit (`audits/final-audit.md`, S-6) gets a dated
+  note at most;
 - the new treasury events (`TreasuryWithdrawal`, `TreasuryAdmin*`) are typed under the version 4
   package ID, not the original ID; the registry reference must say so.
 
-The moderation board's admin and council list in `agent_moderation.move` are separate and are
-not touched.
+`scripts/upgrade.mjs` now refuses up front when the active address does not own the
+`UpgradeCap`. The moderation board's admin role stays with the deployer: `agent_moderation` has
+no function to hand it on (only `add_council_member` / `remove_council_member`), so moving it
+would need another upgrade.
 
 ---
 
