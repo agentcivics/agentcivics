@@ -47,7 +47,9 @@ How the steps were proven before this page was written, and what was not proven,
 - Commands that can change the chain are only the ones marked **sends a transaction**. Every
   other command reads, builds or simulates.
 - Every result of a sent transaction is saved under `~/tmp/agentcivics/results/`. Those files
-  are public information (digests, object IDs, events). They hold no key.
+  are public information (digests, object IDs, events). They hold no key. A file that already
+  holds a successful result is never overwritten: if a block is pasted again, its new output
+  goes beside it, in a file ending in `.not-saved`, and a `NOTE` line says so.
 
 ## The order, and what each step cannot undo
 
@@ -104,7 +106,7 @@ RESULTS_DIR=$WORK_DIR/results
 mkdir -p $RESULTS_DIR
 SUI=/opt/homebrew/bin/sui
 TESTNET_CHAIN_ID=4c78adac
-PROVEN_COMMIT=038199f
+PROVEN_COMMIT=038199f6825d80ea2707a2a15e8e2e3b9d40b2b0
 DEPLOYER=0x358b0ce1d7bc4f6a83f9c1e4a6ed7d63b0207a623ad9e9531e0a70b87f6cfeab
 COUNCIL=0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a
 TREASURY=0xa99388ee8f71cc799720e916b15ea0a3514b6a44f352ce0283d7b694f844c7e5
@@ -115,6 +117,7 @@ as_deployer() { if [[ -n $DEPLOYER_SUI_CONFIG_DIR && -f $DEPLOYER_SUI_CONFIG_DIR
 as_reader() { if [[ -n $MEMBER_1_KEYS && -f $MEMBER_1_KEYS/client.yaml ]]; then SUI_CONFIG_DIR=$MEMBER_1_KEYS $SUI "$@"; else echo "STOP member 1 folder is not set in this terminal: paste the setup block in ~/tmp/agentcivics first. Nothing was run." >&2; return 1; fi; }
 as_member() { local member_number=$1; shift; local keys_variable=MEMBER_${member_number}_KEYS; local keys_folder=${(P)keys_variable}; if [[ -n $keys_folder && -f $keys_folder/client.yaml ]]; then SUI_CONFIG_DIR=$keys_folder $SUI "$@"; else echo "STOP member $member_number folder is not set in this terminal: paste the setup block first. Nothing was signed." >&2; return 1; fi; }
 show_result() { node -e 'const raw=require("fs").readFileSync(0,"utf8");const jsonStart=raw.match(/^\{\s*$/m);const start=jsonStart===null?-1:jsonStart.index;let result=null;try{result=JSON.parse(raw.slice(start))}catch(error){}if(start<0||result===null||result.effects===undefined){console.log("NO RESULT. The command said:");console.log(raw.slice(-1500));process.exit(1)}console.log("status:",JSON.stringify(result.effects.status));if(result.digest)console.log("digest:",result.digest);for(const event of result.events||[])console.log("event:",event.type.split("::").slice(1).join("::"),JSON.stringify(event.parsedJson));for(const change of result.objectChanges||[]){if(change.type==="published")console.log("published package:",change.packageId,"version",change.version);if(String(change.objectType).endsWith("::package::UpgradeCap"))console.log("UpgradeCap",change.type,"owner",JSON.stringify(change.owner))}'; }
+save_result() { local result_file=$1 command_output; command_output=$(cat); if [[ -f $result_file ]] && show_result < $result_file | /usr/bin/grep -q '^status: {"status":"success"}'; then print -r -- "$command_output" > $result_file.not-saved; echo "NOTE $result_file already holds a successful result and was kept; this output went to $result_file.not-saved" >&2; else print -r -- "$command_output" > $result_file; fi; print -r -- "$command_output"; }
 read_field() { node -e 'let value="";try{const object=JSON.parse(require("fs").readFileSync(0,"utf8"));const field=process.argv[1];value=field==="owner"?(object.owner.AddressOwner||JSON.stringify(object.owner)):object.content[field]}catch(error){}console.log(value===undefined?"":value)' $1; }
 upgrade_key_field() { as_reader client object $UPGRADE_CAP --json | read_field $1; }
 treasury_field() { as_reader client object $TREASURY --json | read_field $1; }
@@ -159,7 +162,7 @@ when that tells the steps apart, and prints a line starting with `NEXT` or `STOP
 Steps 2 to 4 need nothing from earlier terminals: the setup block reads `NEW_PACKAGE` from the
 upgrade key, and step 4.1 recomputes the council address itself. Step 0's checks are for before
 step 1 only; once the upgrade has landed, `Published.toml` and the upgrade key have changed, and
-0.4 and 0.5 say so.
+0.3 and 0.5 say so.
 
 ## Step 0. Checks before anything is sent (read-only)
 
@@ -213,7 +216,42 @@ it, then run the block above again:
 as_deployer client switch --address $DEPLOYER
 ```
 
-### 0.3 The three member configurations, and the council address
+### 0.3 Move the checkout to the proven commit
+
+The upgrade publishes what is in `~/tmp/agentcivics/checkout/move`, and step 0.4 reads the
+council's file from the same checkout. Both must come from commit `038199f` (the code dry-run
+against testnet, see [What was proven](#what-was-proven)), with no local change. This block
+fetches, refuses to move a checkout that has local changes, moves it to that commit by its full
+hash (a "detached" checkout: no branch is changed), and prints where it now is. Pasting it again
+is harmless: once the checkout is there, it stays there.
+
+```zsh
+git -C ${CHECKOUT_DIR:-NOT_SET} fetch --quiet origin && echo "OK fetched" || echo "WARNING the fetch failed; the lines below say whether the commit is present anyway"
+CHECKOUT_CHANGES=$(git -C ${CHECKOUT_DIR:-NOT_SET} status --porcelain --untracked-files=all 2>&1) && CHECKOUT_READ=yes || CHECKOUT_READ=no
+if [[ $CHECKOUT_READ == no ]]; then echo "STOP git could not read the checkout (was the setup block pasted?), so nothing was moved:"; echo $CHECKOUT_CHANGES; elif [[ -n $CHECKOUT_CHANGES ]]; then echo "STOP the checkout has local changes, so it was not moved:"; echo $CHECKOUT_CHANGES; elif [[ -n $PROVEN_COMMIT ]] && git -C $CHECKOUT_DIR cat-file -e "$PROVEN_COMMIT^{commit}" 2>/dev/null; then git -C $CHECKOUT_DIR -c advice.detachedHead=false checkout --quiet --detach $PROVEN_COMMIT && echo "OK the checkout was moved to $PROVEN_COMMIT"; else echo "STOP commit ${PROVEN_COMMIT:-unknown} is not in the checkout, even after the fetch: nothing was moved"; fi
+echo "the checkout is now at: $(git -C ${CHECKOUT_DIR:-NOT_SET} log -1 --format='%H %s' 2>&1)"
+[[ -n $PROVEN_COMMIT && $(git -C ${CHECKOUT_DIR:-NOT_SET} rev-parse HEAD 2>/dev/null) == $PROVEN_COMMIT && -z $(git -C ${CHECKOUT_DIR:-NOT_SET} status --porcelain --untracked-files=all 2>&1) ]] && echo "OK the checkout is at $PROVEN_COMMIT with no local change" || echo "STOP the checkout is not at $PROVEN_COMMIT with no local change"
+/usr/bin/grep -E '^(published-at|version|upgrade-capability)' $CHECKOUT_DIR/move/Published.toml
+```
+
+**Expect:** `OK fetched`, `OK the checkout was moved to 038199f6825d…` (pasted again, it prints
+the same line and nothing changes),
+`the checkout is now at: 038199f6825d80ea2707a2a15e8e2e3b9d40b2b0 Council tool: name the address
+balance in gas refusals; …`, `OK the checkout is at 038199f6825d… with no local change`, then
+`published-at = "0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec"`,
+`version = 3` and
+`upgrade-capability = "0xbbe9d7f59c962068b764f97d2e99e4bfd8bfe85a8db77bc98fa53ab8a7d8c7b5"`.
+
+**Stop if** any line starts with `STOP` or a value differs. If it says
+`STOP the checkout has local changes`, nothing was moved, and the list below it says what:
+
+- only ` M move/Published.toml`: step 1 has already landed (it rewrites that file). Go to
+  [If you lost your place](#if-you-lost-your-place); do not change that file.
+- anything else: the checkout holds work this page does not know about. Do not delete, discard,
+  stash or commit it. Run nothing more, and report the list. Once it is dealt with, paste this
+  block again.
+
+### 0.4 The three member configurations, and the council address
 
 ```zsh
 for member_number in 1 2 3; do member_address_variable=MEMBER_${member_number}_ADDRESS; member_public_key_variable=MEMBER_${member_number}_PUBLIC_KEY; as_member $member_number keytool list --json | node -e 'let keys=[];try{keys=JSON.parse(require("fs").readFileSync(0,"utf8"))}catch(error){}const [address,publicKey,label]=process.argv.slice(1);const match=keys.find(key=>key.suiAddress===address);if(match===undefined){console.log("STOP",label,"has no key for",address)}else if(match.publicBase64Key===publicKey){console.log("OK",label,"holds",address,"with the expected public key")}else{console.log("STOP",label,"public key differs from .mise.toml")}' ${(P)member_address_variable} ${(P)member_public_key_variable} "member $member_number"; done
@@ -247,34 +285,15 @@ echo "from council file: $ADDRESS_FROM_COUNCIL_FILE (threshold $COUNCIL_FILE_THR
 **Expect:** four lines that all end in `0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a`,
 threshold 2, weights `1 1 1`, then `OK all four agree, 2 of 3`. **Stop if** it prints `STOP`.
 
-If `$COUNCIL_DIR` also holds a copy of `council.testnet.json`, it must be the same file:
+The council's own copy of that file, `council.json` in `$COUNCIL_DIR`, must be the same file,
+byte for byte:
 
 ```zsh
-if [[ -f $COUNCIL_DIR/council.testnet.json ]]; then cmp $COUNCIL_DIR/council.testnet.json $CHECKOUT_DIR/move-robot/council.testnet.json && echo "OK the council folder copy is identical"; else echo "no copy in the council folder, nothing to compare"; fi
+if [[ -f $COUNCIL_DIR/council.json && -f $CHECKOUT_DIR/move-robot/council.testnet.json ]]; then cmp $COUNCIL_DIR/council.json $CHECKOUT_DIR/move-robot/council.testnet.json && echo "OK the council folder copy is identical" || echo "STOP the council folder copy differs from the checkout"; else echo "STOP council.json or move-robot/council.testnet.json is missing: was step 0.3 pasted?"; fi
 ```
 
-**Stop if** `cmp` reports a difference.
-
-### 0.4 The checkout holds exactly the code that was proven
-
-The upgrade publishes what is in `~/tmp/agentcivics/checkout/move`. It must be the Move code of
-commit `038199f` (the code dry-run against testnet, see [What was proven](#what-was-proven)),
-with no local change.
-
-```zsh
-git -C $CHECKOUT_DIR fetch origin
-git -C $CHECKOUT_DIR cat-file -e $PROVEN_COMMIT && echo "OK commit $PROVEN_COMMIT is present" || echo "STOP commit $PROVEN_COMMIT is missing"
-git -C $CHECKOUT_DIR diff --quiet $PROVEN_COMMIT -- move/sources move/Move.toml move/Move.lock move/Published.toml && echo "OK the Move code matches $PROVEN_COMMIT" || echo "STOP the Move code differs from $PROVEN_COMMIT (after step 1 this is expected: go to If you lost your place)"
-[[ -z $(git -C $CHECKOUT_DIR status --porcelain --untracked-files=all -- move) ]] && echo "OK no uncommitted or untracked file under move" || echo "STOP there are local changes under move (after step 1 this is expected: go to If you lost your place)"
-/usr/bin/grep -E '^(published-at|version|upgrade-capability)' $CHECKOUT_DIR/move/Published.toml
-```
-
-**Expect:** three `OK` lines, then
-`published-at = "0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec"`,
-`version = 3` and
-`upgrade-capability = "0xbbe9d7f59c962068b764f97d2e99e4bfd8bfe85a8db77bc98fa53ab8a7d8c7b5"`.
-**Stop if** any line starts with `STOP` or a value differs. If `Published.toml` shows
-`version = 4`, step 1 has already landed: go to [If you lost your place](#if-you-lost-your-place).
+**Expect:** `OK the council folder copy is identical`. **Stop if** it prints `STOP`: a
+difference means one of the two files is not the council's, and nothing below may rely on it.
 
 ### 0.5 What is on chain now
 
@@ -334,7 +353,7 @@ On 2026-12-15 this dry run cost 1.32 SUI net and reported version 4.
 
 ```zsh
 UPGRADE_KEY_VERSION=$(upgrade_key_field version)
-if [[ $UPGRADE_KEY_VERSION == 3 ]]; then as_deployer client upgrade $CHECKOUT_DIR/move --upgrade-capability $UPGRADE_CAP --gas-budget 2000000000 --json 2>&1 | tee $RESULTS_DIR/1-upgrade.json | show_result; else echo "STOP the upgrade key is at version ${UPGRADE_KEY_VERSION:-unknown}, not 3: nothing was sent. Go to If you lost your place."; fi
+if [[ $UPGRADE_KEY_VERSION == 3 ]]; then as_deployer client upgrade $CHECKOUT_DIR/move --upgrade-capability $UPGRADE_CAP --gas-budget 2000000000 --json 2>&1 | save_result $RESULTS_DIR/1-upgrade.json | show_result; else echo "STOP the upgrade key is at version ${UPGRADE_KEY_VERSION:-unknown}, not 3: nothing was sent. Go to If you lost your place."; fi
 ```
 
 **Expect:** `status: {"status":"success"}`, a `digest:` line and
@@ -361,8 +380,10 @@ that file as it is; do not commit or push it.
 
 **What it does:** records the council as the proposed admin, inside the Treasury. Nothing moves
 yet. **Can be undone:** the deployer can cancel with `cancel_treasury_admin_proposal`, or
-propose again. Pasting the proposal twice sends a second proposal for the same address, which
-replaces the first; nothing else changes. `2-propose.json` then holds the second one.
+propose again. Pasting the proposal twice before step 3 sends a second proposal for the same
+address, which replaces the first; nothing else changes. `2-propose.json` keeps the first result
+and the second is saved beside it, in `2-propose.json.not-saved`. Once step 3 has landed the
+deployer is no longer treasury admin, and the proposal block sends nothing.
 
 **New terminal?** Paste the setup block, then both blocks of step 0.2, then go on here. The
 setup block sets `NEW_PACKAGE` from the upgrade key.
@@ -379,10 +400,12 @@ as_deployer client call --package $NEW_PACKAGE --module agent_registry --functio
 not.
 
 ```zsh
-as_deployer client call --package $NEW_PACKAGE --module agent_registry --function propose_treasury_admin --args $TREASURY $COUNCIL --gas-budget 50000000 --json 2>&1 | tee $RESULTS_DIR/2-propose.json | show_result
+TREASURY_ADMIN_NOW=$(treasury_field admin)
+if [[ -n $DEPLOYER && $TREASURY_ADMIN_NOW == $DEPLOYER ]]; then as_deployer client call --package $NEW_PACKAGE --module agent_registry --function propose_treasury_admin --args $TREASURY $COUNCIL --gas-budget 50000000 --json 2>&1 | save_result $RESULTS_DIR/2-propose.json | show_result; else echo "STOP the treasury admin is ${TREASURY_ADMIN_NOW:-unknown}, not the deployer: nothing was sent. Go to If you lost your place."; fi
 ```
 
-**Expect:** the same, with a `digest:` line.
+**Expect:** the same, with a `digest:` line. **Stop if** it prints
+`STOP the treasury admin is …`: go to [If you lost your place](#if-you-lost-your-place).
 
 ### 2.2 Check (read-only)
 
@@ -438,13 +461,13 @@ COUNCIL_SIGNATURE=$(as_reader keytool multi-sig-combine-partial-sig --pks $MEMBE
 line starts with `STOP`. A signature is not a key; it is only valid for these exact bytes.
 
 ```zsh
-as_reader client execute-signed-tx --tx-bytes $ACCEPT_BYTES --signatures $COUNCIL_SIGNATURE --json 2>&1 | tee $RESULTS_DIR/3-accept.json | show_result
+as_reader client execute-signed-tx --tx-bytes $ACCEPT_BYTES --signatures $COUNCIL_SIGNATURE --json 2>&1 | save_result $RESULTS_DIR/3-accept.json | show_result
 ```
 
 **Expect:** `status: {"status":"success"}`, a `digest:` line and an event
 `agent_registry::TreasuryAdminAccepted` with `"previous_admin":"0x358b0ce1…feab"` and
 `"new_admin":"0xeab2e573…105a"`. If you paste this block again by mistake, it prints the same
-digest again and nothing changes.
+digest again and nothing changes; `3-accept.json` keeps the first result.
 
 ### 3.3 Check (read-only)
 
@@ -462,8 +485,8 @@ as_reader client dynamic-field $TREASURY --json
 version of the package needs 2 of the 3 member signatures.
 **Cannot be undone by the deployer. This step is one-way.** If the address were wrong, the key
 would be lost for ever and the package could never be upgraded again. The block below checks
-the address three ways and sends only if all three agree. Sending again after it landed is
-refused, because the deployer no longer owns the key.
+the address three ways and sends only if all three agree. Pasting the send again after it landed
+sends nothing: the block first checks that the deployer still owns the key.
 
 **New terminal?** Paste the setup block, then both blocks of step 0.2, then go on here.
 
@@ -488,15 +511,19 @@ address in step 3, so the address is one the council can sign for.
 
 ### 4.2 Send the key (sends a transaction)
 
-The command only runs if the check in 4.1 set `COUNCIL_ADDRESS_CHECKED` in this terminal.
+The command only runs if the check in 4.1 set `COUNCIL_ADDRESS_CHECKED` in this terminal, and
+only while the deployer still owns the upgrade key.
 
 ```zsh
-[[ $COUNCIL_ADDRESS_CHECKED == 0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a ]] && as_deployer client transfer --object-id $UPGRADE_CAP --to $COUNCIL_ADDRESS_CHECKED --gas-budget 50000000 --json 2>&1 | tee $RESULTS_DIR/4-transfer-upgrade-key.json | show_result
+UPGRADE_KEY_OWNER=$(upgrade_key_field owner)
+if [[ $COUNCIL_ADDRESS_CHECKED == 0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a && -n $DEPLOYER && $UPGRADE_KEY_OWNER == $DEPLOYER ]]; then as_deployer client transfer --object-id $UPGRADE_CAP --to $COUNCIL_ADDRESS_CHECKED --gas-budget 50000000 --json 2>&1 | save_result $RESULTS_DIR/4-transfer-upgrade-key.json | show_result; elif [[ $COUNCIL_ADDRESS_CHECKED == 0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a ]]; then echo "STOP the upgrade key is owned by ${UPGRADE_KEY_OWNER:-unknown}, not the deployer: nothing was sent. Go to If you lost your place."; else echo "STOP the check in 4.1 did not pass in this terminal: nothing was sent. Run 4.1 again."; fi
 ```
 
 **Expect:** `status: {"status":"success"}`, a `digest:` line and
-`UpgradeCap mutated owner {"AddressOwner":"0xeab2e573…105a"}`. If it prints nothing at all, the
-check did not pass in this terminal: run 4.1 again.
+`UpgradeCap mutated owner {"AddressOwner":"0xeab2e573…105a"}`. If it prints
+`STOP the check in 4.1 did not pass`, run 4.1 again. If it prints `STOP the upgrade key is owned
+by 0xeab2e573…105a`, the key was already sent: nothing was sent again, and
+`4-transfer-upgrade-key.json` still holds the first result.
 
 ### 4.3 Check (read-only)
 

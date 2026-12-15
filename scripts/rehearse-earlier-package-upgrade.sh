@@ -161,7 +161,14 @@ cap_state
 COUNCIL_PACKAGE=$(/usr/bin/grep -o "published: 0x[0-9a-f]*" $REHEARSAL/council-upgrade.out | head -1 | cut -d' ' -f2)
 if [ -n "$COUNCIL_PACKAGE" ]; then
   echo " call the marker in the council-published version $COUNCIL_PACKAGE:"
-  as user call --package $COUNCIL_PACKAGE --module agent_registry --function council_upgrade_marker --gas-budget 50000000 --dev-inspect --json 2>&1 | python3 -c "import json,sys;raw=sys.stdin.read();d=json.loads(raw[raw.find('{'):]);print('  dev-inspect:',d['effects']['status'], d.get('results',[{}])[0].get('returnValues'))"
+  as user call --package $COUNCIL_PACKAGE --module agent_registry --function council_upgrade_marker --gas-budget 50000000 --dev-inspect --json 2>&1 | tee $REHEARSAL/marker.out | python3 -c "
+import json,re,sys
+raw=sys.stdin.read(); match=re.search(r'^\{\s*$',raw,re.M)
+try: d=json.loads(raw[match.start():])
+except Exception: print('  NO JSON:',raw[-600:]); sys.exit()
+status=next(iter(d['transaction']['effects'].values()))['status']  # Sui 1.86 dev-inspect shape
+returned=[value['json'] for output in d['command_outputs'] for value in output.get('returnValues',[])]
+print('  dev-inspect:',status,'returned',returned,'(expect Success and 42)')"
   echo " old-ID fee call still works after the council's upgrade:"; pay_through_old verify_agent @$TREASURY @$AGENT fee_coin.0 @0x6 | head -1
 fi
 
