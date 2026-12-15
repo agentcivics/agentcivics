@@ -23,6 +23,7 @@
  *   publish         publish the copy from the admin key and deposit its upgrade key
  *   fund            pay the role keys from the admin key, into their address balances
  *   run             drive the real server (stdio, this checkout) through every step
+ *   permits         on the same copy, after run: a paid permit, its held revocation, the reads
  *   local-dry-run   all of the above on a throwaway LOCAL network, with fresh keys in an
  *                   empty --folder: proves the script before any testnet SUI is spent
  *
@@ -84,7 +85,7 @@ const keyPath = (role) => join(FOLDER, "keys", `${role}.key`);
 let addresses = existsSync(join(FOLDER, "addresses.json")) ? JSON.parse(readFileSync(join(FOLDER, "addresses.json"), "utf8")) : null;
 const recordPath = join(FOLDER, "copy-deployment.json");
 const statePath = join(FOLDER, "rehearsal-state.json");
-const resultsPath = join(FOLDER, "rehearsal-results.json");
+let resultsPath = join(FOLDER, "rehearsal-results.json");
 const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, "utf8")) : { digests: [] };
 const saveState = () => writeFileSync(statePath, JSON.stringify(state, null, 2) + "\n");
 
@@ -356,6 +357,15 @@ const refusedBecause = (pattern, abortName = null) => described(`refused (nothin
   return pattern.test(String(payload.reason ?? "")) ? null : `reason: ${payload.reason}`;
 });
 const answer = (description, check) => described(description, async (payload, isError) => (isError ? `error: ${payload.reason ?? JSON.stringify(payload).slice(0, 200)}` : check(payload)));
+const UNOFFICIAL_READ_WORDS = "Read from an unofficial registry (not the council's official record: whoever published this copy controls it). Nothing here is on the official robot registry.";
+/** A read of the copy: answered, and marked unofficial in a field and in plain words, naming the copy's package. */
+const readUnofficial = (description, check) => described(`${description}; marked unofficial in plain words`, async (payload, isError) => {
+  if (isError) return `error: ${payload.reason ?? JSON.stringify(payload).slice(0, 200)}`;
+  if (payload.network !== TARGET.network || payload.registry !== "unofficial" || payload.registry_note !== UNOFFICIAL_READ_WORDS || payload.robot_package !== state.copyPackage) {
+    return `not marked: network ${payload.network}, registry ${payload.registry}, registry_note ${payload.registry_note}, robot_package ${payload.robot_package}`;
+  }
+  return check(payload);
+});
 
 async function run() {
   await guardTestnet();
@@ -453,20 +463,20 @@ async function run() {
     await step(certifier, "agentcivics_confirm", "confirm signs the revocation", { confirmation_id: revocationHold.confirmation_id ?? "x" }, doneUnofficial());
     await step(certifier, "agentcivics_confirm", "the confirmation works once", { confirmation_id: revocationHold.confirmation_id ?? "x" }, refusedBecause(/No pending action/));
     const decommissionHold = await step(maker, "agentcivics_decommission", "decommissioning unit B is held", { party_id: created.makerParty, unit_id: created.unitB, reason: "Rehearsal: retired" }, heldUnofficial);
-    await step(maker, "agentcivics_get_unit", "unit B is not decommissioned while held", { unit_id: created.unitB }, answer("not decommissioned", (unit) => (unit.decommissioned?.is_decommissioned === false ? null : JSON.stringify(unit.decommissioned))));
+    await step(maker, "agentcivics_get_unit", "unit B is not decommissioned while held", { unit_id: created.unitB }, readUnofficial("not decommissioned", (unit) => (unit.decommissioned?.is_decommissioned === false ? null : JSON.stringify(unit.decommissioned))));
     await step(maker, "agentcivics_confirm", "confirm decommissions unit B", { confirmation_id: decommissionHold.confirmation_id ?? "x" }, doneUnofficial());
     const unconfirmedHold = await step(operator, "agentcivics_release_operator", "stepping down from unit A is held and never confirmed", { party_id: created.operatorParty, unit_id: created.unitA }, heldUnofficial);
     void unconfirmedHold;
 
     // ── reads ──────────────────────────────────────────────────────────
-    await step(maker, "agentcivics_get_unit", "unit A as written", { unit_id: created.unitA }, answer("operator, robot key, active, not decommissioned", (unit) => {
+    await step(maker, "agentcivics_get_unit", "unit A as written", { unit_id: created.unitA }, readUnofficial("operator, robot key, active, not decommissioned", (unit) => {
       if (unit.operator?.party_id !== created.operatorParty) return `operator ${JSON.stringify(unit.operator)}`;
       if (unit.robot_key !== addresses.robot || unit.status !== "active" || unit.decommissioned?.is_decommissioned !== false) return `key ${unit.robot_key} status ${unit.status} decommissioned ${JSON.stringify(unit.decommissioned)}`;
       return null;
     }));
-    await step(maker, "agentcivics_get_unit", "unit B decommissioned with its reason", { unit_id: created.unitB }, answer("decommissioned by the maker", (unit) =>
+    await step(maker, "agentcivics_get_unit", "unit B decommissioned with its reason", { unit_id: created.unitB }, readUnofficial("decommissioned by the maker", (unit) =>
       unit.decommissioned?.is_decommissioned && unit.decommissioned.by_party_id === created.makerParty && /retired/.test(unit.decommissioned.reason ?? "") ? null : JSON.stringify(unit.decommissioned)));
-    await step(maker, "agentcivics_list_unit_records", "unit A's record lists", { unit_id: created.unitA }, answer("certification revoked; firmware by custodian and robot; one declined action; one open operator term; robot key set", (records) => {
+    await step(maker, "agentcivics_list_unit_records", "unit A's record lists", { unit_id: created.unitA }, readUnofficial("certification revoked; firmware by custodian and robot; one declined action; one open operator term; robot key set", (records) => {
       const certificationEntry = records.certifications.find((entry) => entry.certification_id === created.certification);
       if (!certificationEntry || certificationEntry.revoked !== true || certificationEntry.signed_by !== addresses.certifier) return `certification ${JSON.stringify(certificationEntry)}`;
       if (!records.firmware.some((entry) => entry.signed_by_robot_key && entry.signed_by === addresses.robot)) return "no firmware entry signed by the robot key";
@@ -474,9 +484,15 @@ async function run() {
       if (records.operator_terms.length !== 1 || records.operator_terms[0].ended_at !== null) return `terms ${JSON.stringify(records.operator_terms)}`;
       return null;
     }));
+    state.created = { ...created }, saveState();
   } finally {
     for (const server of servers) await server.stop();
   }
+  await finishRun(officialBefore);
+}
+
+/** The end of every run: the official registry still empty and unchanged, balances, the results file. */
+async function finishRun(officialBefore) {
   const officialAfter = await official();
   recordResult("the official Directory is still empty, and the official Config unchanged", `parties 0, Directory version ${officialBefore.directory.version}, Config version ${officialBefore.config.version}`,
     `parties ${officialAfter.directory.parties}, Directory version ${officialAfter.directory.version}, Config version ${officialAfter.config.version}`,
@@ -487,6 +503,69 @@ async function run() {
   const failed = results.filter((entry) => !entry.passed).length;
   console.log(`\n${results.length} checks, ${results.length - failed} passed, ${failed} failed. Results: ${resultsPath}`);
   if (failed) process.exitCode = 1;
+}
+
+/**
+ * Permits, on a copy the run command already used (same folder): a paid
+ * permit, its revocation held then confirmed, and the reads before and after,
+ * each marked unofficial. Its results go to rehearsal-permits-results.json.
+ */
+async function permits() {
+  await guardTestnet();
+  const record = await guardCopy();
+  const officialBefore = await official();
+  if (!officialBefore.empty) throw new Error("The official Directory is not empty before the run; stopping.");
+  const created = state.created ?? {};
+  if (!created.unitA || !created.certifierParty) throw new Error("rehearsal-state.json names no unit A or certifier party: run the run command first (or record them in state.created).");
+  guardNoOfficialId("state.created", created);
+  resultsPath = join(FOLDER, "rehearsal-permits-results.json");
+  const optIn = { AGENTCIVICS_ROBOT_DEPLOYMENT_FILE: recordPath, AGENTCIVICS_ACCEPT_UNOFFICIAL_REGISTRY: record.originalPackage };
+  const certifier = await new RoleServer("certifier", { ...optIn, AGENTCIVICS_PRIVATE_KEY_FILE: keyPath("certifier") }).start();
+  try {
+    await step(certifier, "agentcivics_server_status", "opted in: the copy, shown as not official", {}, answer("published, official false, admin = the copy's admin", (status) => {
+      const contracts = status.robot_contracts ?? {};
+      if (contracts.original_package !== record.originalPackage || contracts.official !== false || contracts.admin !== addresses.admin) return JSON.stringify(contracts).slice(0, 300);
+      certifier.checkedCopy = record.originalPackage;
+      return null;
+    }));
+    // ── every read tool, marked unofficial ─────────────────────────────
+    const unit = await step(certifier, "agentcivics_get_unit", "unit A before the permit", { unit_id: created.unitA }, readUnofficial("unit A", (payload) => (payload.unit_id === created.unitA ? null : payload.unit_id)));
+    await step(certifier, "agentcivics_get_party", "the certifier's party", { party_id: created.certifierParty }, readUnofficial("the party", (payload) => (payload.controller === addresses.certifier ? null : `controller ${payload.controller}`)));
+    if (unit.model_id) await step(certifier, "agentcivics_get_model", "unit A's model", { model_id: unit.model_id }, readUnofficial("the model", (payload) => (payload.model_id === unit.model_id ? null : payload.model_id)));
+    await step(certifier, "agentcivics_list_unit_records", "no permit on unit A yet", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("no permit", (payload) => (payload.permits.length === 0 ? null : `${payload.permits.length} permits`)));
+
+    // ── a paid permit; the fee reaches the copy's admin ────────────────
+    const validFrom = new Date(Date.now() - 60_000).toISOString();
+    const validUntil = new Date(Date.now() + 30 * 24 * 3600_000).toISOString();
+    const permitArguments = { party_id: created.certifierParty, unit_id: created.unitA, scope: "Rehearsal yard, throwaway copy", summary: "Not a real permit", valid_from: validFrom, valid_until: validUntil };
+    await step(certifier, "agentcivics_issue_permit", "no max_fee_mist: the fee is shown, nothing signed", permitArguments, described("fee_agreement_needed, nothing signed", async (payload) => (payload.status === "fee_agreement_needed" && payload.signed === false ? null : payload.status)));
+    const adminBeforeFee = await balanceOf(addresses.admin);
+    const permit = await step(certifier, "agentcivics_issue_permit", "a paid permit on unit A", { ...permitArguments, max_fee_mist: 1_000_000 }, doneUnofficial((payload) => {
+      created.permit = payload.created?.permit_id;
+      return created.permit && payload.fee?.fee_paid_mist === "1000000" ? null : `created ${JSON.stringify(payload.created)} fee ${JSON.stringify(payload.fee)}`;
+    }));
+    const adminAfterFee = await balanceOf(addresses.admin);
+    recordResult("the permit fee reached the copy's admin address", "admin balance +1000000 MIST", `admin balance +${adminAfterFee.total - adminBeforeFee.total} MIST`, adminAfterFee.total - adminBeforeFee.total === 1_000_000n, permit.digest ?? null);
+    state.created = { ...created }, saveState();
+    const permitEntry = (payload) => payload.permits.find((entry) => entry.permit_id === created.permit);
+    await step(certifier, "agentcivics_list_unit_records", "the permit is issued and in force", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("permit in force, fee 1000000, signed by the certifier", (payload) => {
+      const entry = permitEntry(payload);
+      return entry && entry.revoked === false && entry.in_force_now === true && entry.fee_paid_mist === "1000000" && entry.signed_by === addresses.certifier && entry.issuer?.party_id === created.certifierParty ? null : JSON.stringify(entry);
+    }));
+
+    // ── its revocation, held then confirmed ────────────────────────────
+    const hold = await step(certifier, "agentcivics_revoke_permit", "revoking the permit is held", { party_id: created.certifierParty, permit_id: created.permit ?? "x", reason: "Rehearsal over" }, heldUnofficial);
+    await step(certifier, "agentcivics_list_unit_records", "while held, the permit is still in force", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("not revoked", (payload) => (permitEntry(payload)?.revoked === false ? null : JSON.stringify(permitEntry(payload)))));
+    await step(certifier, "agentcivics_confirm", "confirm signs the permit's revocation", { confirmation_id: hold.confirmation_id ?? "x" }, doneUnofficial());
+    await step(certifier, "agentcivics_confirm", "the confirmation works once", { confirmation_id: hold.confirmation_id ?? "x" }, refusedBecause(/No pending action/));
+    await step(certifier, "agentcivics_list_unit_records", "the permit is revoked", { unit_id: created.unitA, kinds: ["permit"] }, readUnofficial("revoked, with its reason, no longer in force", (payload) => {
+      const entry = permitEntry(payload);
+      return entry && entry.revoked === true && entry.in_force_now === false && entry.revoked_by && /Rehearsal over/.test(entry.revocation_reason ?? "") ? null : JSON.stringify(entry);
+    }));
+  } finally {
+    await certifier.stop();
+  }
+  await finishRun(officialBefore);
 }
 
 function createKeys() {
@@ -524,11 +603,13 @@ async function localDryRun() {
     await publish();
     await fund();
     await run();
+    results.length = 0;
+    await permits();
   } finally {
     network.stop();
   }
 }
 
-const commands = { estimate, official, publish, fund, run, "local-dry-run": localDryRun };
+const commands = { estimate, official, publish, fund, run, permits, "local-dry-run": localDryRun };
 if (!commands[command]) { console.error(`unknown command ${command}`); process.exit(2); }
 await commands[command]();

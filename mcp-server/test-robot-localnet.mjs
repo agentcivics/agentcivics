@@ -403,6 +403,18 @@ async function main() {
   await expectAnswer(outsider, "agentcivics_get_unit", "read a unit by maker and serial", { maker_party_id: createdParty.maker, serial_number: "CX1-0001" }, (unit) => (unit.unit_id === unitId ? null : unit.unit_id));
   await expectRefusal(outsider, "agentcivics_get_unit", "unknown serial", { maker_party_id: createdParty.maker, serial_number: "NOPE" }, /no unit with serial number/);
   await expectRefusal(outsider, "agentcivics_get_unit", "a party ID is not a unit (type check)", { unit_id: createdParty.maker }, /not a unit of the robot package/);
+  // Every read of chain data says which registry it came from; on any registry
+  // other than the official one, in plain words too (here: localnet, no official record).
+  const unofficialReadProblem = (payload) => {
+    if (payload.network !== "localnet") return `network ${payload.network}`;
+    if (payload.registry !== "unofficial") return `registry ${payload.registry}`;
+    if (!/^Read from an unofficial registry \(not the council's official record: whoever published this copy controls it\)\. Nothing here is on the official robot registry\.$/.test(payload.registry_note ?? "")) return `registry_note ${payload.registry_note}`;
+    return payload.robot_package === deploymentRecord.originalPackage ? null : `robot_package ${payload.robot_package}`;
+  };
+  await expectAnswer(outsider, "agentcivics_get_unit", "a read says it comes from an unofficial registry, in plain words", { unit_id: unitId }, unofficialReadProblem);
+  await expectAnswer(outsider, "agentcivics_list_unit_records", "a read says it comes from an unofficial registry, in plain words", { unit_id: unitId }, unofficialReadProblem);
+  await expectAnswer(outsider, "agentcivics_get_party", "a read says it comes from an unofficial registry, in plain words", { party_id: createdParty.maker }, unofficialReadProblem);
+  await expectAnswer(outsider, "agentcivics_get_model", "a read says it comes from an unofficial registry, in plain words", { model_id: modelId }, unofficialReadProblem);
 
   // ── the robot's own key ───────────────────────────────────────────────
   await expectAbort(outsider, "agentcivics_set_robot_key", "outsider cannot set the robot key", { party_id: createdParty.outsider, unit_id: unitId, robot_key_address: address.otherRobot }, "ENotCustodian");
@@ -820,6 +832,10 @@ async function main() {
     return contracts.chain_check?.startsWith("passed: ") && /admin match the official/.test(contracts.chain_check) ? null : contracts.chain_check;
   });
   await expectAnswer(officialOnly, "agentcivics_get_party", "bundled official record: reads work", { party_id: createdParty.maker }, (party) => (party.party_id === createdParty.maker ? null : JSON.stringify(party).slice(0, 120)));
+  for (const [readTool, readArguments] of [["agentcivics_get_unit", { unit_id: unitId }], ["agentcivics_list_unit_records", { unit_id: unitId }], ["agentcivics_get_party", { party_id: createdParty.maker }], ["agentcivics_get_model", { model_id: modelId }]]) {
+    await expectAnswer(officialOnly, readTool, "bundled official record: the read says official, with no unofficial note", readArguments, (payload) =>
+      (payload.network === "localnet" && payload.registry === "official" && payload.registry_note === undefined && payload.robot_package === undefined ? null : `network ${payload.network}, registry ${payload.registry}, note ${payload.registry_note}`));
+  }
   const officialPreview = await officialOnly.call("agentcivics_create_party", { name: "Preview on the official registry", preview: true });
   recordCheck("official record", "agentcivics_create_party", "a preview says the registry is the official one", "registry official, in the result and the plan",
     `registry ${officialPreview.payload?.registry}; plan ${String(officialPreview.payload?.plan).slice(-120)}`,
@@ -838,8 +854,12 @@ async function main() {
     if (contracts.admin !== address.outsider) return `admin ${contracts.admin}`;
     return /consistency only/.test(contracts.chain_check ?? "") ? null : contracts.chain_check;
   });
-  await expectDone(namedOptIn, "agentcivics_create_party", "opt-in by name: writes go to the look-alike, and say it is unofficial", { name: "On the look-alike" },
+  const lookAlikeParty = await expectDone(namedOptIn, "agentcivics_create_party", "opt-in by name: writes go to the look-alike, and say it is unofficial", { name: "On the look-alike" },
     (payload) => (payload.registry === "unofficial" && /on an unofficial registry/.test(payload.plan ?? "") ? null : `registry ${payload.registry}; plan ${String(payload.plan).slice(-160)}`));
+  await expectAnswer(namedOptIn, "agentcivics_get_party", "opt-in by name: a read is marked unofficial, in plain words, with the copy's package", { party_id: lookAlikeParty?.created?.party_id }, (payload) => {
+    if (payload.registry !== "unofficial" || !/^Read from an unofficial registry/.test(payload.registry_note ?? "")) return `registry ${payload.registry}, note ${payload.registry_note}`;
+    return payload.robot_package === lookAlikeRecord.originalPackage ? null : `robot_package ${payload.robot_package}`;
+  });
   await expectAnswer(explicitOfficial, "agentcivics_server_status", "explicit file equal to the official record: official", {}, (status) =>
     status.robot_contracts?.official === true && status.robot_contracts.chain_check?.startsWith("passed: ") ? null : JSON.stringify(status.robot_contracts).slice(0, 200));
   await expectRefusal(staleAdmin, "agentcivics_create_party", "official record naming another admin than Config: refused", { name: "x" }, /names admin .* but the official deployment record names/);

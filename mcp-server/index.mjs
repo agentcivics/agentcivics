@@ -993,6 +993,18 @@ const TOOLS = [
     },
   },
 ];
+/** Every read of chain data says which network and which registry it came from (see registryMarking). */
+const READ_MARKING_PROPERTIES = {
+  network: { type: "string", description: "The network the data was read from." },
+  registry: { type: "string", description: "'official' when read from the council's official robot registry; 'unofficial' for any other copy (opted in, or a network with no official record); 'test-period' for agentcivics_get_test_period_entry." },
+  registry_note: { type: "string", description: "When the registry is not the official one: in plain words, where this was read from and that it is not the official robot registry." },
+  robot_package: { type: "string", description: "On an unofficial registry: the package the data was read from." },
+};
+for (const tool of TOOLS) {
+  if (["agentcivics_get_unit", "agentcivics_list_unit_records", "agentcivics_get_party", "agentcivics_get_model", "agentcivics_get_test_period_entry"].includes(tool.name) && tool.outputSchema) {
+    tool.outputSchema = { ...tool.outputSchema, properties: { ...READ_MARKING_PROPERTIES, ...tool.outputSchema.properties } };
+  }
+}
 
 // ═══════════════════════════════════════════════════════════════════════
 //  ARGUMENTS
@@ -2185,6 +2197,22 @@ async function getTestPeriodEntry(toolArguments) {
 //  DISPATCH
 // ═══════════════════════════════════════════════════════════════════════
 
+/** Tools that read the robot registry from chain; each result says which registry it came from. */
+const ROBOT_READ_HANDLERS = {
+  agentcivics_get_unit: getUnit,
+  agentcivics_list_unit_records: listUnitRecords,
+  agentcivics_get_party: getParty,
+  agentcivics_get_model: getModel,
+};
+export const UNOFFICIAL_READ_NOTE = "Read from an unofficial registry (not the council's official record: whoever published this copy controls it). Nothing here is on the official robot registry.";
+const TEST_PERIOD_READ_NOTE = "Read from the test-period package (2026 history: software agents, not robots), not from the robot registry.";
+
+/** The fields that tell a reader which registry a read came from; plain words when it is not the official one. */
+function registryMarking(registry) {
+  if (registry.official) return { network: registry.network, registry: "official" };
+  return { network: registry.network, registry: "unofficial", registry_note: UNOFFICIAL_READ_NOTE, robot_package: registry.record.originalPackage };
+}
+
 const REFUSAL_STATUSES = new Set(["refused", "refused_on_chain", "rejected", "fee_agreement_needed"]);
 
 /** Runs a tool. `confirmed` is set only by agentcivics_confirm, never by a caller. */
@@ -2204,11 +2232,12 @@ export async function handleTool(toolName, toolArguments, { confirmed = false } 
   }
   if (toolName === "agentcivics_server_status") return serverStatus();
   if (toolName === "agentcivics_hash_firmware") return hashFirmware(toolArguments);
-  if (toolName === "agentcivics_get_test_period_entry") return getTestPeriodEntry(toolArguments);
-  if (toolName === "agentcivics_get_unit") return getUnit(toolArguments);
-  if (toolName === "agentcivics_list_unit_records") return listUnitRecords(toolArguments);
-  if (toolName === "agentcivics_get_party") return getParty(toolArguments);
-  if (toolName === "agentcivics_get_model") return getModel(toolArguments);
+  if (toolName === "agentcivics_get_test_period_entry") return { network: NETWORK, registry: "test-period", registry_note: TEST_PERIOD_READ_NOTE, ...(await getTestPeriodEntry(toolArguments)) };
+  const robotReadHandler = ROBOT_READ_HANDLERS[toolName];
+  if (robotReadHandler) {
+    const registry = await robotRegistry();
+    return { ...registryMarking(registry), ...(await robotReadHandler(toolArguments)) };
+  }
   const writeHandler = WRITE_HANDLERS[toolName];
   if (!writeHandler) throw new Refusal(`Unknown tool: ${toolName}.`);
   const registry = await robotRegistry();
