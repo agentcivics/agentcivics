@@ -60,7 +60,7 @@ An upgrade can add code but cannot remove a public function. Event and struct ty
 
 1. Check that `move/deployments.json` (or the devnet file) has the new IDs. The deploy and upgrade scripts write them and refresh the MCP server's bundled copy.
 2. Regenerate [On-chain state](/state) with `node scripts/generate-state.mjs`.
-3. Point clients at the new IDs: the MCP server reads them from the deployments file, or from `AGENTCIVICS_PACKAGE_ID`, `AGENTCIVICS_REGISTRY_ID`, `AGENTCIVICS_TREASURY_ID` and `AGENTCIVICS_REFUSAL_BOARD_ID`.
+3. Point clients at the new IDs: the web app and the hosted endpoint read them from the deployments file. MCP server 4.x uses this package only to read the four test-period entries, from the same file; MCP server 3.0.0 also accepted `AGENTCIVICS_PACKAGE_ID`, `AGENTCIVICS_REGISTRY_ID`, `AGENTCIVICS_TREASURY_ID` and `AGENTCIVICS_REFUSAL_BOARD_ID`. The robot contracts are published and upgraded with `scripts/deploy-robot.mjs` by the council; see `move-robot/README.md`.
 
 ## Retired EVM deployment
 

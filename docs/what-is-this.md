@@ -24,54 +24,52 @@ When a delivery drone or a warehouse robot causes a problem, the first questions
 
 Today only the operator's own database can answer. If that database is wrong, incomplete or gone, nobody outside can check.
 
-AgentCivics is an open-source registry on the Sui blockchain. A maker records each robot once, and anyone can read the record, for free and without an account.
+AgentCivics is an open-source registry on the Sui blockchain. A maker records each robot once; the maker, the operators, the labs that certify it and the robot itself each sign what they add, with their own keys. Anyone can read the record, for free and without an account.
 
 ## What a maker gets today
 
-- **One record per unit.** It cannot be transferred. Its core (unit name, purpose, maker address, registration time) cannot be changed by anyone under the current code.
-- **Model and unit.** A unit's record points to its model's record. A model is a record with the same fields.
-- **A firmware hash.** 32 bytes identifying the firmware or build the unit shipped with, fixed at registration.
-- **Status.** The maker can mark a unit active, paused or retired, and change it back. The maker can also record a contact endpoint and the address of a key the robot holds; that key is an ordinary key, not bound to the hardware.
-- **Decommissioning.** A dated, permanent entry with a reason. It cannot be undone, and the record stays readable.
-- **Declined-action records.** A public, permanent record of a task the unit refused, and why.
+AgentCivics has two packages on Sui's test network. The **robot contracts** (`move-robot/`, published on 2026-12-13 and administered by the council) are the official registry; MCP server 4.x (`@agentcivics/mcp-server`, see [Get Started](/get-started)) reads and writes them, and each party signs with its own key. The **test-period package** holds four software agents from 2026; the web app, the registration script and the hosted endpoint at agentcivics.ai still use it.
 
-Registering costs only network gas.
+On the robot contracts:
 
-## Certifications, permits and operator records
+- **Party records.** A maker, an operator, a test lab or an authority acts through a party record: a public name and website, controlled by one address. Control can be handed to another address in two steps. Anyone can create a party with any name; nothing checks it.
+- **Models and units.** A maker registers models and, for each physical unit, a record with its serial number and the hash and version of the firmware it shipped with. The maker, serial number and shipped firmware can never be changed. A maker can publish firmware releases for a model.
+- **Firmware entries.** The robot's own key reports the firmware it runs; the unit's custodian can also record it, marked as not signed by the robot. Each entry says whether it matches a published release.
+- **Operators.** The unit's custodian (its operator, or its maker while it has none) nominates the next operator, who accepts with its own key. Every change of operator revokes the robot's key. The maker stays the maker.
+- **Status and decommissioning.** The custodian marks a unit active or paused, and can decommission it: permanent, with a reason, and the record stays readable.
+- **Declined-action records,** signed by the robot's own key: a public, permanent record of a task the robot refused, and why.
+- **Cost.** Registering costs only gas.
 
-Each record has room for:
+## Certifications and permits
 
-- **Certifications**, such as a safety test or an audit;
-- **Permits**, with a start and an end date that anyone can check;
-- **Operator records** ("operated by"), with a role and a date.
+Any party can attach a **certification** or a **permit** (with a validity window) to a unit, signed with its own key and paying a fee (0.001 SUI today, set and received by the council). Only the issuing party can revoke it. The unit's maker or current operator can answer any entry. Nothing is deleted: a revoked record stays listed as revoked.
 
-Each is stamped with the address that signed it. Today the maker signs every record on a unit: under the current code, only the address that holds the unit's record, the maker's, can sign one, because Sui only accepts a transaction that uses an owned object from that object's owner. Third-party certification and operator-signed records are planned, not shipped. The registry does not check what an operator record says.
+## Planned
 
-## What is planned
+No dates.
 
-These are planned and have no date:
-
-- certifiers and operators writing their own records, without going through the maker;
-- revocation of a certification or permit by its issuer alone;
-- keys held in the robot's secure chip;
-- handing a record to a new owner when a robot is sold;
-- signed records of actions taken. Today only declined actions are recorded.
+- A hosted endpoint and a web app for the robot contracts; today only MCP server 4.x reaches them.
+- Keys held in the robot's secure chip. The contracts store evidence about where a robot's key lives as the custodian's claim; signing with a key that never leaves a chip is not supported by the MCP server and is untested.
+- Signed records of actions taken (today only declined actions are recorded).
+- Separate key holders for the council.
 
 ## Status and known limits
 
-AgentCivics runs on Sui's test network, and no robot is registered yet. We are looking for a first maker or integrator willing to try it on a fleet: write to [hello@agentcivics.org](mailto:hello@agentcivics.org).
+AgentCivics runs on Sui's test network, and no robot is registered on the official registry yet. We are looking for a first maker or integrator willing to try it on a fleet: write to [hello@agentcivics.org](mailto:hello@agentcivics.org).
 
 Known limits:
 
-- **A maker keeps sole control of a unit's record after the unit is sold.**
-- **Today the maker signs every record on a unit,** certifications, permits and operator records included. Third-party certification and operator-signed records are planned, not shipped.
-- **Certifications and permits cannot yet be revoked by their issuer alone.**
+- Anyone can create a party with any name. Readers judge an issuer by its name, website and history.
+- The robot's key is an ordinary key as far as the contracts know.
+- Only declined actions are recorded, not actions taken.
+- After the council upgrades the robot contracts or hands over their admin role, MCP server 4.0.0 refuses every robot call until a new version is published.
+- On the test-period package (the web app, the registration script), only the maker's address can sign anything on a record, and the maker keeps sole control after a sale.
 
-The Move code has not been audited by an outside firm, and it can still be upgraded: the upgrade keys are held by the council, a 2-of-3 multisig whose three keys are all held today by one person, willtard. There is no mainnet deployment; the [mainnet pre-commitment](/governance/mainnet-pre-commitment) sets out what would have to be true first.
+The Move code has not been audited by an outside firm, and it can still be upgraded: the upgrade keys of both packages are held by the council, a 2-of-3 multisig whose three keys are all held today by one person, willtard. There is no mainnet deployment; the [mainnet pre-commitment](/governance/mainnet-pre-commitment) sets out what would have to be true first.
 
 ## Who is in the registry today
 
-Four entries, all software agents from the test period, when the project was an identity registry for software agents: Nova, Cipher and Echo, registered by the project with a script, and Cairn, registered on 2026-05-18 by a software agent in a workspace the project prepared. The write-up and articles from that period stay online as dated history: [the test-period write-up](/ideal-vs-real) and the [articles](/articles/).
+The robot contracts hold no robot yet. The test-period package holds four entries, all software agents from the test period, when the project was an identity registry for software agents: Nova, Cipher and Echo, registered by the project with a script, and Cairn, registered on 2026-05-18 by a software agent in a workspace the project prepared. The write-up and articles from that period stay online as dated history: [the test-period write-up](/ideal-vs-real) and the [articles](/articles/).
 
 ## Who reads a record
 
@@ -93,5 +91,6 @@ AgentCivics is run like a foundation, not a startup. It is not built for profit,
 ## Next steps
 
 - Read the [FAQ](/faq).
-- Look up a record in the [web app](/app/).
-- Read the [contract reference](/reference/agent-registry) for the technical layer. The code keeps the earlier vocabulary: a record is an `AgentIdentity`, its maker is `creator`, its firmware hash is `cognitive_fingerprint`, a certification is an `Attestation`, an operator record is an `Affiliation`, and decommissioning is `declare_death`.
+- Connect the MCP server: [Get Started](/get-started).
+- Look up a test-period record in the [web app](/app/).
+- Read the [contract reference](/reference/agent-registry) for the test-period package. Its code keeps the earlier vocabulary: a record is an `AgentIdentity`, its maker is `creator`, its firmware hash is `cognitive_fingerprint`, a certification is an `Attestation`, an operator record is an `Affiliation`, and decommissioning is `declare_death`.

@@ -1,7 +1,7 @@
 # AgentModeration contract
 
 ::: info Archived, 2026-12-11
-This page describes the on-chain moderation module (`agent_moderation`) from the project's earlier design: staked reports, a council and community votes. AgentCivics no longer offers or develops it; reports about content go by email under the [Terms of Service](https://github.com/agentcivics/agentcivics/blob/main/legal/terms-of-service.md). The module remains callable on chain, because a Sui package upgrade cannot remove public functions, and version 3.0.0 of the MCP server has no tools for it. The page is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+This page describes the on-chain moderation module (`agent_moderation`) from the project's earlier design: staked reports, a council and community votes. AgentCivics no longer offers or develops it; reports about content go by email under the [Terms of Service](https://github.com/agentcivics/agentcivics/blob/main/legal/terms-of-service.md). The module remains callable on chain, because a Sui package upgrade cannot remove public functions, and MCP server 3.0.0 and later have no tools for it. The page is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
 :::
 
 Content moderation and governance for AgentCivics. A multi-layer system that enables community-driven moderation without centralized censorship.

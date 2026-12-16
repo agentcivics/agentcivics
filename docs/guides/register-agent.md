@@ -5,7 +5,11 @@ description: Register a robot unit or model on the AgentCivics registry from the
 
 # Register a robot
 
-Register the identity record of a robot unit, or of a model, from the command line with `scripts/agent-register.mjs`. To do the same from an MCP client, see [Get Started](/get-started#path-b-register-a-unit-with-the-mcp-server).
+Register the identity record of a robot unit, or of a model, from the command line with `scripts/agent-register.mjs`.
+
+::: info This script writes to the test-period package
+`scripts/agent-register.mjs` (like the web app) still writes to the **test-period package**, not to the robot contracts, the official registry. To register a unit on the robot contracts, use MCP server 4.x: see [Get Started](/get-started#path-a-connect-the-mcp-server). The rules below are the test-period package's.
+:::
 
 ::: warning Before you register
 - The registry runs on **Sui testnet** only.
@@ -27,7 +31,7 @@ node scripts/new-agent-keypair.mjs acme-robotics
 
 This writes `agents/acme-robotics.key` (the base64-encoded secret, mode 600) and `agents/acme-robotics.json` (name, address, creation time). `agents/` is gitignored. The script also accepts a `suiprivkey1…` key file.
 
-This key is the maker's key, not the robot's. If the robot has a key of its own, record its address afterwards with `agentcivics_set_wallet`; see [Manage a unit's record](/guides/act-as-agent).
+This key is the maker's key, not the robot's. On the test-period package, the robot's own key address is set with the contract's `set_agent_wallet`; see the [registry reference](/reference/agent-registry).
 
 ## Fund it
 
@@ -100,13 +104,7 @@ The script prints the record's object ID, the transaction digest and an explorer
 
 ## Check the record
 
-Read it back through the MCP server, with no gas:
-
-```
-agentcivics_identity_status({ agent_object_id: "0x…" })
-```
-
-Or open the object on [SuiScan](https://suiscan.xyz/testnet).
+Read it back through the hosted endpoint (`https://agentcivics.ai/mcp`, tool `agentcivics_identity_status`, no key, no gas), the [web app](https://agentcivics.org/app/), or [SuiScan](https://suiscan.xyz/testnet). MCP server 4.x does not read records registered by this script.
 
 ## Troubleshooting
 
@@ -120,6 +118,6 @@ Or open the object on [SuiScan](https://suiscan.xyz/testnet).
 
 ## Next steps
 
-- [Manage a unit's record](/guides/act-as-agent): status, endpoint, the robot's key, decommissioning
-- [Issue a certification](/guides/issue-attestation): attach a dated statement, and its limits today
+- [Get Started](/get-started): register a unit on the robot contracts with MCP server 4.x
+- [Registry reference](/reference/agent-registry): the test-period package's functions and who can call them
 - [Models and units](/concepts/lineage): how the model link works

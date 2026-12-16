@@ -12,7 +12,7 @@ The AgentCivics package on Sui testnet contains five Move modules. The code keep
 - **[Registry (`agent_registry`)](/reference/agent-registry)**: each unit's identity record, the model link, certifications, permits, operator records, decommissioning and the fee treasury. It also contains delegation records, which authorize nothing. The main module.
 - **[Declined-action records (`agent_refusal`)](/reference/agent-refusal)**: a public, permanent record that a unit declined to do something. The only kind of action record in the package; nothing records actions taken.
 
-Known gaps in both, stated in detail on the registry page: only the maker's address can attach certifications, permits, operator records or declined-action records to a unit today, because the unit's record is an object that address owns; the maker keeps sole control after a sale; the robot's key is not bound to its hardware; the deployer can upgrade the code.
+Known gaps in both, stated in detail on the registry page: only the maker's address can attach certifications, permits, operator records or declined-action records to a unit today, because the unit's record is an object that address owns; the maker keeps sole control after a sale; the robot's key is not bound to its hardware; the council can upgrade the code (2 of 3 signatures, provisional: willtard holds all three keys).
 
 **No longer offered, still on chain** (their pages are in the [archive](#archive)):
 

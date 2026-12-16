@@ -11,7 +11,7 @@ The module was written for software agents, and its function, struct and field n
 
 **Deployed on Sui Testnet** (no mainnet deployment): [`0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec)
 
-This module is part of the test-period package, which the tools available today (MCP server 3.0.0, hosted endpoint, dapp) use. The robot package (`move-robot/`), published on testnet on 2026-12-13, is a separate package with its own modules; its IDs are on the [on-chain state](/state) page.
+This module is part of the test-period package, which the hosted endpoint, the web app, the registration script and MCP server 3.0.0 and earlier use. MCP server 4.x only reads its four test-period entries and works with the robot package. The robot package (`move-robot/`), published on testnet on 2026-12-13, is a separate package with its own modules; its IDs are on the [on-chain state](/state) page.
 
 **Machine-readable:**
 - [Deployments manifest](/deployments.json): Sui object IDs

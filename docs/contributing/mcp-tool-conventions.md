@@ -109,7 +109,7 @@ typed error handling.
 
 ## Example: a good description
 
-From `mcp-server/index.mjs` (3.0.0), lightly shortened. The descriptions are built with a small `describe()` helper that joins the labelled sections:
+From `mcp-server/index.mjs` as it was in 3.0.0, lightly shortened (4.0.0 removed this tool; its descriptions follow the same pattern). The descriptions are built with a small `describe()` helper that joins the labelled sections:
 
 ```js
 {
@@ -177,10 +177,10 @@ The category tag at the start of every description is part of the convention. Us
 
 | Tag | Meaning |
 |---|---|
-| `[CORE]` | Creates or changes identity records: `register`, `update_agent`, `set_wallet`, `record_refusal`, `confirm`. |
-| `[READ]` | Read-only lookup or local computation. No signing key needed. No state change. Examples: `read_identity`, `identity_status`, `hash_firmware`. |
-| `[SOCIAL]` | Accepted by the check; no tool in 3.0.0 uses it. |
-| `[ADVANCED]` | Irreversible, high-stakes, or attaches records to a unit. Examples: `declare_death`, `issue_attestation`, `issue_permit`. |
+| `[CORE]` | Creates or changes parties, models and units: `create_party`, `register_unit`, `nominate_operator`, `set_robot_key`, `record_declined_action`, `decommission`, `confirm`. |
+| `[READ]` | Read-only lookup or local computation. No signing key needed. No state change. Examples: `server_status`, `get_unit`, `list_unit_records`, `hash_firmware`. |
+| `[SOCIAL]` | Accepted by the check; no tool in 3.0.0 or 4.0.0 uses it. |
+| `[ADVANCED]` | High-stakes, costs a fee, or attaches records to a unit: `issue_certification`, `issue_permit`, their revocations, `answer_record`, and handing over control of a party. |
 
 A tool can carry only one tag. If two seem to fit, pick the higher-caution one (`[ADVANCED]` over `[CORE]`).
 
