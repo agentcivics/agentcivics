@@ -31,6 +31,10 @@ features:
     details: Sui testnet only. No robot is registered yet. We are looking for a first maker or integrator willing to try it on a fleet.
 ---
 
+::: tip News, 2026-12-16
+[The robot contracts are on Sui testnet, and MCP server 4.0.0 is out](/news/2026-12-16-robot-contracts-mcp-server-4): what exists, how a maker tries it, who signs what, and what is not proven.
+:::
+
 ## Start here
 
 ### I want to understand what this is
