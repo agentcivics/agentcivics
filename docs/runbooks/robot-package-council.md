@@ -356,12 +356,10 @@ request before the next step, rather than holding it uncommitted.
 ### The old package's upgrade key
 
 The old registry package (`move/`, the one that holds the four test-period entries) has its
-own upgrade key, which the deployer holds today. If the same people hold both keys, **keep
-the old package's key out of reach until verify has passed** on the new package: on another
-machine, or at least out of the key directory you use for the council. The two keys look the
-same. The tool refuses to deposit another package's key, but nothing stops a person from
-using the old key by hand. What happens to the old package is a separate decision, with its
-own runbook.
+own upgrade key. The deployer held it until 2026-12-16; since then it is owned by the council's
+address itself, not held inside the robot package's `Config`, so the same 2 of 3 signatures
+upgrade the old package, with [its own steps](./earlier-package-council-handover.md#later-council-actions-on-this-package).
+The two keys look the same. The tool refuses to deposit another package's key into `Config`.
 
 ### Set a fee
 

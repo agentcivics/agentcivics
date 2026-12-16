@@ -571,6 +571,8 @@ There is **no withdrawal function** for the Treasury. The admin can change fees 
 
 **Recommendation:** Add a DAO-governed treasury withdrawal function for mainnet.
 
+> **Note (2026-12-16):** this finding describes the code audited in April 2026. A withdrawal function and a two-step hand-over of the admin role were added on testnet in the package's version 4 on 2026-12-16, and the admin role and the upgrade key were handed to a 2-of-3 multisig council that day (provisional: one person holds its three keys). There is no DAO. See [on-chain state](/state).
+
 ### 12d. Economic Attacks — Solidarity Pool Draining
 
 **Question:** Can someone drain the solidarity pool via basic income claims?

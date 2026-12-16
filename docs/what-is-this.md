@@ -67,7 +67,7 @@ Known limits:
 - **Today the maker signs every record on a unit,** certifications, permits and operator records included. Third-party certification and operator-signed records are planned, not shipped.
 - **Certifications and permits cannot yet be revoked by their issuer alone.**
 
-The Move code has not been audited by an outside firm, and the deployer can still upgrade it. There is no mainnet deployment; the [mainnet pre-commitment](/governance/mainnet-pre-commitment) sets out what would have to be true first.
+The Move code has not been audited by an outside firm, and it can still be upgraded: the upgrade keys are held by the council, a 2-of-3 multisig whose three keys are all held today by one person, willtard. There is no mainnet deployment; the [mainnet pre-commitment](/governance/mainnet-pre-commitment) sets out what would have to be true first.
 
 ## Who is in the registry today
 

@@ -101,7 +101,7 @@ AgentCivics is run like a foundation, not a startup. It is not built for profit,
 - **Sponsored work** — for example, paying for an outside audit
 - **Contributions in kind** — audit time, design work, documentation, attestations from your expertise
 
-There is no on-chain way to donate: the registry's treasury has no withdrawal function, so the fees it collects stay locked.
+The project does not ask for donations on chain. The registry's treasury can be paid out since 2026-12-16, but only by the council, a 2-of-3 multisig whose three keys are all held today by willtard (see the [FAQ](/faq#can-i-shut-it-down)).
 
 We don't accept sponsorships tied to protocol-level privileges. The protocol stays permissionless. Funding doesn't buy influence over the protocol.
 

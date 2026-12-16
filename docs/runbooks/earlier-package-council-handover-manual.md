@@ -1,16 +1,23 @@
 ---
 title: Upgrade the earlier package and hand it to the council (manual fallback)
-description: "Fallback only: the reviewed block-by-block version of the earlier package's hand-over. The owner runs the one-command-per-step page instead."
+description: "Done on testnet on 2026-12-16, with the one-command-per-step page. This is the reviewed block-by-block version of the earlier package's hand-over; its setup block and council actions stay usable."
 ---
 
 # Upgrade the earlier package and hand it to the council (manual fallback)
 
-::: warning Fallback only
-Use [the owner steps](./earlier-package-council-handover.md) instead: one setup block, then one
-command per step. This page is the manual version they replace, kept unchanged so nothing that
-was reviewed is lost. A second worker reviewed it in three passes, the last on commit
-`4948928`. Do not mix the two in one run: both read the same chain, but only this page's blocks
-use its setup block and helpers.
+::: info Done on testnet on 2026-12-16
+The hand-over was run on 2026-12-16 with [the owner steps](./earlier-package-council-handover.md)
+(one command per step), not with this page; the digests are there. **Do not run steps 0 to 6
+again.** The package is at version 4 (`0xbbd850073bfabba142cff16620ec211c379c274c6064b996891ea66b9963e627`),
+and the upgrade key and the treasury admin role belong to the council, `0xeab2e573…105a`, whose
+three keys are held by one person, willtard, while it is provisional.
+
+What stays in use: the [setup block](#setup-in-every-new-terminal) (it now sets `NEW_PACKAGE`
+to the version 4 ID, read from the upgrade key) and [Later: council actions](#later-council-actions-on-this-package).
+`where_am_i` prints `NEXT the hand-over is complete`.
+
+This page is the manual version the owner steps replaced, kept unchanged so nothing that was
+reviewed is lost. A second worker reviewed it in three passes, the last on commit `4948928`.
 :::
 
 This page upgrades the **earlier package** (the test-period package `0xa0c4c393…c9ec`, the one
@@ -136,8 +143,8 @@ load_new_package
 echo setup done
 ```
 
-**Expect:** a line about `NEW_PACKAGE` (before step 1: `NEW_PACKAGE is not set yet: the
-upgrade key is at version 3 …`), then `setup done`, and no other error. If zsh prints
+**Expect:** a line about `NEW_PACKAGE` (since 2026-12-16: `NEW_PACKAGE=0xbbd85007…e627 (the
+upgrade key is at version 4)`, or a higher version after a council upgrade), then `setup done`, and no other error. If zsh prints
 `command not found: mise` or `command not found: node`, or a line starting with `STOP`, stop.
 
 ## If you lost your place
@@ -671,9 +678,9 @@ it.
 
 ### Upgrade the package with the council's key
 
-Check out the reviewed commit to publish in `checkout/`, keeping the `Published.toml` that the
-last upgrade wrote (it must show the latest `published-at` and `version`). An upgrade needs a
-2 SUI budget.
+Check out the reviewed commit to publish in `checkout/`. Its `move/Published.toml` must show the
+latest `published-at` and `version`: on `main` it names version 4 since the record of
+2026-12-16. An upgrade needs a 2 SUI budget.
 
 **Build and check** (sends nothing):
 
@@ -705,7 +712,8 @@ show_upgrade_cap
 **Expect:** `published package: 0x…` with the next version, and the key stays with the council at
 that version. Building the bytes does not update `Published.toml`; after a successful council
 upgrade, the new `published-at` and `version` must be written into it by hand in the follow-up
-pull request.
+pull request, together with `latestUpgrade` in `move/deployments.json`: the drift check
+(`scripts/check-id-drift.mjs`) fails while the two disagree.
 
 ### Gas from a coin instead of the address balance
 
@@ -787,13 +795,17 @@ A reviewer reproduced points 1 to 3 and 6 independently, and also proved on a lo
 that a real `sui client upgrade` (Sui 1.86) rewrites `Published.toml`, while `--dry-run` and
 `--serialize-unsigned-transaction` do not.
 
-**Not proven, and cannot be without a real testnet transaction:**
+**Not proven before the real run, and what the run of 2026-12-16 showed** (it used
+[the owner steps](./earlier-package-council-handover.md#what-was-proven), which run the same
+`sui` commands):
 
-- signing on the owner's machine with the real member key folders and `.mise.toml` (the
-  variable names and the member order were taken from the task, and step 0 checks them);
-- a council-signed transaction on **this** package on testnet: step 3 is the first one;
-- `sui client upgrade` (not `test-upgrade`) built with a multisig sender and executed on
-  testnet. Step 5 simulates it; it has run only on a local network, through `test-upgrade`;
-- how long a transaction paid from the address balance stays valid on testnet (its bytes name
-  an epoch span and a set of allowed validators; on the local network it was signed and sent
-  within the same epoch).
+- signing on the owner's machine with the real member key folders and `.mise.toml`: shown; every
+  check passed and two members signed `accept`;
+- a council-signed transaction on **this** package on testnet: shown; `accept` succeeded with 2 of
+  3 signatures, gas paid from the council's address balance;
+- `sui client upgrade` built with a multisig sender and executed on testnet: **still not
+  proven**. `prove` simulated it (success, version 5); it has run only on a local network,
+  through `test-upgrade`. The deployer's own upgrade (single key) did execute on testnet and
+  rewrote only `Published.toml`;
+- how long a transaction paid from the address balance stays valid on testnet: **still not
+  measured**.

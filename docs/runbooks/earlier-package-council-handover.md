@@ -1,9 +1,32 @@
 ---
 title: Hand the earlier package to the council (owner steps)
-description: "One setup block, then one command per step: upgrade the test-period package on testnet and hand its treasury admin role and its upgrade key to the council."
+description: "Done on testnet on 2026-12-16. One setup block, then one command per step: upgrade the test-period package on testnet and hand its treasury admin role and its upgrade key to the council. Council actions on the package are at the end."
 ---
 
 # Hand the earlier package to the council (owner steps)
+
+::: info Done on testnet on 2026-12-16
+The owner ran the setup block and the six commands on testnet on 2026-12-16, and `prove`
+printed `DONE`. **Do not run them again**: `status` now prints `NEXT: nothing`, and every
+sending command refuses with `ALREADY DONE`.
+
+| Step | Transaction | Signed by | Landed (UTC) |
+|---|---|---|---|
+| `upgrade` | [`FBwYvHYQ…`](https://testnet.suivision.xyz/txblock/FBwYvHYQcbmVFfXGQetEdEk7xDzM5NnvnZueVfaJp8Py) | the deployer | 11:03:32 |
+| `propose` | [`8wbVwSoU…`](https://testnet.suivision.xyz/txblock/8wbVwSoUPDRZJqEtRBvaJH3fxP6Z1gYrvhucJbSr7Aqm) | the deployer | 11:04:15 |
+| `accept` | [`7FfoL1e4…`](https://testnet.suivision.xyz/txblock/7FfoL1e4Jt6KLBU8tFZZkUZHcgYkmfEE8bGXmti5TzCy) | the council (2 of 3) | 11:04:49 |
+| `send-key` | [`2xvUhLrN…`](https://testnet.suivision.xyz/txblock/2xvUhLrNsVW5LJLh8HrEEskuorKetacrCXAn8nU93Fad) | the deployer | 11:05:17 |
+
+The result, read on testnet the same day: the package is at version 4,
+`0xbbd850073bfabba142cff16620ec211c379c274c6064b996891ea66b9963e627` (built from `038199f`,
+checked with `sui client verify-source`); the upgrade key and the treasury admin role belong to
+the council, `0xeab2e573…105a`; the treasury holds 0 SUI. The council is provisional: its three
+keys are held by one person, willtard. All six proofs of `prove` passed (listed under
+[What was proven](#what-was-proven)). The records are `move/deployments.json`,
+`move/Published.toml` and [On-chain state](/state).
+
+What is still to use on this page: [Later: council actions](#later-council-actions-on-this-package).
+:::
 
 This upgrades the **earlier package** (the test-period package `0xa0c4c393…c9ec`, which MCP
 server 3.0.0, the hosted endpoint and the dapp still call) on **testnet** to the code on `main`,
@@ -286,9 +309,9 @@ it.
 
 ### Upgrade the package with the council's key
 
-Check out the reviewed commit to publish in `checkout/`, keeping the `Published.toml` that the
-last upgrade wrote (it must show the latest `published-at` and `version`). An upgrade needs a
-2 SUI budget.
+Check out the reviewed commit to publish in `checkout/`. Its `move/Published.toml` must show the
+latest `published-at` and `version`: on `main` it names version 4 since the record of
+2026-12-16. An upgrade needs a 2 SUI budget.
 
 **Build and check** (sends nothing):
 
@@ -320,7 +343,8 @@ show_upgrade_cap
 **Expect:** `published package: 0x…` with the next version, and the key stays with the council at
 that version. Building the bytes does not update `Published.toml`; after a successful council
 upgrade, the new `published-at` and `version` must be written into it by hand in the follow-up
-pull request.
+pull request, together with `latestUpgrade` in `move/deployments.json`: the drift check
+(`scripts/check-id-drift.mjs`) fails while the two disagree.
 
 ### Gas from a coin instead of the address balance
 
@@ -354,9 +378,23 @@ simulated as `0x358b0ce1…cfeab`, succeeds, gives version 4 and publishes exact
 modules, both from the checkout and from a copy of the proven tree outside it (as `prove` does);
 and the setup block, as written above, finds the reviewed commands at the commit it was run on.
 
-**Not proven, and cannot be without the real run:** the owner's real key folders and
-`.mise.toml`; the first council-signed transaction on this package on testnet (`accept`); a real
-`sui client upgrade` executed on testnet (only its dry run, and `test-upgrade` on a local
-network); whether that real upgrade rewrites `Published.toml` as expected or also changes
-`Move.lock` (the commands report it and carry on either way); how long a transaction paid from
-the address balance stays valid on testnet.
+**Shown by the real run on 2026-12-16** (before it, these could not be proven):
+
+- the owner's real key folders and `.mise.toml` passed every check of the commands;
+- the first council-signed transaction on this package on testnet, `accept`, succeeded with two
+  of the three signatures, its gas paid from the council's address balance (the transaction
+  names no gas coin);
+- a real `sui client upgrade` executed on testnet and published version 4. It rewrote only
+  `move/Published.toml` in the checkout, as expected (`localMoveFiles: "as expected"` in the
+  record, no `WARN`); `Move.lock` did not change;
+- the six proofs of `prove`, as dry runs on testnet after the hand-over: the deployer's
+  withdrawal and fee changes (through the version 4 and the version 3 ID) abort with 22; the
+  council's fee change succeeds; the deployer's upgrade is refused because the key is the
+  council's; the council's upgrade of the same code succeeds as version 5;
+- the version 4 code on chain is what `038199f` builds: `sui client verify-source` (Sui 1.86.0,
+  read only) passed on a copy of that tree with the new `Published.toml`, and failed when one
+  constant in `agent_registry` was changed.
+
+**Still not proven:** a council upgrade or withdrawal executed on testnet (only simulated, and
+the treasury holds 0 SUI); how long a transaction paid from the address balance stays valid on
+testnet (not measured).

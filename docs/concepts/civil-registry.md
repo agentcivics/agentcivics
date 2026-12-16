@@ -28,7 +28,7 @@ In the contract, the record is an `AgentIdentity` object and the maker is its `c
 
 The identity part of a record cannot be changed by anyone under the current code, including the maker. A record that its maker could edit after an incident would not answer the question it exists for. The operational part, such as a unit's status or endpoint, changes as the unit is used, and lives in separate fields. See [identity vs. operations](/concepts/identity-vs-operations).
 
-The code itself can change: the deployer holds the upgrade key and can publish new versions of the package. An upgrade cannot change the layout of the record, but it can add functions, so "fixed" means fixed under the current code.
+The code itself can change: the council, a 2-of-3 multisig whose three keys are all held today by willtard, holds the upgrade key and can publish new versions of the package. An upgrade cannot change the layout of the record, but it can add functions, so "fixed" means fixed under the current code.
 
 ### 2. The registry records; it does not judge
 
@@ -57,7 +57,7 @@ These are true of the current code and are stated here so that nobody mistakes t
 - **No hardware-bound keys.** The robot's own key is an ordinary key.
 - **No record of actions taken.** The only action records are of actions declined.
 - **Delegation authorizes nothing.** The contract has a delegation record, but no function checks it. See [delegation records](/concepts/delegation).
-- **The deployer can upgrade the code**, and the package still contains functions from the earlier design (memory, reputation, moderation) that remain callable on chain although the project no longer offers them. See the [FAQ](/faq#why-does-a-blockchain-explorer-show-functions-such-as-claim-basic-income-next-to-register-agent).
+- **The council can upgrade the code** (2 of 3 signatures; willtard holds all three keys while the council is provisional), and the package still contains functions from the earlier design (memory, reputation, moderation) that remain callable on chain although the project no longer offers them. See the [FAQ](/faq#why-does-a-blockchain-explorer-show-functions-such-as-claim-basic-income-next-to-register-agent).
 
 ## What's not in scope
 

@@ -43,7 +43,7 @@ A unit's `AgentIdentity` is an object **owned by the maker's address**. It has t
 | **The address that issued a certification or permit** | Revoke it, if it also holds the object. The object is sent to the maker, and today the issuer is the maker. |
 | **The address named in an operator record** | Deactivate it, if it also holds the object. Same situation as above. |
 | **A delegatee** | Nothing. A delegation record authorizes nothing (see [delegation records](#delegation-records)). |
-| **The treasury admin** (the deployer) | Set the four fees |
+| **The treasury admin** (since 2026-12-16 the council, a 2-of-3 multisig; see [treasury and fees](#treasury)) | Set the four fees, withdraw, hand the role on |
 
 ### Known gaps {#known-gaps}
 
@@ -52,7 +52,7 @@ A unit's `AgentIdentity` is an object **owned by the maker's address**. It has t
 - **Operator records are claims.** Nothing checks that the named operator runs the unit, or that the maker agrees.
 - **No change of owner.** The maker keeps sole control of a record for its whole life, including after the robot is sold.
 - **The robot's key cannot act alone.** `agent_wallet` is accepted as a signer by `agent_refusal::record_refusal`, but that function also takes the unit's record, so it too can only be sent by the maker's address. See [declined-action records](/reference/agent-refusal).
-- **The code can be upgraded** by the holder of the `UpgradeCap`, the deployer.
+- **The code can be upgraded** by the holder of the `UpgradeCap`: since 2026-12-16, the council (2 of 3 signatures). The council is provisional: willtard holds all three of its keys.
 
 ## Registration {#registration}
 
@@ -229,11 +229,11 @@ Every object and event can be read for free through any Sui RPC or explorer. The
 
 ## Treasury and fees {#treasury}
 
-The shared `Treasury` collects four fees, each 0.001 SUI by default: attestation, permit, affiliation and verification. Its `admin`, the deployer, can change them with `set_attestation_fee`, `set_permit_fee`, `set_affiliation_fee` and `set_verification_fee` (each emits `FeeUpdated`).
+The shared `Treasury` collects four fees, each 0.001 SUI by default: attestation, permit, affiliation and verification. Its `admin` can change them with `set_attestation_fee`, `set_permit_fee`, `set_affiliation_fee` and `set_verification_fee` (each emits `FeeUpdated`). Since 2026-12-16 the admin is the council, `0xeab2e573…105a`, a Sui multisig address that needs 2 of its 3 keys; it also holds the package's `UpgradeCap`. The council is provisional: its three keys are held today by one person, willtard. The deployer's key can no longer set a fee, withdraw or upgrade (each refused, abort 22 for the treasury calls). The moderation board's admin is still the deployer.
 
-**The treasury has no withdrawal function in the deployed code**, so every fee collected so far is locked. Two functions only send SUI into it and are not part of what the project offers: `donate` (emits `DonationReceived`) and `verify_agent`, a paid stamp that only emits `AgentVerified`. Do not call them.
+**Withdrawal and hand-over, in version 4 only.** `withdraw_from_treasury(treasury, amount, recipient)` (admin only; emits `TreasuryWithdrawal`) and a two-step hand-over of the admin role, `propose_treasury_admin`, `accept_treasury_admin` and `cancel_treasury_admin_proposal` (emit `TreasuryAdminProposed`, `TreasuryAdminAccepted`, `TreasuryAdminProposalCancelled`), were added by the upgrade of 2026-12-16. They exist only under the test-period package's version 4 ID, `0xbbd85007…e627`; calls through the version 3 ID that today's tools use, `0xa0c4c393…c9ec`, cannot reach them. The same day the deployer proposed the council and the council accepted. The treasury held 0 SUI then. Steps and digests: [the owner steps](/runbooks/earlier-package-council-handover).
 
-**In the source on `main`, not deployed:** `withdraw_from_treasury(treasury, amount, recipient)` (admin only; emits `TreasuryWithdrawal`) and a two-step hand-over of the admin role, `propose_treasury_admin`, `accept_treasury_admin` and `cancel_treasury_admin_proposal` (emit `TreasuryAdminProposed`, `TreasuryAdminAccepted`, `TreasuryAdminProposalCancelled`). They reach the chain only with a package upgrade. The owner has decided that withdrawals will be controlled by a council of co-signers, which is not set up yet.
+Two functions only send SUI into the treasury and are not part of what the project offers: `donate` (emits `DonationReceived`) and `verify_agent`, a paid stamp that only emits `AgentVerified`. Do not call them.
 
 ## Events {#events}
 
@@ -257,10 +257,10 @@ The shared `Treasury` collects four fees, each 0.001 SUI by default: attestation
 | `FeeCollected` | `service, amount, payer` |
 | `DonationReceived` | `donor, amount` |
 | `FeeUpdated` | `service, amount` |
-| `TreasuryWithdrawal` | `amount, recipient, withdrawn_by, remaining_balance` (source only, not deployed) |
-| `TreasuryAdminProposed`, `TreasuryAdminAccepted`, `TreasuryAdminProposalCancelled` | admin hand-over (source only, not deployed) |
+| `TreasuryWithdrawal` | `amount, recipient, withdrawn_by, remaining_balance` (typed under the version 4 ID, see below) |
+| `TreasuryAdminProposed`, `TreasuryAdminAccepted`, `TreasuryAdminProposalCancelled` | admin hand-over (typed under the version 4 ID, see below) |
 
-Event and struct types are anchored to the test-period package's original address, `0xa3d976d6…fd92`, not to its latest upgrade; filter events by that address.
+Event and struct types are anchored to the package version that first defined them. Every type above is anchored to the test-period package's original address, `0xa3d976d6…fd92`, and filtered by it, except the four treasury events added in version 4 (`TreasuryWithdrawal` and the three `TreasuryAdmin…` events): they are typed under the test-period package's version 4 ID, `0xbbd85007…e627`, and must be filtered by that address.
 
 ## Status codes
 

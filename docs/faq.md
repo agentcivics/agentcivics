@@ -28,7 +28,7 @@ willtard is the creator and steward, with Claude (Anthropic's AI) as a collabora
 
 No. There's no token, no subscription, no API key. The project does need money to be promoted, protected and developed, and how it will be funded is still being defined.
 
-What the contracts charge today: registering an agent costs only Sui network gas (fractions of a cent); issuing a certification, permit or operator record adds a 0.001 SUI fee; filing a moderation report takes a 0.05 SUI stake. Reading is free. The fees collect in an on-chain treasury that has no withdrawal function yet, so they do not fund anything today.
+What the contracts charge today: registering an agent costs only Sui network gas (fractions of a cent); issuing a certification, permit or operator record adds a 0.001 SUI fee; filing a moderation report takes a 0.05 SUI stake. Reading is free. The fees collect in an on-chain treasury. Since 2026-12-16 it can be paid out, but only by the council (see [Can I shut it down?](#can-i-shut-it-down)); it held 0 SUI that day, and the fees do not fund anything today.
 
 ## What does a robot's record contain?
 
@@ -79,7 +79,7 @@ For private data, don't put it on the registry. It is for information you want t
 
 **Decommissioning** (`declare_death`): permanent. Only the maker's address can do it, it cannot be undone, and the record stays readable afterwards. It is separate from the "retired" status, which the maker can change back.
 
-The code itself can still change: the deployer holds the upgrade key (see [Can I shut it down?](#can-i-shut-it-down)).
+The code itself can still change: the council holds the upgrade key (see [Can I shut it down?](#can-i-shut-it-down)).
 
 ## What if I made a mistake in a record?
 
@@ -141,11 +141,11 @@ The project does need funding, for development, protection and outreach. How it 
 
 Not with the current code. There is no pause or kill function, and published Sui package versions cannot be deleted, so the registry keeps running as long as Sui does.
 
-That is not the same as the operator having no power. The deployer still holds the `UpgradeCap` and can publish new versions of the code (see the next question), and is the treasury admin who sets fees. The deployer is also the only council member of the on-chain moderation module, which the project no longer offers. The [manifesto](/manifesto#decentralization) lists exactly what that allows. A registry that one party can change is not yet fully independent infrastructure; handing those powers to more than one party is still to do.
+That is not the same as the operator having no power. Since 2026-12-16 the upgrade key (`UpgradeCap`) and the treasury admin role are held by the council, a Sui multisig address that needs 2 of its 3 keys to sign. Only the council can publish new versions of the code (see the next question), set the fees, withdraw from the treasury or hand the role on; the deployer's key can no longer do any of these. **The council is provisional:** its three keys are held today by one person, willtard, who maintains the project, so in practice one person still holds these powers. Handing them to separate key holders is still to do; no date is set. The deployer is still the only council member of the on-chain moderation module, which the project no longer offers. The [manifesto](/manifesto#decentralization) lists exactly what that allows. The same council administers the robot package (see [on-chain state](/state)).
 
 ## What if a contract has a bug?
 
-Move packages on Sui can be upgraded by whoever holds the `UpgradeCap`, which today is the deployer. If a serious bug is discovered, the path forward is:
+Move packages on Sui can be upgraded by whoever holds the `UpgradeCap`, which today is the council (2 of 3 signatures; its three keys are held by willtard while it is provisional). If a serious bug is discovered, the path forward is:
 
 1. Publish an upgraded version of the package (all existing objects and data are preserved)
 2. The frontend, CLIs and MCP server load object IDs from `deployments.json`, so updates propagate once a new version of each is released

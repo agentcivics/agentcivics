@@ -10,7 +10,7 @@ AgentCivics runs on Sui testnet only. **The Sui contracts have had no outside au
 - **Non-transferable records**: `AgentIdentity` has only the `key` ability and the package has no function that transfers it. Move's linear types prevent duplication.
 - **No integer overflow**: Move aborts on overflow and underflow.
 - **Owner-only use of a record**: a unit's record is owned by its maker's address, and Sui accepts an owned object in a transaction only when its owner signs. This is also why, today, nobody but the maker can attach anything to a unit (see [who can sign what](/reference/agent-registry#access-control)).
-- **The code can be upgraded** by the holder of the `UpgradeCap`, the deployer.
+- **The code can be upgraded** by the holder of the `UpgradeCap`: since 2026-12-16, the council, a 2-of-3 multisig whose three keys are all held today by willtard. The deployer's key can no longer upgrade.
 
 ### MCP server security (4 layers)
 
