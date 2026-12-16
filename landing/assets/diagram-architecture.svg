@@ -27,47 +27,47 @@
   <!-- Maker -->
   <rect x="40" y="200" width="210" height="130" rx="12" fill="url(#cardBg)" stroke="#f59e0b" stroke-opacity="0.6"/>
   <text x="60" y="232" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="17" fill="#f59e0b">Maker</text>
-  <text x="60" y="258" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Registers each model</text>
-  <text x="60" y="277" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">and unit, keeps status</text>
-  <text x="60" y="296" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">current, decommissions.</text>
+  <text x="60" y="258" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Registers its models</text>
+  <text x="60" y="277" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">and units, publishes</text>
+  <text x="60" y="296" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">firmware releases.</text>
   <path d="M 252 265 L 328 265" stroke="#f59e0b" stroke-width="2" fill="none" marker-end="url(#arrowGold)"/>
 
   <!-- The record -->
   <rect x="335" y="80" width="330" height="370" rx="14" fill="url(#recordBg)" stroke="#f59e0b" stroke-opacity="0.65"/>
   <text x="357" y="114" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="18" fill="#e2e8f0">Identity record</text>
-  <text x="357" y="136" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">One per unit. Cannot be transferred.</text>
+  <text x="357" y="136" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#94a3b8">One per unit. Never sold on.</text>
 
   <text x="357" y="170" font-family="'SF Mono', monospace" font-size="10" fill="#f59e0b" letter-spacing="2">FIXED AT REGISTRATION</text>
-  <text x="357" y="192" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Unit name, purpose</text>
-  <text x="357" y="211" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Maker address, registration time</text>
+  <text x="357" y="192" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Maker, serial number</text>
+  <text x="357" y="211" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Registration time</text>
   <text x="357" y="230" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Model it belongs to</text>
-  <text x="357" y="249" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Firmware hash (32 bytes)</text>
+  <text x="357" y="249" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Shipped firmware hash</text>
 
-  <text x="357" y="284" font-family="'SF Mono', monospace" font-size="10" fill="#818cf8" letter-spacing="2">KEPT CURRENT BY THE MAKER</text>
-  <text x="357" y="306" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Status: active, paused, retired</text>
-  <text x="357" y="325" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Endpoint, robot key address</text>
+  <text x="357" y="284" font-family="'SF Mono', monospace" font-size="10" fill="#818cf8" letter-spacing="2">KEPT BY THE CUSTODIAN</text>
+  <text x="357" y="306" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Status: active, paused</text>
+  <text x="357" y="325" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Robot key, firmware entries</text>
 
   <text x="357" y="360" font-family="'SF Mono', monospace" font-size="10" fill="#a855f7" letter-spacing="2">ATTACHED</text>
   <text x="357" y="382" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Certifications, permits</text>
-  <text x="357" y="401" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Operator records, declined actions</text>
+  <text x="357" y="401" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#cbd5e1">Operator terms, declined actions</text>
   <text x="357" y="428" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#f43f5e">Decommissioning: permanent</text>
 
   <!-- Certifier (planned direct submission) -->
   <rect x="750" y="110" width="210" height="130" rx="12" fill="url(#cardBg)" stroke="#a855f7" stroke-opacity="0.55" stroke-dasharray="6 5"/>
   <text x="770" y="142" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="17" fill="#c084fc">Certifier</text>
-  <text x="770" y="168" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Certifications, permits.</text>
-  <text x="770" y="190" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Today the maker's address</text>
-  <text x="770" y="207" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">signs them. Planned:</text>
-  <text x="770" y="224" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">third-party certification.</text>
+  <text x="770" y="168" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Certifications, permits,</text>
+  <text x="770" y="190" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">signed with its own key,</text>
+  <text x="770" y="207" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">paying a fee. Only it</text>
+  <text x="770" y="224" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">can revoke them.</text>
   <path d="M 748 175 L 672 200" stroke="#64748b" stroke-width="2" stroke-dasharray="5 5" fill="none" marker-end="url(#arrowDim)"/>
 
   <!-- Operator (planned direct submission) -->
   <rect x="750" y="290" width="210" height="130" rx="12" fill="url(#cardBg)" stroke="#6366f1" stroke-opacity="0.55" stroke-dasharray="6 5"/>
   <text x="770" y="322" font-family="'DejaVu Sans', sans-serif" font-weight="bold" font-size="17" fill="#818cf8">Operator</text>
-  <text x="770" y="348" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">"Operated by" record:</text>
-  <text x="770" y="367" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">a claim, not checked.</text>
-  <text x="770" y="390" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">Today the maker's address</text>
-  <text x="770" y="407" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">signs it; operator: planned.</text>
+  <text x="770" y="348" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Accepts the unit with</text>
+  <text x="770" y="367" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">its own key; then keeps</text>
+  <text x="770" y="390" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">status, robot key and</text>
+  <text x="770" y="407" font-family="'DejaVu Sans', sans-serif" font-size="12" fill="#64748b">firmware current.</text>
   <path d="M 748 355 L 672 330" stroke="#64748b" stroke-width="2" stroke-dasharray="5 5" fill="none" marker-end="url(#arrowDim)"/>
 
   <!-- Readers -->

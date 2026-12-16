@@ -20,9 +20,9 @@
  *               committed unchanged. This script never rewrites it.
  *   test-period, historical
  *               The earlier package that holds the four test-period entries.
- *               Truth: move/deployments.json. The tools people use today
- *               (the MCP server, the hosted endpoint, the dapp and the
- *               monitoring page) still run on it, so their wiring must keep
+ *               Truth: move/deployments.json. The hosted endpoint, the
+ *               dapp and the monitoring page still call it, and the MCP
+ *               server bundles it to read the four entries, so their wiring must keep
  *               matching it exactly (the checks at the bottom). In prose, a
  *               surface may cite these IDs as history, but a line that names
  *               one of them may not call it "current", "canonical" or

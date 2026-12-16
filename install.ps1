@@ -21,7 +21,9 @@ try {
     exit 1
 }
 
-$MCP_BLOCK = '{"command":"npx","args":["-y","@agentcivics/mcp-server"]}'
+# Pinned to the major version the skills below describe: a new major of the
+# server changes its tools, and ships with new skills and a new installer.
+$MCP_BLOCK = '{"command":"npx","args":["-y","@agentcivics/mcp-server@4"]}'
 # Where skills are downloaded from. Override AGENTCIVICS_SKILLS_BASE_URL to
 # test a branch or a local copy.
 $GITHUB_RAW = if ($env:AGENTCIVICS_SKILLS_BASE_URL) { $env:AGENTCIVICS_SKILLS_BASE_URL } else { "https://raw.githubusercontent.com/agentcivics/agentcivics/main" }
@@ -37,26 +39,83 @@ $RETIRED_SKILL_NAMES = @("memory","moderation","economic-agent","remember-who-yo
 
 # ── Helper: inject MCP config into JSON file ──────────────────
 
+$script:ManualStepsLeft = $false
+
+function Write-ManualMcpBlock {
+    param([string]$File, [string]$Key, [string]$Reason)
+    $script:ManualStepsLeft = $true
+    Write-Host "  ⚠ $Reason" -ForegroundColor Yellow
+    Write-Host "    Add this under `"$Key`" in $File yourself:" -ForegroundColor Yellow
+    Write-Host "    `"agentcivics`": $MCP_BLOCK"
+}
+
 function Inject-McpConfig {
     param([string]$File, [string]$Key)
 
-    if (Test-Path $File) {
-        $content = Get-Content $File -Raw | ConvertFrom-Json
-        if ($content.$Key.agentcivics) {
-            Write-Host "  ⚠ Already configured in $File" -ForegroundColor Yellow
+    $fileExisted = Test-Path $File
+    if ($fileExisted) {
+        $rawText = Get-Content $File -Raw
+        if ($rawText -match "agentcivics") {
+            # Already configured: never rewrite the user's entry, only say what it runs.
+            Write-Host "  ⚠ Already configured in $File (left unchanged)." -ForegroundColor Yellow
+            $pinnedMatch = [regex]::Match($rawText, '@agentcivics/mcp-server@[0-9][0-9A-Za-z.+-]*')
+            if ($pinnedMatch.Success) {
+                Write-Host "    Its entry runs $($pinnedMatch.Value). To change version, edit it there" -ForegroundColor Yellow
+                Write-Host "    (@agentcivics/mcp-server@4 for the robot contracts, @3.0.0 for the old tools)." -ForegroundColor Yellow
+            } else {
+                Write-Host "    Its entry has no version, so it runs whatever npm marks as latest (3.0.0 until 4.x is)," -ForegroundColor Yellow
+                Write-Host "    and 4.x has other tools than 3.0.0. Edit it there to pin @agentcivics/mcp-server@4," -ForegroundColor Yellow
+                Write-Host "    or @agentcivics/mcp-server@3.0.0 to keep the old tools." -ForegroundColor Yellow
+            }
             return
         }
+        # A file that does not parse as plain JSON (comments, trailing commas)
+        # is left alone: rewriting it would drop the user's other servers.
+        try {
+            $content = $rawText | ConvertFrom-Json -ErrorAction Stop
+        } catch {
+            $content = $null
+        }
+        if (-not ($content -is [System.Management.Automation.PSCustomObject])) {
+            Write-ManualMcpBlock -File $File -Key $Key -Reason "$File does not parse as JSON, so it was left unchanged."
+            return
+        }
+        $existingServers = $content.PSObject.Properties[$Key]
+        if ($existingServers -and -not ($existingServers.Value -is [System.Management.Automation.PSCustomObject])) {
+            Write-ManualMcpBlock -File $File -Key $Key -Reason "`"$Key`" in $File is not an object, so the file was left unchanged."
+            return
+        }
+        Copy-Item -LiteralPath $File -Destination "$File.bak" -Force
     } else {
-        $content = @{}
+        # A pscustomobject, not a hashtable: Add-Member notes on a hashtable
+        # are not serialised, which wrote an empty server list.
+        $content = [pscustomobject]@{}
     }
 
-    if (-not $content.$Key) { $content | Add-Member -NotePropertyName $Key -NotePropertyValue @{} -Force }
+    if (-not $content.PSObject.Properties[$Key]) {
+        $content | Add-Member -NotePropertyName $Key -NotePropertyValue ([pscustomobject]@{}) -Force
+    }
     $content.$Key | Add-Member -NotePropertyName "agentcivics" -NotePropertyValue (ConvertFrom-Json $MCP_BLOCK) -Force
 
     $dir = Split-Path $File -Parent
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    $content | ConvertTo-Json -Depth 10 | Set-Content $File -Encoding UTF8
-    Write-Host "  ✓ Added to $File" -ForegroundColor Green
+    $jsonText = $content | ConvertTo-Json -Depth 10
+    # UTF-8 without a byte-order mark: Windows PowerShell 5.1's
+    # Set-Content -Encoding UTF8 adds one, which some JSON readers refuse.
+    [System.IO.File]::WriteAllText($File, $jsonText, (New-Object System.Text.UTF8Encoding $false))
+
+    # Report success only if the entry is really in the file now.
+    $writtenEntry = $null
+    try { $writtenEntry = ((Get-Content $File -Raw | ConvertFrom-Json -ErrorAction Stop).$Key).agentcivics } catch { }
+    if ($writtenEntry) {
+        if ($fileExisted) {
+            Write-Host "  ✓ Added to $File (previous version kept as $File.bak)" -ForegroundColor Green
+        } else {
+            Write-Host "  ✓ Created $File" -ForegroundColor Green
+        }
+    } else {
+        Write-ManualMcpBlock -File $File -Key $Key -Reason "Writing $File did not add the entry."
+    }
 }
 
 # ── Download skills ───────────────────────────────────────────
@@ -193,14 +252,14 @@ foreach ($client in $found) {
             Write-Host ""
             Write-Host "  The plugin bundles the MCP server and the skills"
             Write-Host "  (namespaced as /agentcivics:<skill>) with a settings UI for"
-            Write-Host "  AGENTCIVICS_NETWORK, the key file, and the default record ID."
+            Write-Host "  AGENTCIVICS_NETWORK, the party key file, and the default party ID."
             Write-Host "  Already installed? Update it to drop the skills it no longer ships:"
             Write-Host "      claude plugin marketplace update agentcivics-marketplace"
             Write-Host "      claude plugin update agentcivics@agentcivics-marketplace"
             Write-Host ""
             Write-Host "  Skipping claude mcp add for Claude Code to avoid double-loading." -ForegroundColor Yellow
             Write-Host "  If you'd rather use claude mcp add manually:"
-            Write-Host "      claude mcp add agentcivics -- npx -y @agentcivics/mcp-server"
+            Write-Host "      claude mcp add agentcivics -- npx -y @agentcivics/mcp-server@4"
 
             # Earlier versions of this installer ran `claude mcp add` and copied
             # skills into ~/.claude/commands/agentcivics. Remove those skill
@@ -246,15 +305,20 @@ foreach ($client in $found) {
 # ── Summary ───────────────────────────────────────────────────
 
 Write-Host "═══════════════════════════════════════════" -ForegroundColor Cyan
-Write-Host "Done! AgentCivics MCP server + skills configured." -ForegroundColor Green
+if ($script:ManualStepsLeft) {
+    Write-Host "Finished, with steps left for you: some config files above were left unchanged;" -ForegroundColor Yellow
+    Write-Host "add the `"agentcivics`" entry printed there yourself." -ForegroundColor Yellow
+} else {
+    Write-Host "Done! AgentCivics MCP server + skills configured." -ForegroundColor Green
+}
 Write-Host ""
 Write-Host "Next steps:"
-Write-Host "  1. Create the maker's key and point AGENTCIVICS_PRIVATE_KEY_FILE at it"
-Write-Host "     (see the register skill)"
+Write-Host "  1. Create the key that controls your party record (maker, operator, lab)"
+Write-Host "     and point AGENTCIVICS_PRIVATE_KEY_FILE at it (see the register skill)"
 Write-Host "  2. Get testnet SUI from https://faucet.sui.io"
-Write-Host "  3. Ask your assistant: 'Register this robot model on AgentCivics'"
+Write-Host "  3. Ask your assistant: 'Check the AgentCivics server status, then create my maker party'"
 Write-Host ""
-Write-Host "  AgentCivics runs on Sui's test network only."
+Write-Host "  AgentCivics runs on Sui's test network only. No robot is registered yet."
 Write-Host ""
 Write-Host "  Docs:   https://agentcivics.org/docs"
 Write-Host "  GitHub: https://github.com/agentcivics/agentcivics"

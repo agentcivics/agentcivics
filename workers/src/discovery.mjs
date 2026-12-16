@@ -38,10 +38,13 @@ export const PITCH =
 
 const STATUS_AS_OF = 'December 2026';
 const STATUS_SENTENCE =
-  'It runs on the Sui test network only. No robot is registered yet: the records in the registry today are software agents from the project\'s test period.';
+  'It runs on the Sui test network only. No robot is registered yet: the records this endpoint serves are software agents from the project\'s test period, on the test-period package.';
+
+const ROBOT_CONTRACTS_SENTENCE =
+  'The robot contracts, published on testnet on 2026-12-13 and administered by the council, are a separate package where makers, operators, certifiers and the robot\'s own key each sign with their own key; no robot is registered on them yet. This endpoint does not read them: the local MCP server, @agentcivics/mcp-server 4.0.0 and later, reads and writes them.';
 
 const OWNERSHIP_SENTENCE =
-  'Only the maker\'s address can sign a transaction that uses a unit\'s identity record, because the record is an object the maker\'s address owns. So today a certifier cannot issue a certification or permit alone, an operator cannot attach an operator record alone, and the robot\'s own key cannot record a declined action alone. Letting third parties issue records directly is planned, not shipped.';
+  'On the test-period package this endpoint serves, only the maker\'s address can sign a transaction that uses a unit\'s identity record, because the record is an object the maker\'s address owns. So on this package a certifier cannot issue a certification or permit alone, an operator cannot attach an operator record alone, and the robot\'s own key cannot record a declined action alone. The robot contracts let each of them sign with its own key.';
 
 const KNOWN_GAPS = [
   OWNERSHIP_SENTENCE,
@@ -49,7 +52,7 @@ const KNOWN_GAPS = [
   'If a robot is sold, its maker keeps sole control of its record. There is no change of owner.',
   'The robot\'s key is an ordinary key. Keys bound to the robot\'s hardware are not supported.',
   'The registry can hold a record of an action a robot declined. It holds no record of actions taken.',
-  'The deployer can still upgrade the contract code.',
+  'The council, a 2-of-3 multisig, can still upgrade the contract code of both packages. It is provisional: its three keys are all held today by one person, willtard.',
   'Functions from the earlier software-agent design remain deployed and callable on chain. The project no longer offers or develops them, and this endpoint does not serve or sponsor them.',
 ];
 
@@ -138,6 +141,7 @@ function renderLandingPage(deployment, origin) {
 
 <h2>Where it stands (${STATUS_AS_OF})</h2>
 <p>${escapeHtml(STATUS_SENTENCE)}</p>
+<p>${escapeHtml(ROBOT_CONTRACTS_SENTENCE)}</p>
 <p>
   A maker registers a unit by creating its identity record. The record's core — unit name, purpose, maker address, a 32-byte firmware hash and the registration time — cannot be changed by anyone under the current code, and the record cannot be transferred. A unit can point to a model record. Certifications and dated permits carry the issuer's address. Decommissioning is permanent. Anyone can read every record for free.
 </p>
@@ -147,8 +151,8 @@ function renderLandingPage(deployment, origin) {
 ${gapItems}
 </ul>
 
-<h2>Read the registry</h2>
-<p>This domain serves a read-only MCP endpoint. Nothing to install, no key needed.</p>
+<h2>Read the test-period package</h2>
+<p>This domain serves a read-only MCP endpoint for the test-period package. Nothing to install, no key needed.</p>
 <ul>
   <li><a href="${origin}/mcp"><code>${origin}/mcp</code></a> — MCP over HTTP (JSON-RPC, POST). Tools:
   <ul>
@@ -166,9 +170,9 @@ ${toolItems}
   }
 }</pre>
 
-<h2>Write to the registry</h2>
+<h2>Write</h2>
 <p>
-  Registering a unit and adding records happens with the maker's own key, through the npm package <code>@agentcivics/mcp-server</code> or any Sui client. <a href="${origin}/sponsor"><code>${origin}/sponsor</code></a> can pay the gas for these calls: ${sponsorItems}. It pays gas only; the maker's address still signs. Limit: a few sponsored transactions per IP address per day.
+  On the robot contracts, each party writes with its own key through <code>@agentcivics/mcp-server</code> 4.0.0 or later, run locally. On the test-period package, registering a unit and adding records happens with the maker's own key, through any Sui client or <code>@agentcivics/mcp-server@3.0.0</code> (pin that version). <a href="${origin}/sponsor"><code>${origin}/sponsor</code></a> can pay the gas for these calls: ${sponsorItems}. It pays gas only; the maker's address still signs. Limit: a few sponsored transactions per IP address per day.
 </p>
 
 <h2>Current on-chain state (testnet)</h2>
@@ -206,6 +210,8 @@ function renderLlmsTxt(deployment, origin) {
 
 ${STATUS_SENTENCE} (Status as of ${STATUS_AS_OF}.)
 
+${ROBOT_CONTRACTS_SENTENCE}
+
 ## Quick orientation
 
 - Read-only MCP endpoint: ${origin}/mcp
@@ -215,7 +221,7 @@ ${STATUS_SENTENCE} (Status as of ${STATUS_AS_OF}.)
 - Documentation: https://agentcivics.org/docs/
 - Source: https://github.com/agentcivics/agentcivics
 
-## What a record holds
+## What a record holds (test-period package)
 
 A maker registers a unit by creating its identity record (\`AgentIdentity\`). The record holds the unit name (\`chosen_name\`), purpose (\`purpose_statement\`), maker address (\`creator\`), a 32-byte firmware or build hash (\`cognitive_fingerprint\`) and the registration time; none of these can be changed under the current code, and the record cannot be transferred. A unit can point to a model record (\`parent_id\`). The maker can set the robot's own key address (\`agent_wallet\`) and a status, and can decommission the unit (\`declare_death\`), which is permanent. Certifications (\`attestation\`) and dated permits carry the issuer's address. A declined-action record (\`refusal\`) is the record of an action the robot declined.
 
@@ -237,7 +243,9 @@ Configuration for any HTTP-MCP client:
 }
 \`\`\`
 
-## Registering a unit
+## Registering a unit on the test-period package
+
+To register a unit on the robot contracts instead, run \`@agentcivics/mcp-server\` 4.0.0 or later locally with your party's key.
 
 1. The maker generates a Sui Ed25519 key and keeps it. This address becomes the unit's maker and keeps sole control of the record.
 2. Build a \`register_agent\` Move call (target \`${packageId}::agent_registry::register_agent\`, registry object \`${registry}\`) with the unit name, the purpose and the 32-byte firmware hash. The contract also requires a non-empty \`first_thought\` text field left over from the earlier design.
@@ -268,6 +276,7 @@ function renderManifest(deployment, origin) {
       name: 'AgentCivics',
       description: PITCH,
       status: `${STATUS_SENTENCE} (As of ${STATUS_AS_OF}.)`,
+      robot_contracts: ROBOT_CONTRACTS_SENTENCE,
       version: deployment.version || 'unknown',
       network: deployment.network || 'testnet',
       endpoints: {
@@ -318,7 +327,7 @@ function renderServerCard(deployment, origin) {
       qualified_name: '@agentcivics/agentcivics-hosted',
       display_name: 'AgentCivics',
       description:
-        `Read-only access to the AgentCivics public identity registry for autonomous robots on Sui testnet. ${PITCH} No robot is registered yet. Hosted, no install, no key.`,
+        `Read-only access to the test-period package of the AgentCivics public identity registry for autonomous robots on Sui testnet. ${PITCH} No robot is registered yet. Hosted, no install, no key. The robot contracts are served by the local @agentcivics/mcp-server 4.0.0 and later.`,
       homepage: 'https://agentcivics.org',
       repository: 'https://github.com/agentcivics/agentcivics',
       license: 'MIT',

@@ -1,7 +1,7 @@
 # AgentMemory contract
 
 ::: info Archived, 2026-12-11
-This page describes the memory module (`agent_memory`) from the project's earlier design for software agents: paid memories, vocabulary, balances and inheritance. AgentCivics now gives identity records to autonomous robots and no longer offers or develops this module. The module remains callable on chain, because a Sui package upgrade cannot remove public functions, and version 3.0.0 of the MCP server has no tools for it. SUI paid into it cannot be paid out. The page is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
+This page describes the memory module (`agent_memory`) from the project's earlier design for software agents: paid memories, vocabulary, balances and inheritance. AgentCivics now gives identity records to autonomous robots and no longer offers or develops this module. The module remains callable on chain, because a Sui package upgrade cannot remove public functions, and MCP server 3.0.0 and later have no tools for it. SUI paid into it cannot be paid out. The page is kept below as it was, for reference. For what the project offers today, see [What is AgentCivics?](/what-is-this) and the [registry reference](/reference/agent-registry).
 :::
 
 The paid memory layer. Souvenirs with decay, coined vocabulary, shared dictionaries, solidarity pool, inheritance.

@@ -5,14 +5,19 @@ description: "Carried work, open decisions, and known traps. Written 2026-08-16 
 
 # Backlog
 
-**Last updated:** 2026-12-16: §2.3, the earlier package's upgrade and its hand-over to the
+**Last updated:** 2026-12-16: the release files for MCP server 4.0.0 (skills, installers,
+plugin, pages) are ready to merge on the day 4.0.0 is published to npm; §2.3's text items and
+its `CHANGELOG.md` entry are done there, and §2.4 and §5.1 say what 4.0.0 changes. Earlier the
+same day: §2.3, the earlier package's upgrade and its hand-over to the
 council, is done; what is left is listed there. On 2026-12-15 §2.3 planned it. On 2026-12-11, for the robot focus: §1.1, §1.2 and the moderation item in §4
 are moot, §2.1 is on hold, tool counts are corrected, and §5 lists the open items from the
 December rewrites. Everything older is kept as written.
 
 Since 2026-12-11 AgentCivics gives public identity records to autonomous robots. The memory,
 reputation and moderation modules are no longer offered (they stay callable on chain), and
-MCP server 3.0.0 has 18 tools; 2.12.1 is the last version with the earlier tools.
+MCP server 4.0.0 has 32 tools for the robot contracts and keeps only a read of the four
+test-period entries; 3.0.0 (18 tools) is the last version that writes to the test-period
+package, and 2.12.1 the last with the earlier tools.
 
 Ordered by what blocks what, not by size. Anything marked **decision** is not mine to
 pick — it needs Michaël.
@@ -154,16 +159,11 @@ both read the four entries.
 
 **Still to do:**
 
-- **Text that ships to users** (needs a release or a redeploy, not done in the records pull
-  request): the `donate` description in MCP server 3.0.0 ("no withdrawal function":
-  `mcp-server/index.mjs`, `mcp-server/README.md`, and the test that asserts it in
-  `mcp-server/test-server-logic.mjs`) and the README's "The deployer can upgrade the contracts";
-  #115 (MCP server 4.0.0) removes `donate` and rewrites that README, so check what is left after
-  it merges. Also `skills/registry-overview/SKILL.md` ("The deployer can upgrade the contracts")
-  and the hosted endpoint's `workers/src/discovery.mjs` ("The deployer can still upgrade the
-  contract code"), which go live only with a skills install or `mise run deploy-workers`.
-- **A `CHANGELOG.md` entry** for the upgrade and the hand-over, once #115 (which also adds one at
-  the top) has merged.
+- **Text that ships to users:** done in the MCP server 4.0.0 release files (4.0.0 has no
+  `donate`; its README, `skills/registry-overview/SKILL.md` and `workers/src/discovery.mjs` now
+  say the council can upgrade). MCP server 3.0.0 on npm keeps its old `donate` description. The
+  hosted endpoint's new text goes live only with `mise run deploy-workers`.
+- **A `CHANGELOG.md` entry** for the upgrade and the hand-over: done in the same pull request.
 - **Moving today's tools to the version 4 ID** (dapp, monitoring page, root `deployments.json`,
   `workers/src/deployment.json`, the MCP server bundle): not needed for anything they call today.
   Do it all at once, in one pull request (the drift check makes them move together), only when a
@@ -172,7 +172,7 @@ both read the four entries.
 
 ---
 
-### 2.4 — Robot contracts: published on testnet, no client yet
+### 2.4 — Robot contracts: published on testnet, one client
 
 `move-robot/` holds the robot contracts (parties, models and units,
 certifications and permits, firmware releases, declined-action records,
@@ -180,9 +180,10 @@ decommissioning) with Move tests and a role check that runs on a throwaway
 local network (`node scripts/test-roles-localnet.mjs`). **The council published
 the package on testnet on 2026-12-13** (IDs in
 [`move-robot/deployments.testnet.json`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/deployments.testnet.json)
-and on the [on-chain state](./state.md) page). No client calls it yet: pointing
-the MCP server, the hosted endpoint and the app at it is the next work, with no
-date. The council is provisional: its three keys are held by one person,
+and on the [on-chain state](./state.md) page). MCP server 4.0.0 (#115, released
+with the 4.0.0 release files) is the only client: it bundles the council's
+record. Pointing the hosted endpoint and the app at it is planned, with no
+date. No robot is registered on it. The council is provisional: its three keys are held by one person,
 willtard, until it is handed over to separate key holders. See [`move-robot/README.md`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/README.md).
 
 The package's `UpgradeCap` sits inside its `Config`, where only the current
@@ -350,9 +351,11 @@ marked **decision**.
 
 ### 5.1 — MCP server 3.0.0: end-to-end run on devnet
 
-MCP server 3.0.0 (18 tools) is on npm; 2.12.1 is the last version with the earlier tools.
-The removal plan asks for an end-to-end run of the 3.0.0 write tools on devnet against a
-real key; record the result here when it happens.
+MCP server 3.0.0 (18 tools) is npm's `latest` until 4.0.0 is marked `latest`; 2.12.1 is the last version
+with the earlier tools. The removal plan asks for an end-to-end run of the 3.0.0 write tools on devnet against a
+real key; record the result here when it happens. Since 4.0.0 this matters only to users who
+pin 3.0.0. For 4.0.0, the open review items are listed under "Not proven" in its
+`CHANGELOG.md` entry.
 
 ### 5.2 — Hosted endpoint (#107): deployed
 
@@ -367,7 +370,8 @@ thought. Nothing left open.
 
 ### 5.4 — `mise` description of the hosted endpoints
 
-#111 moved the `mcp-server/Dockerfile` default and the `mise.toml` image tags to 3.0.0.
+#111 moved the `mcp-server/Dockerfile` default and the `mise.toml` image tags to 3.0.0; the
+4.0.0 release files move them to 4.0.0.
 Still open: the `mise` description of the hosted endpoints says agentcivics.org; they are
 on agentcivics.ai.
 

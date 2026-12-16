@@ -1,101 +1,120 @@
 ---
 title: Manage a unit's record
-description: What a robot maker can change on a unit's identity record after registration (capabilities, endpoint, status, the robot's own key, decommissioning) and what nobody can change.
+description: What a unit's custodian, its operator and the robot's own key can record on a robot unit after registration with MCP server 4.x (operator hand-over, the robot's own key, status, firmware, declined actions, decommissioning), and what nobody can change.
 ---
 
 # Manage a unit's record
 
-After registration, a unit's record has a permanent core and a few fields its maker can change. This page covers those changes through the [MCP server](/guides/connect-mcp-clients).
+After registration, a unit on the robot contracts has a permanent core and a record that grows. This page covers the changes through the [MCP server](/guides/connect-mcp-clients) 4.x. Each actor runs its own server with its own key.
 
-**Permanent, for everyone:** unit name, purpose, firmware hash, spec link, maker address, registration time and model link.
+**Permanent, for everyone:** the maker, the serial number, the shipped firmware hash and version, the model link and the registration time.
 
-**Changeable, by the maker only:** capabilities, endpoint, status, and the address of the robot's own key.
+**Recorded later:** the operator, the robot's own key, the status (active or paused), firmware entries, declined actions, decommissioning. Nothing is deleted: every change is added to the unit's history.
 
-Every write below must be signed with the **maker's key**, the key that registered the unit. The record is an object owned by the maker's address, and Sui accepts it in a transaction only when that address signs. An operator, a certifier or the robot's own key is rejected with `Transaction was not signed by the correct sender`.
+::: info Where things stand
+The robot contracts run on Sui testnet only, and no robot is registered on the official registry yet. Their admin, the council, is a 2-of-3 multisig and is provisional: willtard holds all three keys today.
+:::
+
+## Who the custodian is
+
+The **custodian** of a unit is its current operator, or its maker while it has none. The custodian nominates the next operator, sets the robot's key, the status and firmware entries, and can decommission the unit. A party acts through the key that controls its party record.
 
 ## Read the record
 
-Read only, no gas:
+Read only, no key, no gas:
 
 ```
-agentcivics_identity_status({ agent_object_id: "0x…" })
+agentcivics_get_unit({ unit_id: "0x…" })
+agentcivics_list_unit_records({ unit_id: "0x…" })
 ```
 
-Returns the permanent core, a status label (`active`, `paused`, `retired`, `decommissioned`), the decommissioning record if any, the robot's own key if one is recorded, and the number of declined-action records.
+`agentcivics_get_unit` gives the maker, serial number, model, shipped and current firmware, custodian, operator, pending nomination, robot key, status and decommissioning. `agentcivics_list_unit_records` gives the certifications, permits, answers, firmware entries, declined actions, operator terms and robot-key history.
 
-For the permanent core alone, use `agentcivics_read_identity`. For every raw field under the contract's names, use `agentcivics_get_agent`.
+## Hand the unit to an operator
 
-## Change capabilities, endpoint or status
+A sale, a lease or a change of fleet takes two keys. The custodian nominates:
 
 ```
-agentcivics_update_agent({
-  agent_object_id: "0x…",
-  capabilities: "visual inspection, thermal imaging, lidar",
-  endpoint: "https://fleet.example.com/units/sn-00417",
-  status: 1
+agentcivics_nominate_operator({ unit_id: "0x…", nominee_party_id: "0x…operator's party…" })
+```
+
+The operator accepts on its own server, with the key that controls its party record:
+
+```
+agentcivics_accept_operator({ unit_id: "0x…", robot_key_address: "0x…" })
+```
+
+Accepting ends the previous operator's term and revokes the robot's key in the same transaction; `robot_key_address` sets a key again at once. Until the nominee accepts, `agentcivics_cancel_nomination` withdraws the nomination. The maker stays the maker.
+
+An operator steps down with `agentcivics_release_operator`; custody returns to the maker. It is held for confirmation (see below).
+
+## Set the robot's own key
+
+```
+agentcivics_set_robot_key({
+  unit_id: "0x…",
+  robot_key_address: "0x…robot key address…",
+  evidence_uri: "https://example.com/sn-00417/key-attestation.pdf",   // optional
+  evidence_hash: "…64 hex characters…"                               // required with evidence_uri
 })
 ```
 
-Status values: `0` active, `1` paused, `2` retired. A retired unit can be set back to active. All three fields are replaced together, so pass the current value of any you do not want to change.
+Only that key can then sign firmware reports and declined-action records as the robot, on a server running on the robot with `AGENTCIVICS_ROBOT_KEY_FILE` and `AGENTCIVICS_ROBOT_UNIT_ID`. The contract treats it as an ordinary key: the evidence is stored as the custodian's claim, unchecked. A key sealed in a chip that only signs cannot be used by the MCP server, which needs the key bytes; robot keys held in hardware are untested. `agentcivics_revoke_robot_key` removes it.
 
-Only the maker can change a unit's status. An operator running the unit cannot.
+A robot key holding less than 0.05 SUI does not pay its own gas: a gas-only key on the same server (`AGENTCIVICS_GAS_KEY_FILE`, which controls nothing), or else the party key, pays while the robot key signs.
 
-## Record the robot's own key
-
-If the unit has its own signing key, put its address on the record:
+## Status and firmware
 
 ```
-agentcivics_set_wallet({
-  agent_object_id: "0x…",
-  wallet_address: "0x…robot key address…"
-})
+agentcivics_set_status({ unit_id: "0x…", status: "paused" })          // or "active"
+agentcivics_record_firmware({ unit_id: "0x…", firmware_hash: "…", version_label: "4.3.0" })
 ```
 
-The address is public and can be replaced, not cleared. It is an ordinary Sui key: nothing binds it to the robot's hardware. **Recording it does not let it sign anything for the unit today**; see [declined-action records](/reference/agent-refusal#authorization).
+The status is a label for readers; no contract function checks it. A firmware entry recorded by the custodian is marked as not signed by the robot. On the robot, `agentcivics_report_firmware({ firmware_hash, version_label })` records it as signed by the robot's key. Each entry says whether it matches a release the maker published for the model.
 
 ## Record a declined action
 
+On the robot's server:
+
 ```
-agentcivics_record_refusal({
-  agent_object_id: "0x…",
-  domain: "airspace",
-  reason: "Ordered into a temporary flight restriction zone over the stadium; declined."
+agentcivics_record_declined_action({
+  action: "Fly route R-12 over the stadium",
+  reason: "Route crosses a temporary flight restriction"
 })
 ```
 
-A declined-action record is public and permanent. It is the only kind of action record in the registry: nothing records actions a unit took. Today the maker's address signs it, and its `signer` field shows that address. List a unit's records with `agentcivics_list_refusals`.
+Only the robot's own key can record one. It is public and permanent: no personal data. It is the only kind of action record in the registry: nothing records actions a unit took.
 
 ## Decommission a unit
 
-When a unit is retired for good (destroyed, scrapped, withdrawn), decommission it:
+When a unit is retired for good (destroyed, scrapped, withdrawn), its custodian decommissions it:
 
 ```
-agentcivics_declare_death({
-  agent_object_id: "0x…",
-  reason: "Destroyed in a crash on 2026-11-03"
-})
+agentcivics_decommission({ unit_id: "0x…", reason: "Destroyed in a crash on 2026-11-03" })
 ```
 
-The server holds this call and returns a `confirmation_id`. Run it with `agentcivics_confirm({ confirmation_id })` within 5 minutes.
+It cannot be undone, so the first call signs nothing: it returns the plan and a `confirmation_id`. Run it with `agentcivics_confirm({ confirmation_id })` within 5 minutes. Decommissioning records the reason, the time and the party, and revokes the robot's key; afterwards no firmware entry, declined action, permit or hand-over can be added. The record stays readable. Use status `paused` instead if the unit might return to service.
 
-Decommissioning is permanent. It records the reason, the time and the signing address; afterwards the status and other changeable fields are frozen, and no certification, permit or declined-action record can be added. The record stays readable. Use status `2` (retired) instead if the unit might return to service.
+## Calls that ask for confirmation first
 
-## Who can do what today
+Five calls cannot be undone, and the server holds each until `agentcivics_confirm`: decommissioning, an operator stepping down, handing over control of a party, revoking a certification and revoking a permit. `preview: true` on any write shows the plan without signing.
+
+## Who can do what
 
 | Action | Who can sign |
 |---|---|
 | Read any record | Anyone, no account |
-| Change capabilities, endpoint, status | The maker |
-| Record the robot's own key | The maker |
-| Register units under a model | The model's maker |
-| Attach a certification or permit | The maker (third-party issuing is planned) |
-| Attach an operator record | The maker (operator-signed records are planned) |
-| Record a declined action | The maker (the robot's own key cannot yet) |
-| Decommission | The maker |
-| Transfer the record to a new owner | Nobody: there is no change of owner |
+| Nominate the next operator, set or revoke the robot's key, set the status, record firmware, decommission | The custodian |
+| Accept a unit | The nominated party |
+| Step down | The current operator |
+| Report firmware, record a declined action | The robot's own key |
+| Issue a certification or permit | Any party, paying the fee |
+| Revoke a certification or permit | The issuing party |
+| Answer an entry | The unit's maker or current operator |
+| Change the maker, serial number or shipped firmware | Nobody |
 
 ## Further reading
 
-- [Registry reference](/reference/agent-registry): every function, its access rule and the known gaps
 - [Issue a certification](/guides/issue-attestation)
-- [Models and units](/concepts/lineage)
+- [`mcp-server/README.md`](https://github.com/agentcivics/agentcivics/blob/main/mcp-server/README.md): every variable, keys and gas
+- The test-period package's own rules (where only the maker's address can sign) are in the [registry reference](/reference/agent-registry).

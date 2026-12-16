@@ -137,7 +137,7 @@ function fmtRobotPackage(record, councilFile) {
   const lines = [];
   lines.push(`### Testnet — version ${record.latestVersion.version}`);
   lines.push('');
-  lines.push('The package that holds identity records for robots (`move-robot/`). It is published and administered by the council. An MCP server for it is in progress; a hosted endpoint and a dapp for it are planned. The tools people use today still run on the test-period package below.');
+  lines.push('The package that holds identity records for robots (`move-robot/`). It is published and administered by the council. Version 4.0.0 and later of the MCP server (`@agentcivics/mcp-server@4`) read and write it; a hosted endpoint and a dapp for it are planned. The hosted endpoint, the dapp and MCP server 3.0.0 and earlier run on the test-period package below.');
   lines.push('');
   lines.push(`- **Package** (latest, version ${record.latestVersion.version}): ${pkgLink(record.latestPackage)}`);
   if (record.originalPackage !== record.latestPackage) {
@@ -201,7 +201,7 @@ function buildContent({ robotTestnet, robotCouncilTestnet, testnet, devnet }) {
 
   sections.push('## Test-period package (earlier)');
   sections.push('');
-  sections.push('The package from the period when the project was an identity registry for software agents. It holds the four test-period entries listed below. The tools people use today (the MCP server 3.0.0 on npm, the hosted endpoint, the dapp, the skills and installers) still run on this package, through its version 3 ID.');
+  sections.push('The package from the period when the project was an identity registry for software agents. It holds the four test-period entries listed below. The hosted endpoint, the dapp and MCP server 3.0.0 and earlier run on this package, through its version 3 ID; MCP server 4.0.0 and later only read its four entries (objects of this package, no function call).');
   sections.push('');
 
   if (testnet) {
@@ -231,8 +231,8 @@ function buildContent({ robotTestnet, robotCouncilTestnet, testnet, devnet }) {
   sections.push('Records accumulate continuously and are not enumerated here. Use:');
   sections.push('');
   sections.push('- The chain explorer (links above) for individual object inspection.');
-  sections.push('- For the test-period package: the MCP server\'s `agentcivics_total_agents` and `agentcivics_lookup_by_creator` tools, or the dapp at [agentcivics.org](https://agentcivics.org).');
-  sections.push('- For the robot package: the `Directory` object above. An MCP server that reads it is in progress.');
+  sections.push('- For the test-period package: the MCP server\'s `agentcivics_get_test_period_entry` tool (4.0.0 and later), the hosted endpoint at `agentcivics.ai/mcp`, or the dapp at [agentcivics.org](https://agentcivics.org).');
+  sections.push('- For the robot package: the `Directory` object above, or the MCP server\'s read tools (`agentcivics_get_party`, `agentcivics_get_model`, `agentcivics_get_unit`, `agentcivics_list_unit_records`; 4.0.0 and later).');
   sections.push('');
   sections.push('## The four test-period entries (testnet)');
   sections.push('');

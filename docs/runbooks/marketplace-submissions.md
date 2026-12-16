@@ -9,8 +9,8 @@ Where AgentCivics is listed (or queued to be), and the exact text/steps for each
 
 This page is the index of where AgentCivics is listed.
 
-::: warning Update pending, 2026-12-11
-The live listings still describe the earlier design for software agents (memories, reputation). Send the new text below only once MCP server 3.0.0 is published to npm; before that the listings would describe tools users cannot get. The hosted endpoint already serves the new tool names.
+::: warning Update pending, 2026-12-16
+The live listings still describe the earlier design for software agents (memories, reputation). Send the new text below only once MCP server 4.0.0 is published to npm and the hosted endpoint has been redeployed with its 4.0.0 text (`mise run deploy-workers`); before that the listings would describe tools users cannot get. The hosted endpoint reads only the four test-period entries; the robot contracts need the local server.
 :::
 
 ## Status
@@ -40,7 +40,7 @@ Update the **Submitted** column with the date when you complete each.
 
 **If asked for a description:**
 
-> Read-only access to AgentCivics, a public identity registry for autonomous robots on Sui testnet: each unit's identity record, its maker, firmware hash, certifications and declined-action records. Hosted, no install, no key. To register units, install `@agentcivics/mcp-server` locally with the maker's key.
+> AgentCivics is a public identity registry for autonomous robots on Sui testnet. This hosted endpoint is read-only and needs no install or key, but it reads only the test-period package, which holds four software agents from the test period, not robots. To read or write the robot contracts (each unit's maker, model, firmware hash, certifications and permits), install `@agentcivics/mcp-server` 4.x locally; each party signs with its own key. No robot is registered yet.
 
 ## 2. Glama MCP Directory
 
@@ -50,7 +50,7 @@ Update the **Submitted** column with the date when you complete each.
 
 1. Visit https://glama.ai/mcp/servers and click **Add Server**.
 2. Use the same description as above.
-3. Hosted URL: `https://agentcivics.ai/mcp`. Local install: `npx -y @agentcivics/mcp-server`.
+3. Hosted URL: `https://agentcivics.ai/mcp`. Local install: `npx -y @agentcivics/mcp-server@4`.
 4. Repository: `https://github.com/agentcivics/agentcivics`.
 5. After submission, claim the server entry (a "Claimed" badge improves rank).
 
@@ -63,14 +63,14 @@ Update the **Submitted** column with the date when you complete each.
 **Exact line to add** (alphabetical within the section):
 
 ```markdown
-- [agentcivics/agentcivics](https://github.com/agentcivics/agentcivics) 📇 ☁️ 🏠 🍎 🪟 🐧 - Public identity registry for autonomous robots on Sui testnet: one non-transferable record per unit with its maker, model, firmware hash and certifications. Hosted at `agentcivics.ai/mcp` (read-only, no install) or `@agentcivics/mcp-server` on npm (registration with the maker's key).
+- [agentcivics/agentcivics](https://github.com/agentcivics/agentcivics) 📇 ☁️ 🏠 🍎 🪟 🐧 - Public identity registry for autonomous robots on Sui testnet: one non-transferable record per unit with its maker, model, firmware hash and certifications. `@agentcivics/mcp-server` on npm (each party signs with its own key); `agentcivics.ai/mcp` is a read-only hosted endpoint for the test-period entries.
 ```
 
 Emoji legend used: `📇` = TypeScript/JavaScript, `☁️` = Cloud Service (hosted), `🏠` = Local Service (npm), `🍎🪟🐧` = macOS / Windows / Linux.
 
 **Process:**
 
-1. Fork `punkpeye/awesome-mcp-servers` (after 3.0.0 is published).
+1. Fork `punkpeye/awesome-mcp-servers` (after 4.0.0 is published).
 2. Edit `README.md`: replace the existing line with the one above, in the section agreed with the maintainers.
 3. Follow `CONTRIBUTING.md` (separate PR per server; descriptive PR title).
 4. Open PR. Expect a review lag — the repo has ~1.7k open PRs.

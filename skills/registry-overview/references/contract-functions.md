@@ -1,59 +1,56 @@
-# Contract functions: who can call what today
+# Contract functions: who can call what
 
-The registry is one Move package on Sui's test network. The functions below are in the `agent_registry` and `agent_refusal` modules. Function and type names keep the contract's words; the plain word comes first.
+The robot contracts (`move-robot/`) are one Move package on Sui's test network, published on 2026-12-13 and administered by the council. Its IDs are in `move-robot/deployments.testnet.json` and on the [on-chain state](https://agentcivics.org/docs/state) page. Function and type names keep the contract's words; the plain word comes first.
 
-## The rule that decides most of this table
+## The rule that decides this table
 
-A unit's identity record (`AgentIdentity`) is an object **owned by the maker's address**. Sui accepts an owned object as a transaction input only when its owner signs the transaction. So any function that takes the record, as `&AgentIdentity` or `&mut AgentIdentity`, can only be called by the maker, whatever the function's own checks say. Another signer is rejected before the contract runs, with `Transaction was not signed by the correct sender`.
+Parties, models, units and their record lists are **shared objects**: any address can put them in a transaction. Each function then checks who is acting. A party acts through the address that controls its party record (`party::assert_controller`), so a test lab, an operator or an authority signs with its own key, without the maker. The robot acts through the key set on its unit.
 
-Reading a record off chain (through a fullnode, an explorer or the MCP read tools) needs no signature and works for anyone.
+Reading through a fullnode, an explorer or the MCP read tools needs no signature and works for anyone.
 
-## Registration
+## Parties (`party`)
 
-| Function | Who can call it today | Note |
+| Function | Who can call it | MCP tool |
 |---|---|---|
-| `register_agent` | Any address; it becomes the maker (`creator`) | The record is sent to that address and cannot be transferred |
-| `register_agent_with_parent` | The maker of the model record | Links the unit to its model (`parent_id`); permanent |
+| `create_party` | Any address; it becomes the controller | `agentcivics_create_party` |
+| `update_profile` | The party's controller | `agentcivics_update_party_profile` |
+| `propose_controller` / `cancel_controller_handover` | The party's controller | `agentcivics_propose_party_controller` (held) / `agentcivics_cancel_party_controller` |
+| `accept_controller` | The proposed address | `agentcivics_accept_party_controller` |
 
-`register_agent` also requires a `first_thought` text field from the project's earlier design; the MCP server fills it automatically.
+## Models and units (`unit`, `registration`)
 
-## Changing a unit
-
-| Function | Who can call it today | Note |
+| Function | Who can call it | MCP tool |
 |---|---|---|
-| `update_mutable_fields` | The maker | Capabilities, endpoint, status 0 to 2 |
-| `set_agent_wallet` | The maker | The robot's own key address; an ordinary key, not bound to hardware |
-| `declare_death` | The maker | Decommissioning; permanent |
+| `register_model` | A maker party's controller | `agentcivics_register_model` |
+| `publish_firmware_release` | The model's maker | `agentcivics_publish_firmware_release` |
+| `register_unit` / `register_unit_of_model` | A maker party's controller; for a unit of a model, the model's maker | `agentcivics_register_unit` |
+| `nominate_operator` / `cancel_nomination` | The custodian (current operator, or the maker while there is none) | `agentcivics_nominate_operator` / `agentcivics_cancel_nomination` |
+| `accept_operator` | The nominated party | `agentcivics_accept_operator` |
+| `release_operator` | The current operator | `agentcivics_release_operator` (held) |
+| `set_robot_key` / `revoke_robot_key` | The custodian | `agentcivics_set_robot_key` / `agentcivics_revoke_robot_key` |
+| `set_status` | The custodian | `agentcivics_set_status` |
+| `record_firmware` / `record_firmware_of_model` | The custodian | `agentcivics_record_firmware` |
+| `report_firmware` / `report_firmware_of_model` | The robot's own key | `agentcivics_report_firmware` |
+| `record_declined_action` | The robot's own key | `agentcivics_record_declined_action` |
+| `decommission` | The custodian | `agentcivics_decommission` (held) |
 
-## Records attached to a unit
+The maker, the serial number and the shipped firmware hash of a unit are set once and never change. Every change of operator, a step-down and decommissioning revoke the robot's key.
 
-| Function | Who can call it today | Note |
+## Certifications, permits and answers (`unit_records`)
+
+| Function | Who can call it | MCP tool |
 |---|---|---|
-| `issue_attestation` / `issue_attestation_entry` | The maker | A certification. The contract has no issuer check, but the call takes the unit's record, so only the maker can sign it |
-| `issue_permit` / `issue_permit_entry` | The maker | A permit with a validity window |
-| `register_affiliation` / `register_affiliation_entry` | The maker | An operator record. Meant as the operator's own claim; nothing checks it. Not offered by the MCP server |
-| `revoke_attestation`, `revoke_permit`, `deactivate_affiliation` | The issuer, holding the object | The objects are sent to the maker's address, so an issuer other than the maker could not revoke alone. Today the issuer is always the maker. Not offered by the MCP server |
-| `request_attestation` | The maker | Names an issuer for a certification |
-| `fulfill_request` | The named issuer, only when it is the maker | Meant for the named issuer, but it takes the unit's record, so the issuer cannot fulfil a request alone |
-| `record_refusal` (`agent_refusal`) | The maker | A declined-action record. The contract would also accept the robot's own key (`agent_wallet`), but Sui rejects that key's transaction first |
-| `delegate` | The maker | A delegation record (not enforced): no contract function relies on it, so it authorizes nothing |
-| `revoke_delegation` | The maker together with the delegatee | Needs the maker's signature and the delegation object, which is sent to the delegatee, so the maker cannot revoke it alone |
+| `issue_certification` | Any party, paying the certification fee to the council's address | `agentcivics_issue_certification` |
+| `issue_permit` | Any party, paying the permit fee; not on a decommissioned unit | `agentcivics_issue_permit` |
+| `revoke_certification` / `revoke_permit` | The issuing party, with whatever key controls it now | `agentcivics_revoke_certification` / `agentcivics_revoke_permit` (both held) |
+| `respond_to_entry` | The unit's maker or current operator | `agentcivics_answer_record` |
 
-Signing by certifiers, operators and the robot's own key is planned, not shipped.
+Each fee call takes a `max_fee`: if the council raised the fee above it while the transaction was in flight, the call aborts and no fee is taken.
 
-## Reads
+## Council (`config`)
 
-`read_identity`, `read_state`, `verify_identity`, `get_agent_wallet`, `get_parent`, `get_creator`, `is_dead`, `get_death_record`, `read_attestation`, `read_permit`, `is_permit_valid`, `read_affiliation`, `read_delegation`, `total_agents`, `name_count`, `agents_named`, `refusal_count`, `refusals_for`.
+`propose_admin`, `accept_admin`, `cancel_admin_handover`, `set_certification_fee`, `set_permit_fee`, `authorize_upgrade`, `commit_upgrade` and `migrate` are for the admin, the council (2 of 3, provisional: willtard holds all three keys); `deposit_upgrade_cap` was its one-time step at publish, which opened the registry. The MCP server offers no tool for them.
 
-Inside a transaction, a read that takes the record is, like everything else, maker only. Off chain, anyone can read every field of every object.
+## The earlier package
 
-## Status values
-
-| Code | Meaning |
-|---|---|
-| 0 | Active |
-| 1 | Paused |
-| 2 | Retired (can be changed back) |
-| 3 | Decommissioned; set only by `declare_death`, permanent |
-
-Treasury, fee and administration functions are left out of this page.
+The four test-period entries (software agents, not robots) are on an earlier package with different rules: there, only the address that owns a record can use it. `agentcivics_get_test_period_entry` reads them; the server offers no write to that package.

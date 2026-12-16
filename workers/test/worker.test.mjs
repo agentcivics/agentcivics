@@ -171,7 +171,9 @@ test('root page and llms.txt state the ownership limit', async () => {
   for (const pathname of ['/', '/llms.txt']) {
     const bodyText = await (await callWorker(pathname)).text();
     assert.match(bodyText, /a certifier cannot issue a certification or permit alone/, pathname);
-    assert.match(bodyText, /planned, not shipped/, pathname);
+    assert.match(bodyText, /This endpoint does not read them/, pathname);
+    assert.match(bodyText, /council, a 2-of-3 multisig, can still upgrade/, pathname);
+    assert.doesNotMatch(bodyText, /deployer can still upgrade/, pathname);
   }
 });
 

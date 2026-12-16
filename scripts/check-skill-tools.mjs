@@ -2,15 +2,17 @@
 // Keeps the skills, the one-line installers and the Claude Code plugin files in
 // step with the MCP server they install.
 //
-// They install the version on npm. While the source is ahead of it (4.0.0 in
-// the source, 3.0.0 on npm), mcp-server/published-tools.json holds the tool
-// list of the published version, read from the npm package itself, and the
-// public files are checked against that list instead of mcp-server/index.mjs.
-// The snapshot cannot claim to describe the version in the source: if
-// mcp-server/package.json has the snapshot's version, index.mjs must define
-// exactly the snapshot's tools. Publishing the source's version means
-// rewriting the skills, installers and plugin files and replacing or deleting
-// the snapshot in the same change.
+// They install the version on npm. While the source is ahead of it,
+// mcp-server/published-tools.json holds the tool list of the published
+// version, read from the npm package itself, and the public files are checked
+// against that list instead of mcp-server/index.mjs. The snapshot cannot claim
+// to describe the version in the source: if mcp-server/package.json has the
+// snapshot's version, index.mjs must define exactly the snapshot's tools.
+// Publishing the source's version means rewriting the skills, installers and
+// plugin files and deleting the snapshot in the same change. With no snapshot
+// (the source is the version being published, or the one on npm), the public
+// files are checked against mcp-server/index.mjs. The 3.0.0 snapshot was
+// deleted by the 4.0.0 release pull request.
 //
 // It fails when:
 //   - an installed skill, an installer or a plugin file names an
@@ -21,7 +23,13 @@
 //   - an installed skill's front matter is missing or does not parse, or its
 //     name differs from its folder;
 //   - a skill kept as history lacks its dated note;
-//   - plugin.json states a tool count other than the server's.
+//   - plugin.json states a tool count other than the server's;
+//   - the version of @agentcivics/mcp-server that the installers, the plugin
+//     and the READMEs pin is not the major version in mcp-server/package.json
+//     (a bare `@4` must be that major; a full version such as `@3.0.0`, quoted
+//     to keep an older release, may be older but not newer), or one of them
+//     starts the server unpinned. Without this, publishing 5.0.0 would leave
+//     every installer pinned to 4.x.
 //
 // Before this check existed, the installers kept shipping skills that called
 // tools removed in mcp-server 3.0.0, which fail with "Unknown tool".
@@ -40,8 +48,9 @@ const readRepoFile = (relativePath) => readFileSync(join(repoRoot, relativePath)
 const HISTORY_SKILLS = new Set(['agent-self-registration', 'register-runbook']);
 const HISTORY_NOTE = 'Dated note, 2026-12-11';
 
-// Tools that exist but that skills must not point anyone at.
-const UNADVERTISED_TOOLS = new Set(['agentcivics_donate']);
+// Tools that exist but that skills must not point anyone at. Empty since
+// 4.0.0 removed agentcivics_donate.
+const UNADVERTISED_TOOLS = new Set();
 
 const failures = [];
 
@@ -211,14 +220,62 @@ for (const [, statedCount] of pluginDescription.matchAll(/(\d+) tools/g)) {
   }
 }
 
+// ── 7. The version the installers, the plugin and the READMEs pin ────
+const sourcePackageVersion = JSON.parse(readRepoFile('mcp-server/package.json')).version;
+const sourceMajorVersion = Number(String(sourcePackageVersion).split('.')[0]);
+// Files that start the server and must pin the current major version.
+const MUST_PIN_FILES = ['install.sh', 'install.ps1', '.claude-plugin/plugin.json', 'README.md', 'mcp-server/README.md'];
+// Pages and skills that may pin it; a pin there must not be stale either.
+const MAY_PIN_FILES = [
+  'docs/get-started.md',
+  'docs/guides/connect-mcp-clients.md',
+  'docs/guides/run-mcp-in-container.md',
+  'docs/runbooks/robot-package-council.md',
+  'docs/runbooks/marketplace-submissions.md',
+  'landing/index.html',
+  'mise.toml',
+  ...installedSkills.map((skillName) => `skills/${skillName}/SKILL.md`),
+];
+const versionPinPattern = /@agentcivics\/mcp-server@(\d+)(?:\.(\d+)\.(\d+))?(?!\d)/g;
+const unpinnedStartPatterns = [/npx\s+(?:-y\s+)?@agentcivics\/mcp-server(?![@\w/-])/, /["']@agentcivics\/mcp-server["']/];
+let pinnedFileCount = 0;
+for (const pinFile of [...MUST_PIN_FILES, ...MAY_PIN_FILES]) {
+  if (!existsSync(join(repoRoot, pinFile))) {
+    if (MUST_PIN_FILES.includes(pinFile)) failures.push(`${pinFile}: missing (it must pin @agentcivics/mcp-server@${sourceMajorVersion})`);
+    continue;
+  }
+  const pinFileLines = readRepoFile(pinFile).split('\n');
+  let pinsCurrentMajor = false;
+  pinFileLines.forEach((lineText, lineIndex) => {
+    for (const pinMatch of lineText.matchAll(versionPinPattern)) {
+      const pinnedMajor = Number(pinMatch[1]);
+      const isFullVersion = pinMatch[2] !== undefined;
+      if (!isFullVersion && pinnedMajor === sourceMajorVersion) pinsCurrentMajor = true;
+      if (!isFullVersion && pinnedMajor !== sourceMajorVersion) {
+        failures.push(`${pinFile}:${lineIndex + 1}: pins ${pinMatch[0]}, but mcp-server/package.json is ${sourcePackageVersion}; pin @agentcivics/mcp-server@${sourceMajorVersion}`);
+      } else if (isFullVersion && pinnedMajor > sourceMajorVersion) {
+        failures.push(`${pinFile}:${lineIndex + 1}: names ${pinMatch[0]}, newer than mcp-server/package.json (${sourcePackageVersion})`);
+      }
+    }
+    for (const unpinnedPattern of unpinnedStartPatterns) {
+      if (unpinnedPattern.test(lineText)) failures.push(`${pinFile}:${lineIndex + 1}: starts @agentcivics/mcp-server without a version; pin @agentcivics/mcp-server@${sourceMajorVersion}`);
+    }
+  });
+  if (MUST_PIN_FILES.includes(pinFile)) {
+    pinnedFileCount += 1;
+    if (!pinsCurrentMajor) failures.push(`${pinFile}: never pins @agentcivics/mcp-server@${sourceMajorVersion} (the major version in mcp-server/package.json)`);
+  }
+}
+
 // ── Report ───────────────────────────────────────────────────────────
 console.log(`Server tools (${serverToolNames.size}): ${[...serverToolNames].join(', ')}`);
 console.log(`Installed skills (${installedSkills.length}): ${installedSkills.join(', ')}`);
 console.log(`History skills, not installed: ${[...HISTORY_SKILLS].join(', ')}`);
 console.log(`Checked ${checkedFiles.length} files; ${[...toolMentionCount.values()].reduce((sum, count) => sum + count, 0)} tool mentions of ${toolMentionCount.size} distinct tools.`);
+console.log(`Version pins: ${pinnedFileCount} files must pin @agentcivics/mcp-server@${sourceMajorVersion} (mcp-server/package.json is ${sourcePackageVersion}); ${MAY_PIN_FILES.length} more checked for stale pins.`);
 if (failures.length) {
   console.error(`\n${failures.length} problem(s):`);
   for (const failure of failures) console.error(`  ✗ ${failure}`);
   process.exit(1);
 }
-console.log('OK: skills, installers and plugin files name only tools the server defines.');
+console.log('OK: skills, installers and plugin files name only tools the server defines, and pin its major version.');

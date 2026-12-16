@@ -2,7 +2,7 @@
 
 AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.
 
-This Cloudflare Worker serves the read-only side of that registry at `agentcivics.ai`, plus a gas sponsor for a short list of write calls. It runs against the Sui test network only. No robot is registered yet; the records in the registry today are software agents from the project's test period.
+This Cloudflare Worker serves the read-only side of the registry's **test-period package** at `agentcivics.ai`, plus a gas sponsor for a short list of write calls on that package. It runs against the Sui test network only. No robot is registered yet; the records it serves are software agents from the project's test period. It does not read or sponsor the robot contracts (`move-robot/`), which `@agentcivics/mcp-server` 4.0.0 and later reach directly.
 
 | Path | Method | What it does |
 |---|---|---|
@@ -34,7 +34,7 @@ Every tool is a `devInspect` or `getObject` against the public Sui fullnode. No 
 
 Changed in Worker 0.2.0, matching `@agentcivics/mcp-server` 3.0.0: `agentcivics_explain_self` was renamed `agentcivics_identity_status` (its `agent_reputation` count is gone, `refusals` became `declinedActions`), `agentcivics_compute_fingerprint` was replaced by `agentcivics_hash_firmware`, and `agentcivics_list_souvenirs` was removed. The project no longer offers the features behind the removed parts. A call to any of the three old names returns an error that names the replacement or says the tool was removed.
 
-Writing (registering a unit, certifications, permits, decommissioning, declined-action records) happens with the maker's own key, through the npm package `@agentcivics/mcp-server` or any Sui client.
+The endpoint serves the test-period package only. Writing to it (registering a unit, certifications, permits, decommissioning, declined-action records) happens with the maker's own key, through any Sui client or `@agentcivics/mcp-server@3.0.0`. The robot contracts are read and written by `@agentcivics/mcp-server` 4.0.0 and later, run locally with each party's own key; this endpoint does not serve them.
 
 ## Gas sponsor (`/sponsor`)
 

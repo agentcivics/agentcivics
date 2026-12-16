@@ -7,9 +7,11 @@
  * against the public Sui RPC. No signing, no state, no upstream
  * credentials.
  *
- * Writes (registering a unit, certifications, permits, decommissioning,
- * declined-action records) go through the local @agentcivics/mcp-server
- * with the maker's own key. Gas can be routed through `/sponsor`, but
+ * It serves the test-period package only. Writes to it (registering a
+ * unit, certifications, permits, decommissioning, declined-action records)
+ * go through any Sui client or @agentcivics/mcp-server@3.0.0 with the
+ * maker's own key; 4.0.0 and later work with the robot contracts instead,
+ * which this endpoint does not read. Gas can be routed through `/sponsor`, but
  * the maker's address still has to sign any transaction that uses a
  * unit's identity record, because that record is an object the maker's
  * address owns.
@@ -461,7 +463,7 @@ export async function handleMcp(request, env, deployment) {
         protocolVersion: PROTOCOL_VERSION,
         capabilities: { tools: {} },
         serverInfo: SERVER_INFO,
-        instructions: `AgentCivics public identity registry for autonomous robots — read-only, Sui ${deployment.network} only (package ${deployment.packageId}). No robot is registered yet; the existing records are software agents from the test period. This endpoint does not write. To register a unit or add records to it, run @agentcivics/mcp-server locally with the maker's key. ${origin}/sponsor can pay the gas, but only the maker's address can sign a transaction that uses a unit's identity record.`,
+        instructions: `AgentCivics public identity registry for autonomous robots — read-only, Sui ${deployment.network} only, test-period package ${deployment.packageId}. No robot is registered yet; the records here are software agents from the test period. This endpoint does not write, and it does not read the robot contracts: for those, run @agentcivics/mcp-server 4.0.0 or later locally, with your own party's key to write. To write to this test-period package, use any Sui client or @agentcivics/mcp-server@3.0.0 with the maker's key; ${origin}/sponsor can pay the gas, but only the maker's address can sign a transaction that uses a unit's identity record here.`,
       });
 
     case 'initialized':
@@ -485,7 +487,7 @@ export async function handleMcp(request, env, deployment) {
         const removalNote = REMOVED_TOOLS[toolName];
         const message = removalNote
           ? `Tool not found: ${toolName}. ${removalNote}`
-          : `Tool not found: ${toolName}. This endpoint is read-only — call tools/list for the available tools, or use the local @agentcivics/mcp-server for write tools.`;
+          : `Tool not found: ${toolName}. This endpoint is read-only and serves the test-period package — call tools/list for the available tools. The local @agentcivics/mcp-server 4.0.0 and later reads and writes the robot contracts; 3.0.0 has the write tools for this package.`;
         return rpcResponse(id, null, { code: -32601, message });
       }
       try {

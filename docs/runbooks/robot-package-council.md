@@ -9,10 +9,16 @@ description: For the members of the council that publishes and controls the robo
 The council published the robot package (`move-robot/`) on Sui testnet on 2026-12-13 with
 this procedure, from commit `5410cf4`, and deposited the upgrade key into `Config`. Its IDs are
 in the council's public record, [`move-robot/deployments.testnet.json`](https://github.com/agentcivics/agentcivics/blob/main/move-robot/deployments.testnet.json),
-and on the [on-chain state](/state) page. It is not on mainnet or devnet. The tools people use
-today (the MCP server, the hosted endpoint, the dapp) still run on the earlier test-period
-package. An MCP server for the robot package is in progress; a hosted endpoint and a dapp for
-it are planned.
+and on the [on-chain state](/state) page. It is not on mainnet or devnet. Version 4.0.0 and
+later of the MCP server (`@agentcivics/mcp-server@4`) read and write it, from a copy of that
+public record bundled in the npm package. The hosted endpoint, the dapp and MCP server 3.0.0
+and earlier run on the earlier test-period package; a hosted endpoint and a dapp for the robot
+package are planned.
+
+**An upgrade or an admin hand-over stops every installed MCP server 4.x** until a new server
+version with the new record is published: see the last step of
+[Upgrade, then migrate](#upgrade-then-migrate) and of
+[Hand the admin role to a new council](#hand-the-admin-role-to-a-new-council).
 
 **The council is provisional.** Its three keys are held today by one person, willtard, who
 maintains the project. Two of the three signatures are needed for any step. The council will
@@ -432,8 +438,21 @@ the upgrade, all at once. After it executes:
 2. Prepare, sign and execute `migrate` (same options as above, step `migrate`).
 3. Every member runs verify again; it must pass before anything else.
 
-Between the upgrade and the migrate, the old version keeps working and the new one refuses
-writes, so nobody sees an outage.
+Between the upgrade and the migrate, the old version keeps working on chain and the new one
+refuses writes.
+
+4. On a public network, a member writes the public record (verify with `--public-record`) and
+   opens the pull request that commits `move-robot/deployments.<network>.json`.
+5. **Publish a new MCP server version with the new record.** Every installed MCP server 4.x
+   compares the chain with the record bundled in its npm package; once the upgrade executes, the
+   package the upgrade key names no longer matches, and the server refuses every robot read and
+   write (only `agentcivics_server_status`, `agentcivics_hash_firmware` and
+   `agentcivics_get_test_period_entry` still answer). A server started before the upgrade keeps
+   its earlier check until it restarts. This lasts until a new version, built after step 4 has
+   merged (`copy-deployments.mjs` bundles the record at publish), is on npm and users move to
+   it. If the new version changes what a tool calls, it must also be tested against the new
+   code. Plan this release before the upgrade; users see the outage from the upgrade on, not
+   from the migrate.
 
 ### Hand the admin role to a new council
 
@@ -493,6 +512,14 @@ The admin role, and with it the upgrade key, moves in two steps. Form the new co
    `--public-record`) and replaces `move-robot/council.<network>.json` with the new council's
    own file, unchanged, in the **same** pull request. CI fails while the record names the new
    council and the file is still the old one's.
+7. **Publish a new MCP server version with the new record.** Every installed MCP server 4.x
+   checks that the admin on chain is the one in the record bundled in its npm package. From the
+   moment the new council accepts, it refuses every robot read and write (only
+   `agentcivics_server_status`, `agentcivics_hash_firmware` and
+   `agentcivics_get_test_period_entry` still answer; a server started earlier keeps its check
+   until it restarts). This lasts until a new version, published after step 6 has merged
+   (`copy-deployments.mjs` bundles the record at publish), is on npm and users move to it. Plan
+   this release before the accept.
 
 ## What can go wrong
 

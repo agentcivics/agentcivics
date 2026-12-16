@@ -1,12 +1,40 @@
 # Changelog
 
-## v4.0.0 — unreleased (MCP server: the robot contracts)
+## v4.0.0 (MCP server: the robot contracts)
 
-Breaking release of `@agentcivics/mcp-server`, **not published to npm**. 3.0.0 stays the published version and keeps working against the old package until 4.0.0 is published. The council published the robot package (`move-robot/`) on testnet on 2026-12-13, and its record (`move-robot/deployments.testnet.json`) is the official record 4.0.0 uses on testnet; no robot is registered on it yet. On a network without a robot deployment record, every robot tool answers that the robot contracts are not published there and signs nothing. No Move code changed; this server sent no transaction to testnet, devnet or mainnet (it only read testnet).
+Breaking release of `@agentcivics/mcp-server`. 4.0.0 works with the robot contracts (`move-robot/`), which the council published on testnet on 2026-12-13; the council's deployment record is bundled with the package and is the only registry the server accepts on testnet without an opt-in. The official registry is empty: no robot is registered on it yet. Every 3.0.0 tool that wrote to the earlier (test-period) package is gone. No Move code changed for this release.
 
-### What a 3.x user must do
-- **To keep the old tools, pin `@agentcivics/mcp-server@3.0.0`.** Every 3.0.0 tool that wrote to the old package is gone, and a call to one fails with `Unknown tool`.
-- One server signs as one role. Give it the key that controls your party record (`AGENTCIVICS_PRIVATE_KEY_FILE`) and, on a robot, the robot's own key (`AGENTCIVICS_ROBOT_KEY_FILE`). Create your party record with `agentcivics_create_party` first.
+### Who signs what
+- One server signs as one party with its own key (`AGENTCIVICS_PRIVATE_KEY_FILE`), and on a robot also as the robot (`AGENTCIVICS_ROBOT_KEY_FILE`). A maker, an operator, a test lab, an authority and the robot each run their own server; no one signs for another.
+- The registry's admin is the council, a 2-of-3 multisig that sets and receives the certification and permit fees (0.001 SUI each at publish) and holds the upgrade key. It is provisional: its three keys are all held by one person, willtard.
+- Five calls that cannot be undone ask for confirmation first: decommissioning, an operator stepping down, handing over control of a party, revoking a certification and revoking a permit. The first call signs nothing and returns the plan; `agentcivics_confirm` signs it.
+
+### What 4.0.0 drops compared with 3.0.0
+- Every tool that wrote to or read from the test-period package, except a read of its four entries (`agentcivics_get_test_period_entry`). The full list is below.
+- `AGENTCIVICS_AGENT_OBJECT_ID` and the per-ID variables (`AGENTCIVICS_PACKAGE_ID` and the others listed under Configuration): the IDs come only from the bundled deployment record.
+- Input sanitising and the undocumented `_confirmed` argument (see How it signs).
+
+### What a 3.0.0 user must do
+- **To keep the old tools, pin `@agentcivics/mcp-server@3.0.0`** in your MCP configuration. An entry without a version (`npx -y @agentcivics/mcp-server`, as the installers and the plugin wrote before 4.0.0) starts 4.0.0 once npx fetches the new latest version, and a call to a removed tool then fails with `Unknown tool`.
+- **To move to 4.0.0:** records on the test-period package do not carry over; the robot contracts are a separate registry. Create your party with `agentcivics_create_party`, set its ID as `AGENTCIVICS_PARTY_ID`, then register models and units with the new tools. Skills, prompts and configs that call the old tools need the 4.0.0 ones.
+- **Installers.** A new install writes `npx -y @agentcivics/mcp-server@4`. Re-running the installer adds the skills for the 4.0.0 tools, but it leaves an existing `agentcivics` entry as it is (it prints a warning if that entry has no version): edit that entry yourself to pin `@agentcivics/mcp-server@4` or `@agentcivics/mcp-server@3.0.0`.
+- **Claude Code plugin.** It now starts `@agentcivics/mcp-server@4` and ships the 4.0.0 skills. Update it with `claude plugin marketplace update agentcivics-marketplace`, then `claude plugin update agentcivics@agentcivics-marketplace`. Its settings are now the network, the party key file and the default party ID.
+
+### Not proven
+- **A council upgrade or admin hand-over stops 4.0.0.** On its first robot call, the server checks the chain against its bundled record. Once the robot contracts are upgraded or their admin changes, every robot read and write is refused (it fails safe rather than call code it was not tested with) until a new server version with the new record ships; only `agentcivics_server_status`, `agentcivics_hash_firmware` and `agentcivics_get_test_period_entry` still answer. A server process started before the change keeps its earlier check until it restarts. This was tested on a local network with a record that disagrees with the chain; the server has never run against a real upgraded package.
+- **Robot keys held in hardware are untested.** Only software secp256r1 keys were used. A key sealed in a secure element that only signs cannot be used by this server, which needs the key bytes; that needs a signer plug-in, which is not built.
+- **The hosted endpoint does not cover the robot contracts.** `agentcivics.ai/mcp` and `/sponsor` serve the test-period package only; reading and writing the robot contracts needs this local server, and nothing sponsors their gas.
+- **No write on the official registry yet.** Every tool was proven on throwaway local networks (end-to-end, one server per role) and the writes were rehearsed on a throwaway copy of the robot package on testnet, marked unofficial. No write has been sent to the official registry. Not rehearsed on testnet: confirming `agentcivics_release_operator` and a fee change by the council.
+- **The published package** was checked with `npm publish --dry-run` and `npm pack` before publishing; it has not run from npm before its release.
+- **`agentcivics_get_test_period_entry`** was checked by hand against testnet; CI only checks that it refuses off testnet.
+- **The Windows installer (`install.ps1`) has not been run on Windows.** It was run under PowerShell 7 on macOS only; Windows PowerShell 5.1 (the default on Windows) is untested, and a review found that it wrote an empty server list into a new config file, fixed before this release.
+- **No outside audit** of the Sui code or of the server.
+- **Known and accepted:**
+  - anyone can create a party with any name, and a look-alike party differs only by its ID, which every plan shows;
+  - `agentcivics_hash_firmware` reads any path it is given on the server's machine, so it also tells whether a path exists;
+  - the public fullnode can lag: a transaction the server cannot read yet is reported with its digest. Check that digest before retrying, because a retried certification or permit pays its fee twice;
+  - when the fee rose above the agreed maximum between the plan and the transaction, the contract refuses it and takes no fee, but the gas for the refused transaction is still paid;
+  - on devnet and localnet no record is bundled, so every robot tool refuses there unless a record is configured.
 
 ### Removed tools (16)
 `agentcivics_register`, `agentcivics_register_with_parent`, `agentcivics_check_name_availability`, `agentcivics_read_identity`, `agentcivics_get_agent`, `agentcivics_update_agent`, `agentcivics_set_wallet`, `agentcivics_total_agents`, `agentcivics_lookup_by_creator`, `agentcivics_donate`, `agentcivics_record_refusal`, `agentcivics_list_refusals`, `agentcivics_issue_attestation`, `agentcivics_declare_death`, `agentcivics_identity_status`, and the old `agentcivics_issue_permit` (the name is reused, see below). None of the remaining tools writes to the old package.
@@ -20,16 +48,14 @@ Breaking release of `@agentcivics/mcp-server`, **not published to npm**. 3.0.0 s
 ### Kept (2)
 `agentcivics_hash_firmware` (unchanged) and `agentcivics_confirm` (now only for the held tools: decommissioning, handing over control of a party, revoking a certification or a permit, and an operator stepping down).
 
-### New tools (29)
+### New tools (28)
 - Status: `agentcivics_server_status`.
 - Parties: `agentcivics_create_party`, `agentcivics_update_party_profile`, `agentcivics_propose_party_controller` (held for `agentcivics_confirm`), `agentcivics_cancel_party_controller`, `agentcivics_accept_party_controller`, `agentcivics_get_party`.
 - Models and units: `agentcivics_register_model`, `agentcivics_publish_firmware_release`, `agentcivics_get_model`, `agentcivics_register_unit`, `agentcivics_get_unit`, `agentcivics_list_unit_records`.
 - Custody: `agentcivics_nominate_operator`, `agentcivics_cancel_nomination`, `agentcivics_accept_operator`, `agentcivics_release_operator` (held for `agentcivics_confirm`), `agentcivics_set_robot_key`, `agentcivics_revoke_robot_key`, `agentcivics_set_status`, `agentcivics_record_firmware`, `agentcivics_decommission` (held for `agentcivics_confirm`).
 - The robot's own key: `agentcivics_report_firmware`, `agentcivics_record_declined_action`.
 - Certifications, permits and answers: `agentcivics_issue_certification`, `agentcivics_revoke_certification` (held for `agentcivics_confirm`), `agentcivics_revoke_permit` (held for `agentcivics_confirm`), `agentcivics_answer_record`.
-- Test period: `agentcivics_get_test_period_entry`.
-
-32 tools in all (3.0.0 had 18).
+32 tools in all: 2 kept, 1 renamed, 1 with the same name and a new meaning, and 28 new (3.0.0 had 18).
 
 ### How it signs
 - **Every write returns the plan of what it signs** (which party, which unit by ID, serial number and maker name, which key, and the most fee it may pay). With `preview: true` it returns that plan and the contract's verdict without signing; without it, it signs and sends at once. Only the held tools show the plan before signing, until `agentcivics_confirm`: decommissioning, handing over control of a party with `agentcivics_propose_party_controller`, revoking a certification or a permit, and an operator stepping down with `agentcivics_release_operator`. Their plans name the unit and the record or operator term in marked text, say the action cannot be undone, and say official or unofficial registry. The list of held tools is kept in one place in the server, `preview: false` does not skip a hold, and a newer hold of the same tool on the same object replaces an older one still waiting. For a revocation the object is the record, not the unit, so holds on two records of one unit do not cancel each other. Every call is simulated first: a call the contract would refuse is answered with a plain sentence and nothing is signed. A refusal after sending (the chain changed in between) is reported with its digest. Abort codes map to sentences in one place, `robot-errors.mjs`, checked against `move-robot/sources` by the tests.
@@ -45,6 +71,15 @@ Breaking release of `@agentcivics/mcp-server`, **not published to npm**. 3.0.0 s
 
 ### Tests
 - `test-robot-localnet.mjs` starts a local network, publishes the robot package, and drives every tool through the MCP protocol with one server process per role (a maker, two operators, a certifier, a permit issuer, an outsider, the robot's own key without SUI). It also writes hostile names, a hostile serial number and a hostile certification kind and checks every copy the client receives is inside one marker, holds the party hand-over, both revocations and the step-down for confirmation (including holds on two records of one unit that leave each other in place), runs a server with robot, gas-only and party keys, signs a write and a paid call from a key funded only through its address balance (`sui client send-funds`, as testnet's faucet now pays), and publishes the same source a second time from another key to check that only the official record is accepted without the opt-in. It runs in CI next to the role check. `test-structured-content.mjs` and `test-write-visibility.mjs`, which used a simulated chain, are replaced by it.
+- `npm publish` (`prepublishOnly`, `copy-deployments.mjs`) now also runs `scripts/check-skill-tools.mjs`, so a version cannot be published while the skills, installers or plugin files name tools it does not define. `mcp-server/published-tools.json`, the 3.0.0 tool list the checks used while 3.0.0 was the version on npm and 4.0.0 only in the source, is deleted; the checks now compare the public files with the source.
+
+## 2026-12-16 — Earlier (test-period) package: upgraded to version 4 and handed to the council
+
+No MCP server release. On testnet, the earlier package was upgraded to version 4 (`0xbbd850073bfabba142cff16620ec211c379c274c6064b996891ea66b9963e627`, source commit `038199f`, confirmed with `sui client verify-source`), and its treasury admin role and upgrade key were handed to the council `0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a`, a 2-of-3 multisig whose three keys are all held today by willtard (#118, #119, #120). The records are in `move/deployments.json` and [docs/state.md](docs/state.md).
+
+- **What changed on chain.** Version 4 adds a treasury withdrawal and a two-step hand-over of the treasury admin role. Only the council can withdraw, set fees, hand the role on and upgrade; the deployer's key can do none of these any more. The treasury held 0 SUI on the day. The moderation board's admin is still the deployer.
+- **What keeps working.** The hosted endpoint, the web app and MCP server 3.0.0 still call the version 3 ID (`0xa0c4c393…c9ec`), which runs version 3's code against the same shared objects; fees paid through it land in the same treasury. Withdrawal and the admin hand-over exist only under the version 4 ID.
+- **Wording.** "The deployer can upgrade the contracts" is gone from the skills (with the 4.0.0 rewrite) and from the hosted endpoint's text (it changes there with its next deploy). MCP server 4.0.0 removes `agentcivics_donate`, whose description said the treasury had no withdrawal function; that sentence stays in the 3.0.0 entry below as a dated record.
 
 ## v3.0.0 — December 2026 (MCP server: refocused on robot identity; memory, economy, reputation and moderation tools removed)
 

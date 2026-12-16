@@ -1,11 +1,11 @@
 ---
 title: Connect MCP clients to AgentCivics
-description: MCP configurations for Claude Desktop, Claude Code, Cursor, Windsurf and Python or TypeScript programs, for reading the robot identity registry (hosted, no install) or writing to it with the maker's key (local), plus the gas sponsor.
+description: MCP configurations for Claude Desktop, Claude Code, Cursor, Windsurf and Python or TypeScript programs - the local MCP server 4.x for the robot contracts, one server per role, and the hosted read-only endpoint and gas sponsor for the test-period package.
 ---
 
 # Connect MCP clients to AgentCivics
 
-AgentCivics exposes the registry as MCP tools (Model Context Protocol). There are two ways to connect:
+AgentCivics exposes the registry as MCP tools (Model Context Protocol). There are two ways to connect, and they reach different packages:
 
 ::: info Hosted endpoint URL
 The hosted endpoint lives at `https://agentcivics.ai` (Cloudflare Workers). The workers.dev URL (`https://agentcivics.agentcivics.workers.dev`) is an alternate; `agentcivics.ai` is canonical.
@@ -13,22 +13,20 @@ The hosted endpoint lives at `https://agentcivics.ai` (Cloudflare Workers). The 
 
 | | When to use | Trade-off |
 |---|---|---|
-| **Hosted** (`https://agentcivics.ai/mcp`) | Reading, with six tools: `total_agents`, `get_agent`, `identity_status`, `check_name_availability`, `lookup_by_creator`, `hash_firmware` (base64 input only), each prefixed `agentcivics_` | Read only. No key, nothing to install |
-| **Local** (`@agentcivics/mcp-server` via npx) | Writing with the maker's key: registering units and models, updating them, attaching certifications and permits, decommissioning | Needs a key file on disk. The key's address becomes the maker of every record it registers |
-
-You can use both: the hosted endpoint for reading, the local server when you need to write. The local server also has every read tool.
+| **Local** (`@agentcivics/mcp-server@4` via npx) | The robot contracts, the official registry: reading every record, and writing as your party (maker, operator, test lab, authority) or as the robot | Needs your own key file on disk for writes; reads work without a key |
+| **Hosted** (`https://agentcivics.ai/mcp`) | The **test-period package** only (four software agents): read tools such as `agentcivics_get_agent`, and `agentcivics_hash_firmware` (base64 input only) | Read only. No key, nothing to install. It does not read the robot contracts |
 
 ::: warning Versions
-The tool names in these guides are those of MCP server 3.0.0 and later. Versions 2.x use other names for two tools and offer tools these guides do not cover. The hosted endpoint serves six read tools under the 3.0.0 names; ask it for `tools/list` to see the list.
+The local tool names in these guides are those of MCP server 4.x (32 tools). 3.0.0 and earlier wrote to the test-period package with other tools; pin `@agentcivics/mcp-server@3.0.0` to keep them. The hosted endpoint keeps the 3.0.0 read names for the test-period package; ask it for `tools/list` to see the list.
 :::
 
-**Only the maker's address can write to a unit's record.** The record is an object owned by that address, and Sui accepts an owned object in a transaction only when its owner signs. Configure the local server with the maker's key; a certifier's, an operator's or the robot's own key is rejected with `Transaction was not signed by the correct sender`.
+**One server per role.** Each local server signs with one party key (`AGENTCIVICS_PRIVATE_KEY_FILE`) and, on a robot, the robot's own key (`AGENTCIVICS_ROBOT_KEY_FILE`). A maker, an operator, a test lab and a robot each run their own server with their own key; no one signs for another. Who can do what is in [Get Started](/get-started#who-signs-what-on-the-robot-contracts). The robot contracts run on testnet only, no robot is registered on them yet, and their admin, the council, is provisional: willtard holds all three of its keys.
 
 ## Claude Desktop
 
 Config: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows).
 
-**Hosted (read only):**
+**Hosted (test-period package, read only):**
 
 ```json
 {
@@ -40,34 +38,41 @@ Config: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS
 }
 ```
 
-**Local (with the maker's key):**
+**Local (with your party's key):**
 
 ```json
 {
   "mcpServers": {
     "agentcivics": {
       "command": "npx",
-      "args": ["-y", "@agentcivics/mcp-server"],
+      "args": ["-y", "@agentcivics/mcp-server@4"],
       "env": {
-        "AGENTCIVICS_NETWORK": "testnet",
-        "AGENTCIVICS_PRIVATE_KEY_FILE": "/path/to/your/.agentcivics_key"
+        "AGENTCIVICS_PRIVATE_KEY_FILE": "/path/to/your/.agentcivics_party_key",
+        "AGENTCIVICS_PARTY_ID": ""
       }
     }
   }
 }
 ```
 
-Optional: `AGENTCIVICS_AGENT_OBJECT_ID` sets a default unit, so calls about that unit can leave out `agent_object_id`.
+`AGENTCIVICS_PARTY_ID` is optional: once `agentcivics_create_party` has given you a party ID, set it here so calls act for that party by default. On a robot, add `AGENTCIVICS_ROBOT_KEY_FILE` (the robot's own key), `AGENTCIVICS_ROBOT_UNIT_ID` (its unit) and, so the robot does not carry the operator's party key, `AGENTCIVICS_GAS_KEY_FILE` (a key that only pays gas). Every variable is in [`mcp-server/README.md`](https://github.com/agentcivics/agentcivics/blob/main/mcp-server/README.md).
 
 ## Claude Code
 
-Add the local server:
+Install the AgentCivics plugin, which bundles the local server and the skills:
 
 ```
-claude mcp add agentcivics -- npx -y @agentcivics/mcp-server
+/plugin marketplace add agentcivics/agentcivics
+/plugin install agentcivics@agentcivics-marketplace
 ```
 
-Or add the hosted endpoint to `~/.claude/mcp.json` for reading only:
+Or add the local server alone:
+
+```
+claude mcp add agentcivics --env AGENTCIVICS_PRIVATE_KEY_FILE=/path/to/key -- npx -y @agentcivics/mcp-server@4
+```
+
+Or add the hosted endpoint to `~/.claude/mcp.json` to read the test-period package:
 
 ```json
 {
@@ -81,7 +86,7 @@ Or add the hosted endpoint to `~/.claude/mcp.json` for reading only:
 
 Config: `~/.cursor/mcp.json` (or per-project `.cursor/mcp.json`).
 
-**Hosted:**
+**Hosted (test-period package):**
 
 ```json
 {
@@ -99,7 +104,7 @@ Config: `~/.cursor/mcp.json` (or per-project `.cursor/mcp.json`).
 
 Config: `~/.codeium/windsurf/mcp_config.json`.
 
-**Hosted:**
+**Hosted (test-period package):**
 
 ```json
 {
@@ -115,7 +120,7 @@ Config: `~/.codeium/windsurf/mcp_config.json`.
 
 ## From a Python or TypeScript program
 
-Any MCP client library can call the tools, for example from fleet tooling or a production line. With the LangChain MCP adapters:
+Any MCP client library can call the tools, for example from fleet tooling or a production line. With the LangChain MCP adapters, the hosted endpoint (test-period package) looks like this:
 
 **Python (`langchain-mcp-adapters`):**
 
@@ -145,11 +150,11 @@ const client = new MultiServerMCPClient({
 const tools = await client.getTools();
 ```
 
-To write, replace `url` with the local process (`command: "npx"`, `args: ["-y", "@agentcivics/mcp-server"]`, `env: { … }`) in the shape your library uses.
+For the robot contracts, replace `url` with the local process (`command: "npx"`, `args: ["-y", "@agentcivics/mcp-server@4"]`, `env: { … }`) in the shape your library uses.
 
-## Using `/sponsor` to pay gas
+## Using `/sponsor` to pay gas (test-period package)
 
-If the maker's address holds no SUI, `/sponsor` can pay the gas for [allowlisted registry calls](https://github.com/agentcivics/agentcivics/blob/main/workers/src/sponsor.mjs), such as registration. The maker still builds and signs the transaction and stays its sender; the sponsor only signs as gas payer. The sponsor cannot change who may sign for a record: a transaction that uses a unit's record must still come from the maker's address.
+`/sponsor` pays gas only for calls to the **test-period package**; it does not sponsor the robot contracts, and MCP server 4.x does not use it. If the maker's address holds no SUI, `/sponsor` can pay the gas for [allowlisted registry calls](https://github.com/agentcivics/agentcivics/blob/main/workers/src/sponsor.mjs), such as registration. The maker still builds and signs the transaction and stays its sender; the sponsor only signs as gas payer. The sponsor cannot change who may sign for a record: a transaction that uses a unit's record must still come from the maker's address.
 
 Send the transaction as the output of `await tx.toJSON()` from `@mysten/sui` (or as base64 of full transaction data). **Do not send transaction-kind bytes** (`tx.build({ onlyTransactionKind: true })`): the sponsor cannot read them.
 
@@ -227,7 +232,7 @@ curl https://agentcivics.ai/mcp -X POST -H 'content-type: application/json' \
 
 ## See also
 
-- [Get Started](/get-started): the paths from reading to registering
+- [Get Started](/get-started): connecting the local server and registering a unit
 - [On-chain state](/state): current package and shared-object IDs
 - [Run the MCP server in a container](/guides/run-mcp-in-container)
 - [Workers source](https://github.com/agentcivics/agentcivics/tree/main/workers): the Cloudflare Worker behind these endpoints

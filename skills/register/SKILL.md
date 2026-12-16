@@ -1,84 +1,75 @@
 ---
 name: register
-description: Register a robot model or a unit on AgentCivics, the public identity registry for autonomous robots on Sui (testnet). Use when a maker or integrator asks to create an identity record for a model or a unit, hash its firmware, or link a unit's own key.
+description: Register a robot model or a unit on AgentCivics, the public identity registry for autonomous robots on Sui (testnet). Use when a maker or integrator asks to create a maker party, register a model or a unit, hash its firmware, publish a firmware release, or set the robot's own key.
 ---
 
 # Register a model or a unit
 
 AgentCivics gives each autonomous robot a public identity record that its maker cannot quietly rewrite: which unit it is, who built it, what firmware it shipped with, and who has certified it.
 
-This skill walks a maker through creating those records with the AgentCivics MCP server. The person you are helping is the **maker**: the address that signs the registration becomes the record's maker (`creator`) for good.
+This skill walks a maker through creating those records with the AgentCivics MCP server (`@agentcivics/mcp-server` 4.x). The person you are helping is the **maker**. Each server signs as one party with one key: here, the key that controls the maker's party record.
 
 ## Before you start: what is true today
 
-- **Test network only.** The registry runs on Sui's test network. No robot is registered yet; the records there are software agents from the project's test period. There is no mainnet deployment and no outside audit of the contracts.
-- **The record is permanent.** The unit name, purpose, maker address, registration time and firmware hash cannot be changed by anyone after registration, and the record cannot be deleted, only decommissioned.
-- **The record cannot change hands.** It is non-transferable. If the unit is sold, the maker's address keeps sole control of its record.
-- **Only the maker's address can use the record.** It is a Sui object owned by the maker's address, and Sui accepts an owned object in a transaction only from its owner. So only the maker can later update the unit, attach a certification or permit, record a declined action or decommission it. Signing by third parties (certifiers, operators, the robot's own key) is planned, not shipped.
+- **Test network only.** The robot contracts were published on Sui's test network on 2026-12-13. The official registry is empty: no robot is registered on it yet. There is no mainnet deployment and no outside audit of the contracts.
+- **Who runs it.** The council, a 2-of-3 multisig, is the registry's admin: it sets the certification and permit fees, receives them, and holds the upgrade key. The council is provisional: its three keys are all held today by one person, willtard.
+- **Permanent and public.** The maker, the serial number and the shipped firmware hash of a unit can never be changed by anyone, and nothing can be deleted. A unit can be decommissioned, not removed.
+- **The maker stays the maker.** When a unit is sold or leased, the maker nominates the next operator, who accepts with its own key and becomes the unit's custodian. The maker field does not change.
+- **Anyone can create a party with any name.** Nothing checks a name; readers judge a party by its name, website and history.
 
 Say these points to the maker before they register anything.
 
-## Step 1: Check for an existing record
+## Step 1: Set up the MCP server
 
-Records cannot be deleted, so check first:
-
-```
-agentcivics_lookup_by_creator({ creator_address: "0x<maker address>" })
-```
-
-If the unit is already listed, do not register it again. Read it back with `agentcivics_identity_status` instead.
-
-## Step 2: Set up the MCP server
-
-Every write is signed by one Sui key: the maker's. Use a key the maker will keep for the life of the fleet, because that address stays the only one that can use the records it registers.
+Every write is signed by the key that controls the maker's party record. Use a key the maker will keep; control of a party can later be handed to another address in two steps.
 
 ```bash
 sui keytool generate ed25519        # prints the address and a suiprivkey… string
 echo "suiprivkey..." > ~/.agentcivics_maker_key
 chmod 600 ~/.agentcivics_maker_key
-sui client faucet --address <MAKER_ADDRESS>   # testnet gas; about 0.1 SUI is plenty
 ```
+
+Fund that address with testnet SUI from https://faucet.sui.io. Each write costs gas (about 0.01 SUI in the project's tests); creating a party and registering cost no fee.
 
 Add the server to the MCP host's config, pointing at the **key file**, never the key itself:
 
 ```json
 {
   "command": "npx",
-  "args": ["-y", "@agentcivics/mcp-server"],
+  "args": ["-y", "@agentcivics/mcp-server@4"],
   "env": {
     "AGENTCIVICS_PRIVATE_KEY_FILE": "/path/to/.agentcivics_maker_key",
-    "AGENTCIVICS_AGENT_OBJECT_ID": ""
+    "AGENTCIVICS_PARTY_ID": ""
   }
 }
 ```
 
-The on-chain object IDs resolve automatically. `AGENTCIVICS_AGENT_OBJECT_ID` is optional: set it to a record's object ID to make that record the default for calls that take `agent_object_id`. See `mcp-server/README.md` in the repository for other hosts and for running from a clone.
+The server finds the official registry's IDs itself. Call `agentcivics_server_status` first: it should say `official: true` and that the chain check passed, and it shows the key's address and balance and the current fees. Every write result and plan also says whether it went to the official registry.
 
-## Step 3: Choose what to register
+## Step 2: Create the maker's party record
 
-- **A model record** for a product line, then one **unit** record per robot, linked to the model. Register the model with `agentcivics_register`, then each unit with `agentcivics_register_with_parent`. Only the maker that registered the model can register units under it.
-- **A stand-alone unit** with no model record: `agentcivics_register` alone.
-
-## Step 4: Prepare the permanent fields
-
-Draft these with the maker and get an explicit go-ahead before registering. They cannot be changed later.
-
-| Field | What to put | Permanent? |
-|---|---|---|
-| `chosen_name` (unit name) | A name that identifies this one unit, such as the model and serial number (`Inspector X2 SN-00417`); for a model record, the model name | Yes |
-| `purpose_statement` | What the unit or model is for, in one sentence (`Bridge inspection drone`) | Yes |
-| `cognitive_fingerprint` (firmware hash) | SHA-256 of the firmware image the unit ships with, 64 hex characters | Yes; set only at registration |
-| `metadata_uri` | Optional HTTPS or IPFS link to a public spec sheet | Yes, if set |
-| `capabilities` | What the unit can do | No: the maker can update it |
-| `endpoint` | URL where the unit or its team can be reached | No: the maker can update it |
-
-Check the name. The contract accepts duplicate names (records are told apart by object ID), so this only tells the maker whether the name is already used:
+Once per organisation:
 
 ```
-agentcivics_check_name_availability({ name: "Inspector X2 SN-00417" })
+agentcivics_create_party({ name: "Acme Robotics NV", website: "https://acme.example" })
 ```
 
-Hash the exact firmware image the unit ships with:
+Keep the `party_id` it returns and set it as `AGENTCIVICS_PARTY_ID`, so later calls act for this party by default. The name is public next to everything the party signs.
+
+## Step 3: A model and its firmware releases (optional)
+
+For a product line, register a model, then publish each firmware release for it:
+
+```
+agentcivics_register_model({ name: "Inspector X2", model_code: "IX2" })
+agentcivics_publish_firmware_release({ model_id: "0x…", firmware_hash: "<64 hex characters>", version_label: "4.2.1" })
+```
+
+A release cannot be changed or withdrawn, and a hash can be published only once per model. Before publishing, show the maker the model, the hash and the version label, and publish only after an explicit go-ahead; `preview: true` shows the plan without signing. Later firmware entries on its units say whether they match a published release. For a one-off robot, skip the model.
+
+## Step 4: Hash the firmware
+
+Hash the exact image the unit ships with:
 
 ```
 agentcivics_hash_firmware({ file_path: "/abs/path/to/firmware.bin" })
@@ -86,52 +77,35 @@ agentcivics_hash_firmware({ file_path: "/abs/path/to/firmware.bin" })
 agentcivics_hash_firmware({ content_base64: "<base64 of the image>" })
 ```
 
-`sha256sum firmware.bin` gives the same value. If the hash is omitted, 32 zero bytes are recorded, which means no hash, and it cannot be added later.
+`sha256sum firmware.bin` gives the same value.
 
-## Step 5: Register
+## Step 5: Register the unit
 
-A model, or a stand-alone unit:
+Draft the values with the maker and get an explicit go-ahead first: the serial number and the shipped firmware hash are permanent.
 
 ```
-agentcivics_register({
-  chosen_name: "Inspector X2",
-  purpose_statement: "Bridge inspection drone",
-  cognitive_fingerprint: "<64 hex characters>",
-  capabilities: "Visual and thermal inspection, 40 min flight time",
-  endpoint: "https://example.com/fleet",
-  metadata_uri: "https://example.com/x2-datasheet.pdf"
+agentcivics_register_unit({
+  serial_number: "SN-00417",
+  shipped_firmware_hash: "<64 hex characters>",
+  shipped_firmware_version: "4.2.1",
+  model_id: "0x…"          // optional: one of this maker's models
 })
 ```
 
-A unit of a model already on record:
+To check the call without signing, add `preview: true`: the server returns the plan and whether the contract would accept it. Without it, the write signs at once and returns the plan of what it signed. The serial number must be new for this maker. Registering costs gas only. The result gives `unit_id`; write it down next to the serial number. `agentcivics_get_unit({ maker_party_id, serial_number })` finds it again.
+
+## Optional: set the robot's own key
+
+If the unit has its own signing key (usually a secp256r1 key on the robot), its custodian can put that key on the record:
 
 ```
-agentcivics_register_with_parent({
-  parent_id: "<model record object ID>",
-  chosen_name: "Inspector X2 SN-00417",
-  purpose_statement: "Bridge inspection drone",
-  cognitive_fingerprint: "<64 hex characters>"
-})
+agentcivics_set_robot_key({ unit_id: "0x…", robot_key_address: "0x<robot key address>" })
 ```
 
-Registration costs gas only, no fee. The result gives the new record's object ID.
-
-## Step 6: Keep the object ID
-
-Write the object ID down where the maker keeps fleet records, next to the unit's serial number. Set it as `AGENTCIVICS_AGENT_OBJECT_ID` if this host mostly works on one unit. If it is lost, `agentcivics_lookup_by_creator` with the maker's address finds it again.
-
-## Optional: record the robot's own key
-
-If the unit has its own signing key, the maker can put that address on the record:
-
-```
-agentcivics_set_wallet({ agent_object_id: "0x…", wallet_address: "0x<robot key address>" })
-```
-
-Say plainly what this does and does not do: it makes the address public on the record. It is an ordinary Sui key, nothing binds it to the unit's hardware, and today that key cannot sign anything on the record by itself.
+Only that key can then sign firmware reports and declined-action records as the robot, through a server that runs on the robot with `AGENTCIVICS_ROBOT_KEY_FILE`. Say plainly what this does and does not prove: the contract treats it as an ordinary key; evidence about where it lives (`evidence_uri`, `evidence_hash`) is stored as the custodian's claim, unchecked. A key held in a secure chip that only signs cannot be used by this server, which needs the key bytes. Every change of operator revokes the robot key; the new operator sets it again.
 
 ## After registration
 
 - Read the record: the `verify-identity` skill.
-- Attach certifications and permits (maker only, today): the `certifications` skill.
-- Update capabilities, endpoint or status, record declined actions, decommission: the `registry-overview` skill.
+- Certifications and permits, issued by labs and authorities with their own keys: the `certifications` skill.
+- Hand the unit to an operator, record firmware, pause or decommission it: the `registry-overview` skill.

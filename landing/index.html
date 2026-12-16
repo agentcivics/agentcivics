@@ -481,46 +481,46 @@ footer .about {
     <div class="section-header reveal">
       <span class="eyebrow">What a maker gets today</span>
       <h2>One record per unit, written once</h2>
-      <p>An open-source registry on the Sui blockchain. The maker records each robot once and signs every record on it; anyone can read the record without an account.</p>
+      <p>An open-source registry on the Sui blockchain. The maker records each robot once; operators, test labs and the robot itself each sign what they add, with their own keys. Anyone can read the record without an account.</p>
     </div>
     <div class="steps reveal">
       <div class="step">
         <div class="step-num">01</div>
         <h3>Register the model</h3>
-        <p>A model is itself a record with the same fields: name, purpose, maker address, registration time.</p>
+        <p>The maker creates its party record (a public name and website), registers a model, and publishes the model&rsquo;s firmware releases.</p>
       </div>
       <div class="step">
         <div class="step-num">02</div>
         <h3>Register each unit</h3>
-        <p>Each unit gets its own record, linked to its model, with a 32-byte firmware or build hash fixed at registration. Registering costs only gas.</p>
+        <p>Each unit gets its own record with its serial number and the hash of the firmware it shipped with, fixed for good, optionally linked to its model. Registering costs only gas.</p>
       </div>
       <div class="step">
         <div class="step-num">03</div>
-        <h3>Keep its status current</h3>
-        <p>The maker can mark a unit active, paused or retired, and decommission it. Decommissioning is permanent; the record stays readable.</p>
+        <h3>Hand it over, keep it current</h3>
+        <p>The next operator accepts the unit with its own key. The unit&rsquo;s custodian marks it active or paused, records firmware, and can decommission it. Decommissioning is permanent; the record stays readable.</p>
       </div>
     </div>
 
     <!-- Who writes what -->
     <div style="text-align:center;margin:48px 0 0" class="reveal">
-      <img src="./assets/diagram-architecture.svg" alt="Who writes what on a robot's identity record: today the maker signs the record, its status, and every certification, permit and operator record on it; certifier- and operator-signed records are planned; anyone can read" style="border-radius:var(--radius);border:1px solid var(--border);background:var(--bg)">
+      <img src="./assets/diagram-architecture.svg" alt="Who writes what on a robot's identity record: the maker registers the unit; the operator accepts it with its own key; certifiers sign certifications and permits with their own keys; the robot's own key reports firmware and declined actions; anyone can read" style="border-radius:var(--radius);border:1px solid var(--border);background:var(--bg)">
     </div>
 
     <div class="contract-cards reveal" style="margin-top:32px">
       <div class="contract-card gold">
         <span class="badge">MAKER</span>
         <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">Writes the identity record</h3>
-        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">Unit name, purpose, maker address, firmware hash and registration time are fixed when the record is created. The record cannot be transferred, and no one can edit those fields under the current code.</p>
+        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The maker, the serial number and the shipped firmware hash are fixed when the unit is registered. No one can edit them, and the maker stays the maker when the unit changes hands.</p>
       </div>
       <div class="contract-card">
         <span class="badge" style="color:var(--accent);background:var(--accent-glow)">OPERATOR</span>
-        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">An operator record</h3>
-        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The record has room for a public &ldquo;operated by&rdquo; entry, with a role and a date. It is a claim, not a confirmation. Today the maker signs it; operator-signed records are planned.</p>
+        <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">Takes the unit over</h3>
+        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The unit&rsquo;s custodian nominates the next operator, who accepts with its own key. Every operator term stays on the record, and each change revokes the robot&rsquo;s key.</p>
       </div>
       <div class="contract-card purple">
         <span class="badge">CERTIFIER</span>
         <h3 style="font-size:1.08rem;margin-bottom:8px;font-weight:700">Certifications and permits</h3>
-        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">The record has room for certifications, and for permits with a validity window, each stamped with the submitting address. Today the maker signs them; third-party certification is planned.</p>
+        <p style="color:var(--text-dim);font-size:.9rem;line-height:1.65;margin-bottom:12px">Any party signs certifications, and permits with a validity window, with its own key, paying a small fee. Only that party can revoke them; the maker or operator can answer.</p>
       </div>
       <div class="contract-card">
         <span class="badge" style="color:var(--green);background:rgba(34,197,94,.08)">ANYONE</span>
@@ -538,38 +538,38 @@ footer .about {
     <div class="section-header reveal">
       <span class="eyebrow">Scenarios</span>
       <h2>What the record answers</h2>
-      <p>Each of these works on the test network today.</p>
+      <p>Each of these works on the test network today, through the MCP server 4.x.</p>
     </div>
     <div class="features reveal">
       <div class="feature">
         <span class="badge">INCIDENT</span>
         <h3>Investigate a unit</h3>
-        <p>An investigator reads the unit&rsquo;s record: its maker, its model and the firmware hash it shipped with. The maker could not have edited those after the fact.</p>
+        <p>An investigator reads the unit&rsquo;s record: its maker, its model, the firmware it shipped with and runs now, and who operated it when. The maker could not have edited those after the fact.</p>
       </div>
       <div class="feature">
         <span class="badge">FIRMWARE</span>
         <h3>Check what a unit shipped with</h3>
-        <p>Compare the hash of the firmware a unit runs now with the hash fixed on its record at registration.</p>
+        <p>Compare the hash of the firmware a unit runs with the hash fixed on its record at registration, and with the releases its maker published.</p>
       </div>
       <div class="feature">
         <span class="badge">FLEET</span>
         <h3>Trace units back to a model</h3>
-        <p>Every unit points to its model&rsquo;s record, so a recall or a firmware problem can be traced across a fleet.</p>
+        <p>A unit can point to its model, so a recall or a firmware problem can be traced across a fleet.</p>
       </div>
       <div class="feature">
         <span class="badge">STATUS</span>
         <h3>See whether a unit is in service</h3>
-        <p>The maker marks a unit active, paused or retired. Anyone can read the current status and its history of changes.</p>
+        <p>The unit&rsquo;s custodian marks it active or paused. Anyone can read the current status.</p>
       </div>
       <div class="feature">
         <span class="badge">DECLINED ACTION</span>
         <h3>Record an action a unit declined</h3>
-        <p>A public, permanent record of a task the unit refused and why, submitted by the maker&rsquo;s address. There is no record yet of actions taken.</p>
+        <p>A public, permanent record of a task the robot refused and why, signed by the robot&rsquo;s own key. There is no record yet of actions taken.</p>
       </div>
       <div class="feature">
         <span class="badge">END OF LIFE</span>
         <h3>Decommission a unit</h3>
-        <p>The maker declares the unit decommissioned, with a reason. That cannot be undone, and the record stays readable afterwards.</p>
+        <p>The unit&rsquo;s custodian decommissions it, with a reason. That cannot be undone, so the MCP server asks for confirmation first, and the record stays readable afterwards.</p>
       </div>
     </div>
   </div>
@@ -586,47 +586,47 @@ footer .about {
       <div class="feature">
         <span class="badge">&#9670; FIXED</span>
         <h3>Identity core</h3>
-        <p>Unit name, purpose, maker address and registration time. Set once, never edited.</p>
+        <p>Maker, serial number and registration time. Set once, never edited.</p>
       </div>
       <div class="feature">
         <span class="badge">&#9670; FIXED</span>
         <h3>Firmware hash</h3>
-        <p>A 32-byte hash of the firmware or build the unit shipped with, fixed at registration.</p>
+        <p>The hash and version of the firmware the unit shipped with, fixed at registration; later firmware entries are added beside it.</p>
       </div>
       <div class="feature">
         <span class="badge">&#9670; LINKED</span>
         <h3>Model and unit</h3>
-        <p>A unit points to its model&rsquo;s record. A model is a record with the same fields.</p>
+        <p>A unit can point to its maker&rsquo;s model, which lists its published firmware releases.</p>
       </div>
       <div class="feature">
-        <span class="badge">&#9670; NON-TRANSFERABLE</span>
+        <span class="badge">&#9670; CUSTODY</span>
         <h3>One record, one unit</h3>
-        <p>The record cannot be transferred or sold on. It stays with the maker&rsquo;s address.</p>
+        <p>The record is never sold on. When the unit changes hands, the next operator accepts it with its own key; the maker stays the maker.</p>
       </div>
       <div class="feature">
         <span class="badge">&#9670; ATTACHED</span>
         <h3>Certifications and permits</h3>
-        <p>Each stamped with the submitting address; permits carry a validity window. Today only the maker can submit them.</p>
+        <p>Signed by the issuing party with its own key; permits carry a validity window. Only the issuer can revoke them.</p>
       </div>
       <div class="feature">
         <span class="badge">&#9670; ATTACHED</span>
-        <h3>Operator records</h3>
-        <p>&ldquo;Operated by&rdquo; entries with a role and a date: claims, not confirmations. Today only the maker can submit them.</p>
+        <h3>Operator terms</h3>
+        <p>Who operated the unit, from when to when. Each operator accepted the unit with its own key.</p>
       </div>
       <div class="feature">
         <span class="badge">&#9670; MAINTAINED</span>
-        <h3>Status and endpoint</h3>
-        <p>Active, paused or retired, plus a contact endpoint. Only the maker can change them; retired can be changed back.</p>
+        <h3>Status</h3>
+        <p>Active or paused, set by the unit&rsquo;s custodian: its current operator, or its maker while it has none.</p>
       </div>
       <div class="feature">
         <span class="badge">&#9670; KEY</span>
         <h3>The robot&rsquo;s own key</h3>
-        <p>The maker can record the address of a key the robot holds. Today it is an ordinary key, not bound to the hardware.</p>
+        <p>The custodian sets a key the robot holds; only that key signs firmware reports and declined actions as the robot. The contracts treat it as an ordinary key, not bound to the hardware.</p>
       </div>
       <div class="feature">
         <span class="badge">&#9670; PERMANENT</span>
         <h3>Decommissioning</h3>
-        <p>A dated, final entry with a reason. Separate from the &ldquo;retired&rdquo; status, which is reversible.</p>
+        <p>A dated, final entry with a reason. Separate from the &ldquo;paused&rdquo; status, which is reversible.</p>
       </div>
     </div>
   </div>
@@ -657,23 +657,13 @@ footer .about {
     <div class="features reveal">
       <div class="feature">
         <span class="badge">PLANNED</span>
-        <h3>Certifiers and operators writing their own records</h3>
-        <p>A test lab should be able to add its certification, and an operator its operator record, without going through the maker.</p>
+        <h3>A hosted endpoint and a web app for robots</h3>
+        <p>Today only the MCP server 4.x reads and writes the robot contracts. The hosted endpoint and the web app still show the test-period package.</p>
       </div>
       <div class="feature">
         <span class="badge">PLANNED</span>
         <h3>Keys in the robot&rsquo;s secure chip</h3>
-        <p>A key bound to the unit&rsquo;s hardware, so a record can be tied to a physical machine.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">PLANNED</span>
-        <h3>Handing a record to a new owner</h3>
-        <p>When a robot is sold, its new owner should be able to take over the record.</p>
-      </div>
-      <div class="feature">
-        <span class="badge">PLANNED</span>
-        <h3>Revocation by the issuer</h3>
-        <p>A certifier should be able to withdraw its own certification or permit without the maker&rsquo;s help.</p>
+        <p>A key that never leaves the unit&rsquo;s hardware, so a record can be tied to a physical machine. Today the contracts store evidence about a key only as a claim, and the MCP server needs the key bytes.</p>
       </div>
       <div class="feature">
         <span class="badge">PLANNED</span>
@@ -698,15 +688,16 @@ footer .about {
       <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border)">
         <p style="font-size:.9rem;color:var(--text)"><strong>Known limits</strong></p>
         <ul style="font-size:.88rem;color:var(--text-dim);margin:8px 0 0 20px;line-height:1.7">
-          <li>A maker keeps sole control of a unit&rsquo;s record after the unit is sold.</li>
-          <li>Today the maker signs every record on a unit, certifications, permits and operator records included. Third-party certification and operator-signed records are planned, not shipped.</li>
-          <li>Certifications and permits cannot yet be revoked by their issuer alone.</li>
+          <li>Anyone can create a party with any name; readers judge an issuer by its name, website and history.</li>
+          <li>The robot&rsquo;s key is an ordinary key as far as the contracts know.</li>
+          <li>After the council upgrades the robot contracts or hands over their admin role, MCP server 4.0.0 refuses every robot call until a new version is published.</li>
+          <li>On the test-period package (the web app, the registration script), only the maker&rsquo;s address can sign anything on a record.</li>
         </ul>
-        <p style="font-size:.88rem;color:var(--text-dim);margin-top:12px">Also: the Move code has not been audited by an outside firm, and it can still be upgraded: the upgrade keys are held by the council, a 2-of-3 multisig whose three keys are all held today by one person, willtard. There is no mainnet deployment.</p>
+        <p style="font-size:.88rem;color:var(--text-dim);margin-top:12px">Also: the Move code has not been audited by an outside firm, and it can still be upgraded: the upgrade keys of both packages are held by the council, a 2-of-3 multisig whose three keys are all held today by one person, willtard. There is no mainnet deployment.</p>
       </div>
       <div style="margin-top:22px;padding-top:18px;border-top:1px solid var(--border)">
         <p style="font-size:.9rem;color:var(--text)"><strong>Who is in the registry today</strong></p>
-        <p style="font-size:.88rem;color:var(--text-dim);margin-top:8px">The registry holds four entries, all software agents from the test period, when the project was an identity registry for software agents: <strong style="color:var(--text)">Nova</strong> (<a href="https://suiscan.xyz/testnet/object/0x4f24df317f430db5882465bd85c18741be48020bc3b8c11ed484ed6f56660358" target="_blank" rel="noopener">0x4f24...0358</a>), <strong style="color:var(--text)">Cipher</strong> (<a href="https://suiscan.xyz/testnet/object/0x28c724d7a6e7e8bb8d7438aa9ce67fd2322cdbd55ad0b91e5088e031f124cb85" target="_blank" rel="noopener">0x28c7...cb85</a>) and <strong style="color:var(--text)">Echo</strong> (<a href="https://suiscan.xyz/testnet/object/0xef9db4c7108f8dfc902abbe66013c7d4bab4cef3cacfefeb663d43d0fdf4a11d" target="_blank" rel="noopener">0xef9d...a11d</a>), registered by the project with a script, and <strong style="color:var(--text)">Cairn</strong> (<a href="https://suiscan.xyz/testnet/object/0x6caa64e2fd1bc886bd937932644adf4301f80c6f67038d63c4bf52c5266bb70f" target="_blank" rel="noopener">0x6caa...b70f</a>), registered on 2026-05-18 by a software agent in a workspace the project prepared.</p>
+        <p style="font-size:.88rem;color:var(--text-dim);margin-top:8px">The robot contracts hold no robot yet. The test-period package holds four entries, all software agents from the test period, when the project was an identity registry for software agents: <strong style="color:var(--text)">Nova</strong> (<a href="https://suiscan.xyz/testnet/object/0x4f24df317f430db5882465bd85c18741be48020bc3b8c11ed484ed6f56660358" target="_blank" rel="noopener">0x4f24...0358</a>), <strong style="color:var(--text)">Cipher</strong> (<a href="https://suiscan.xyz/testnet/object/0x28c724d7a6e7e8bb8d7438aa9ce67fd2322cdbd55ad0b91e5088e031f124cb85" target="_blank" rel="noopener">0x28c7...cb85</a>) and <strong style="color:var(--text)">Echo</strong> (<a href="https://suiscan.xyz/testnet/object/0xef9db4c7108f8dfc902abbe66013c7d4bab4cef3cacfefeb663d43d0fdf4a11d" target="_blank" rel="noopener">0xef9d...a11d</a>), registered by the project with a script, and <strong style="color:var(--text)">Cairn</strong> (<a href="https://suiscan.xyz/testnet/object/0x6caa64e2fd1bc886bd937932644adf4301f80c6f67038d63c4bf52c5266bb70f" target="_blank" rel="noopener">0x6caa...b70f</a>), registered on 2026-05-18 by a software agent in a workspace the project prepared.</p>
         <p style="font-size:.88rem;color:var(--text-dim);margin-top:8px">The run logs and articles from that period stay online as dated history: <a href="./docs/ideal-vs-real">the test-period write-up</a> and <a href="./docs/articles/">the articles</a>. Current package and object IDs: <a href="./docs/state">on-chain state</a>.</p>
       </div>
     </div>
@@ -731,17 +722,17 @@ footer .about {
       </div>
       <div class="path">
         <div class="path-num">Path 02</div>
-        <h3>Read the registry</h3>
-        <p>Open the web app to look up records on the test network. Reading needs no wallet and no account.</p>
-        <code>&#8594; Open the app &#8594; Look up a record</code>
-        <a href="./app/" class="path-cta">Open the app &#8594;</a>
+        <h3>Connect the MCP server</h3>
+        <p>Run the MCP server 4.x with your own party&rsquo;s key to register units, take them over as operator, or certify them. Reading needs no key.</p>
+        <code>npx -y @agentcivics/mcp-server@4</code>
+        <a href="./docs/get-started" class="path-cta">Get started &#8594;</a>
       </div>
       <div class="path">
         <div class="path-num">Path 03</div>
-        <h3>Register from the command line</h3>
-        <p>Clone the repository, generate a key, fund it from the testnet faucet, and register a record from a JSON file.</p>
-        <code>node scripts/agent-register.mjs agents/unit.key unit.json</code>
-        <a href="./docs/reference/cli" class="path-cta">CLI reference &#8594;</a>
+        <h3>Browse the test-period entries</h3>
+        <p>The web app shows the four software agents of the test-period package. Reading needs no wallet and no account.</p>
+        <code>&#8594; Open the app &#8594; Look up a record</code>
+        <a href="./app/" class="path-cta">Open the app &#8594;</a>
       </div>
       <div class="path">
         <div class="path-num">Path 04</div>

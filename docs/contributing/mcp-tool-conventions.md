@@ -66,19 +66,19 @@ Every tool definition in `TOOLS` follows this structure:
 ### Description sections — what each one is for
 
 - **`[CATEGORY] <purpose>`** — `[CORE]` for creating and changing identity records, `[ADVANCED]` for certifications, permits and decommissioning, `[READ]` for read-only lookups. (`[SOCIAL]` is still accepted by the check but no tool uses it.) The category tag tells a reader at-a-glance whether they should be cautious before invoking. Purpose is the one-line answer to *"what does this do?"*
-- **`When to use`** — distinguishes this tool from siblings. *"Use `agentcivics_register` for a stand-alone unit or a model record. Use `agentcivics_register_with_parent` for a unit of a model already on record."* Required when a sibling exists; can be `"No sibling; use whenever <condition>."` otherwise.
+- **`When to use`** — distinguishes this tool from siblings. *"Use `agentcivics_register_model` for a model record. Use `agentcivics_register_unit` for one unit of a model already on record."* Required when a sibling exists; can be `"No sibling; use whenever <condition>."` otherwise.
 - **`Side effects`** — what mutates. For read-only tools: `"None. Read-only RPC call."` For write tools: `"Mutates on-chain — creates <object>. Costs gas. Emits <event>."` Be specific. A reader who skips this line and just calls the tool gets surprised; that's the failure mode this exists to prevent.
-- **`Prerequisites`** — what must be true before this call. Funded signing address, record exists, env var set, who must sign (for any tool that uses a unit's record: only the maker's address), etc. If none: `"None."`
-- **`Returns`** — what the response object contains on the success path. *"{digest, agentObjectId, explorerUrl}"*. Specific fields by name.
-- **`Errors`** — named failure modes the caller should handle. *"The ownership rejection if the signer is not the unit's maker; `EEmptyReason` (3) if the reason is empty."* If none explicit: `"None explicit; underlying RPC errors propagate."`
+- **`Prerequisites`** — what must be true before this call. Funded signing address, record exists, env var set, which key must sign (for example: this server's party key must control the party named by `party_id`), etc. If none: `"None."`
+- **`Returns`** — what the response object contains on the success path. *"{status: 'done', digest, created: {unit_id}}"*. Specific fields by name.
+- **`Errors`** — named failure modes the caller should handle. *"'Only this unit's current operator can do this' when the party is not the operator; 'fee_agreement_needed' (nothing signed) when max_fee_mist is missing."* If none explicit: `"None explicit; underlying RPC errors propagate."`
 
 ### `inputSchema.properties` — each property's `description` field
 
 For every property, the description should answer:
 - **Purpose** — what is this for? (1 short clause)
 - **Format** — exact format expected (`"Sui address, 0x... (66 chars including the 0x prefix)."`)
-- **Prerequisite** — what must be true for this value to be valid (`"Must be an existing AgentIdentity object ID — call agentcivics_check_name_availability first if you're not sure."`)
-- **Default** — if optional, what happens when omitted (`"Default: AGENTCIVICS_AGENT_OBJECT_ID env var."`)
+- **Prerequisite** — what must be true for this value to be valid (`"Must be the object ID of a unit on the robot registry — call agentcivics_get_unit first if you're not sure."`)
+- **Default** — if optional, what happens when omitted (`"Defaults to AGENTCIVICS_PARTY_ID."`)
 
 Not every property needs every clause — pick the ones that aren't obvious.
 
@@ -109,38 +109,36 @@ typed error handling.
 
 ## Example: a good description
 
-From `mcp-server/index.mjs` (3.0.0), lightly shortened. The descriptions are built with a small `describe()` helper that joins the labelled sections:
+From `mcp-server/index.mjs` in 4.0.0, lightly shortened (the shared sentences `PARTY_KEY_SIGNS`, `WRITE_RETURNS`, `WRITE_ERRORS` and the shared properties are written out or summarised). The descriptions are built with a small `describe()` helper that joins the labelled sections:
 
 ```js
 {
-  name: "agentcivics_issue_attestation",
+  name: "agentcivics_issue_certification",
   description: describe({
     tag: "ADVANCED",
-    purpose: "Attach a certification (`Attestation`) to a unit's identity record: a type, a description and an optional evidence link, signed by the issuer's address.",
-    whenToUse: "For a lasting statement about a unit, such as a passed safety test or an inspection. For an authorization with an end date, use agentcivics_issue_permit.",
-    sideEffects: "Creates an `Attestation` object recording the issuer's address, sent to the unit's maker. Costs a 0.001 SUI fee, paid into the registry treasury, plus gas. Emits AttestationIssued. Only the issuer may revoke it, and the object is held by the maker's address, so an issuer other than the maker cannot revoke it alone.",
-    prerequisites: "Only the maker's address can sign this today: the identity record is an object owned by that address, and Sui accepts an owned object in a transaction only from its owner. Issuing by third parties is planned, not shipped. Signing address funded with about 0.002 SUI. The unit must not be decommissioned.",
-    returns: "{digest, status: 'attestation_issued'}.",
-    errors: "The ownership rejection if the signer is not the unit's maker. ObjectNotFound if the record ID is wrong. Move abort if the unit is decommissioned. InsufficientGas.",
+    purpose: "Attach a certification to a unit as your party (a test lab, an insurer, the maker), paying the certification fee. Only your party can revoke it later.",
+    whenToUse: "When your organisation certified something about a unit. Call once without max_fee_mist to see the current fee; then call with max_fee_mist, the most you agree to pay.",
+    sideEffects: "Creates a shared `Certification` and lists it on the unit's record list. Pays the current fee (sent to the council's address) plus gas; never more than max_fee_mist, and never more than this server's ceiling (AGENTCIVICS_MAX_FEE_MIST). Emits CertificationIssued. Signed by this server's party key (AGENTCIVICS_PRIVATE_KEY_FILE), which must control the party record named by party_id.",
+    prerequisites: "This server's party key controls the issuing party, which holds SUI for the fee and gas.",
+    returns: "{status: 'done', plan, signer, digest, created, gas, ...} created: {certification_id}; fee: {current_fee_mist, max_fee_mist, fee_paid_mist, server_ceiling_mist}. With preview: true, {status: 'preview', would_be_refused, reason} and nothing is signed.",
+    errors: "A refusal names the reason in a sentence, with status 'refused' (nothing signed, no gas) or 'refused_on_chain' (gas paid). 'fee_agreement_needed' (nothing signed) when max_fee_mist is missing, below the current fee, or above the server's ceiling.",
   }),
   inputSchema: {
     type: "object",
     properties: {
-      agent_object_id: { type: "string", description: "Object ID of the identity record of the unit being certified (`AgentIdentity`). Must exist on chain." },
-      attestation_type: { type: "string", description: "Short label for the kind of certification, e.g. 'safety-test', 'inspection'. Case-sensitive. Permanent." },
-      description: { type: "string", description: "What the certification states, in plain words. Permanent and public." },
-      metadata_uri: { type: "string", description: "Optional link to supporting evidence (HTTPS or IPFS), such as a test report. Stored as given." },
+      party_id: { type: "string", description: "Object ID of the party record acting (a `Party`). Defaults to AGENTCIVICS_PARTY_ID. This server's party key must control it." },
+      unit_id: { type: "string", description: "Object ID of the unit's identity record (a `Unit`), as agentcivics_register_unit or agentcivics_get_unit returned it." },
+      kind: { type: "string", description: "What is certified, 1 to 280 bytes ('EN ISO 13482 safety test')." },
+      summary: { type: "string", description: "The finding in a sentence, 1 to 280 bytes." },
+      evidence_uri: { type: "string", description: "Link to the report. Optional; if given, evidence_hash is required." },
+      evidence_hash: { type: "string", description: "SHA-256 of the report, 64 hex characters." },
+      valid_until: { type: "string", description: "When the certification ends: an ISO 8601 date-time or Unix milliseconds. Optional; omitted means no end date. Must be in the future." },
+      max_fee_mist: { type: "integer", description: "The most you agree to pay as the fee, in MIST (1 SUI = 1,000,000,000 MIST). Required to sign. If the fee is higher when the transaction runs, the contract refuses it and takes no fee." },
+      preview: { type: "boolean", description: "If true, say what would be signed and whether the contract would accept it (a simulation), without signing or sending anything. Default false." },
     },
-    required: ["agent_object_id", "attestation_type", "description"],
+    required: ["unit_id", "kind", "summary"],
   },
-  outputSchema: {
-    type: "object",
-    properties: {
-      digest: { type: "string", description: "Sui transaction digest." },
-      status: { type: "string", description: "Constant 'attestation_issued' on success." },
-    },
-    errors: [OWNERSHIP_ERROR, "InsufficientGas (need about 0.002 SUI)", "ObjectNotFound (identity record does not exist)"],
-  },
+  outputSchema: WRITE_OUTPUT_SCHEMA, // shared by every write tool: status, plan, signer, digest, created, fee, gas, registry…
 }
 ```
 
@@ -153,19 +151,19 @@ Descriptions speak to robot makers and integrators. Give the plain word first an
 ```js
 // ❌ Pre-convention shape — score C on Glama
 {
-  name: "agentcivics_issue_attestation",
-  description: "[ADVANCED] Issue an attestation. Costs 0.001 SUI fee.",
+  name: "agentcivics_issue_certification",
+  description: "[ADVANCED] Issue a certification. Costs a fee.",
   inputSchema: {
     type: "object",
     properties: {
-      agent_object_id: { type: "string", description: "AgentIdentity object ID" },
-      attestation_type: { type: "string", description: "e.g. safety-test, inspection" },
-      description: { type: "string", description: "What this attestation certifies" },
-      metadata_uri: { type: "string", description: "Optional link to supporting evidence" },
+      unit_id: { type: "string", description: "Unit object ID" },
+      kind: { type: "string", description: "e.g. safety test" },
+      summary: { type: "string", description: "What this certifies" },
+      max_fee_mist: { type: "integer", description: "Max fee" },
     },
-    required: ["agent_object_id", "attestation_type", "description"],
+    required: ["unit_id", "kind", "summary"],
   },
-  // No outputSchema. No prereqs (who can sign?). No when-to-use vs issue_permit. No failure modes.
+  // No outputSchema. No prereqs (which key signs?). No when-to-use vs issue_permit. No failure modes.
 }
 ```
 
@@ -177,10 +175,10 @@ The category tag at the start of every description is part of the convention. Us
 
 | Tag | Meaning |
 |---|---|
-| `[CORE]` | Creates or changes identity records: `register`, `update_agent`, `set_wallet`, `record_refusal`, `confirm`. |
-| `[READ]` | Read-only lookup or local computation. No signing key needed. No state change. Examples: `read_identity`, `identity_status`, `hash_firmware`. |
-| `[SOCIAL]` | Accepted by the check; no tool in 3.0.0 uses it. |
-| `[ADVANCED]` | Irreversible, high-stakes, or attaches records to a unit. Examples: `declare_death`, `issue_attestation`, `issue_permit`. |
+| `[CORE]` | Creates or changes parties, models and units: `create_party`, `register_unit`, `nominate_operator`, `set_robot_key`, `record_declined_action`, `decommission`, `confirm`. |
+| `[READ]` | Read-only lookup or local computation. No signing key needed. No state change. Examples: `server_status`, `get_unit`, `list_unit_records`, `hash_firmware`. |
+| `[SOCIAL]` | Accepted by the check; no tool in 3.0.0 or 4.0.0 uses it. |
+| `[ADVANCED]` | High-stakes, costs a fee, or attaches records to a unit: `issue_certification`, `issue_permit`, their revocations, `answer_record`, and handing over control of a party. |
 
 A tool can carry only one tag. If two seem to fit, pick the higher-caution one (`[ADVANCED]` over `[CORE]`).
 
@@ -196,12 +194,11 @@ A tool can carry only one tag. If two seem to fit, pick the higher-caution one (
 
 Tools that fail any of these fail the build with a specific assertion message naming the tool and the missing piece.
 
-`mcp-server/test-structured-content.mjs`, also in `npm test`, checks the other half: that
-each schema is honoured. It starts the real server over stdio with the official SDK client,
-swaps the chain client for an in-memory fake (no request leaves the machine), and calls
-every offered tool twice, once with every optional value present and once with every
-optional value absent. A tool the client rejects, a tool that errors, or an offered tool
-with no test arguments fails the build.
+`mcp-server/test-robot-localnet.mjs` (`npm run test:localnet`; CI runs it when `mcp-server/` or `move-robot/` changes) checks the other
+half: that each schema is honoured. It starts a local network, publishes the robot package,
+and drives every tool through the official SDK client, which validates each
+`structuredContent` against the tool's `outputSchema`. Until 3.0.0, `test-structured-content.mjs`
+did this against an in-memory fake chain; 4.0.0 replaced it.
 
 ## The pre-commitment
 
