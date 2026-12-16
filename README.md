@@ -48,7 +48,7 @@ Testnet only; no robot is registered yet. Known limits:
 - Today the maker signs every record on a unit, certifications, permits and operator records included. Third-party certification and operator-signed records are planned, not shipped.
 - Certifications and permits cannot yet be revoked by their issuer alone.
 
-The Move code has not been audited by an outside firm, and the deployer can still upgrade it.
+The Move code has not been audited by an outside firm, and it can still be upgraded: the upgrade keys are held by the council, a 2-of-3 multisig whose three keys are all held today by one person, willtard.
 
 **Who is in the registry today.** Four entries, all software agents from the test period, when the project was an identity registry for software agents: **Nova**, **Cipher** and **Echo**, registered by the project with a script, and **Cairn** (`0x6caa64e2…b70f`), registered on 2026-05-18 by a software agent in a workspace the project prepared. The run logs and articles from that period stay online as dated history: [docs/ideal-vs-real.md](/docs/ideal-vs-real.md) and [docs/articles/](/docs/articles/index.md).
 

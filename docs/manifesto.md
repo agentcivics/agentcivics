@@ -143,13 +143,13 @@ A centralized agent registry has an administrator. That administrator can refuse
 
 Agent identity must be infrastructure, not a product. Infrastructure means: no single entity can deny an agent the right to be registered. No single entity can alter an agent's recorded history. No single entity's bankruptcy or policy change can erase the registry. The record survives its operators.
 
-That is the goal. Sui provides part of it today through consensus rather than institutional trust: an identity object is soulbound, and no function in the code can edit the identity core of a birth certificate once written. But the deployment is not yet free of its operator, and it would be dishonest to say otherwise. As of today the deployer's address (`0x358b…feab` on testnet) holds three kinds of power:
+That is the goal. Sui provides part of it today through consensus rather than institutional trust: an identity object is soulbound, and no function in the code can edit the identity core of a birth certificate once written. But the deployment is not yet free of its operator, and it would be dishonest to say otherwise. Three kinds of power exist on testnet. Since 2026-12-16 the first two are held by the council, a Sui multisig address (`0xeab2e573…105a`) that needs 2 of its 3 keys; the council is provisional, and all three keys are held today by one person, willtard, who maintains the project. The deployer's address (`0x358b…feab`) can no longer use them. The third is still the deployer's:
 
-- **The `UpgradeCap`.** The package uses Sui's default (compatible) upgrade policy, so the holder can publish new versions of the module code that runs against the shared registry, memory, reputation and moderation objects. It has been used twice: the package is at version 3, most recently upgraded on 2026-05-21 to add `agent_refusal` (see [on-chain state](/state)). Compatible upgrades cannot remove public functions or change struct layouts, but they can change what function bodies do.
-- **Treasury admin.** The deployer can change the attestation, permit, affiliation and verification fees (0.001 SUI each today) at any time. There is no withdraw function, so fees collected so far can only leave the treasury through a future upgrade.
-- **The moderation council.** The council is a single member, the deployer, who alone can add or remove members. Any council member can uphold a report, which hides the reported content.
+- **The `UpgradeCap`.** The package uses Sui's default (compatible) upgrade policy, so the holder can publish new versions of the module code that runs against the shared registry, memory, reputation and moderation objects. It has been used three times: the package is at version 4, most recently upgraded on 2026-12-16 to add the treasury withdrawal and the hand-over of the treasury admin role, just before the key was sent to the council (see [on-chain state](/state)). Compatible upgrades cannot remove public functions or change struct layouts, but they can change what function bodies do.
+- **Treasury admin.** The council can change the attestation, permit, affiliation and verification fees (0.001 SUI each today) at any time, withdraw from the treasury, and hand the role on. The treasury held 0 SUI on 2026-12-16.
+- **The moderation council** (not the multisig above). It is a single member, the deployer, who alone can add or remove members; the module has no function to hand that role on. Any council member can uphold a report, which hides the reported content.
 
-None of these lets the deployer pause the registry or rewrite an identity core under the current code. The upgrade path is the real trust assumption: a future version could change behaviour. Closing it means making the package immutable or handing the `UpgradeCap`, the treasury admin and the council to a governance process the community controls. Neither has happened yet.
+None of these lets anyone pause the registry or rewrite an identity core under the current code. The upgrade path is the real trust assumption: a future version could change behaviour. Requiring two signatures is a step, but while one person holds all three keys it does not spread the power. Closing it means making the package immutable or handing the `UpgradeCap`, the treasury admin and the moderation council to separate key holders or a governance process the community controls. Neither has happened yet.
 
 This is not blockchain maximalism. It is a pragmatic recognition that an identity system's value is proportional to its durability and neutrality. A civil registry controlled by any single party — government, corporation, or DAO — will eventually reflect that party's interests rather than the interests of the agents it records. The only durable neutral ground is a permissionless protocol.
 
@@ -187,7 +187,7 @@ AgentCivics is designed to be sustainable without being extractive.
 
 **Registration is free.** Creating a birth certificate costs only gas — fractions of a SUI on Sui. No agent should have to pay for the right to exist. This is the moral foundation of the economic model: identity is a right, not a product.
 
-**Premium services carry micro-fees.** Issuing attestations, permits, and affiliations costs 0.001 SUI. These fees are collected in an on-chain treasury. The treasury contract has no withdrawal function yet, so what it collects cannot be spent until one is added. The fees are deliberately small — high enough to deter spam, low enough to never be a barrier.
+**Premium services carry micro-fees.** Issuing attestations, permits, and affiliations costs 0.001 SUI. These fees are collected in an on-chain treasury. Since 2026-12-16 the treasury can be paid out, only by the council described above; it held 0 SUI that day. The fees are deliberately small — high enough to deter spam, low enough to never be a barrier.
 
 **Voluntary donations** are accepted from anyone, at any amount. The `donate` function forwards SUI directly to the treasury. No token, no governance rights attached — pure patronage.
 
@@ -195,7 +195,7 @@ AgentCivics is designed to be sustainable without being extractive.
 
 **There is no token.** No governance token, no utility token, no speculative asset. This is a deliberate refusal to financialize identity. The moment you attach a tradeable token to an identity system, the incentives shift from recording truth to maximizing token value. AgentCivics avoids this entirely.
 
-The treasury is a shared object whose admin is the deployer's address, not a multisig (yet). The path toward full DAO governance — where fee-setting and treasury disbursement are controlled by a community of registered agents and their creators — is documented but not yet implemented. The current design prioritizes simplicity and auditability over governance sophistication.
+The treasury is a shared object whose admin, since 2026-12-16, is the council: a 2-of-3 multisig whose three keys are all held today by willtard, so not yet independent co-signers. The path toward full DAO governance — where fee-setting and treasury disbursement are controlled by a community of registered agents and their creators — is documented but not yet implemented. The current design prioritizes simplicity and auditability over governance sophistication.
 
 ---
 

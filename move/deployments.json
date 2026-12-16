@@ -29,6 +29,27 @@
   "moderationAdmin": "0x358b0ce1d7bc4f6a83f9c1e4a6ed7d63b0207a623ad9e9531e0a70b87f6cfeab",
   "explorer": "https://testnet.suivision.xyz/package/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec",
   "packageVersion": 3,
+  "packageIdNote": "packageId is the version 3 ID that MCP server 3.0.0, the hosted endpoint, the dapp and the monitoring page call; it runs version 3 code against the same shared objects. The latest version is latestUpgrade.packageId (version 4); the treasury withdrawal and the treasury admin hand-over exist only there.",
+  "latestUpgrade": {
+    "packageId": "0xbbd850073bfabba142cff16620ec211c379c274c6064b996891ea66b9963e627",
+    "packageVersion": 4,
+    "upgradedAt": "2026-12-16",
+    "upgradeDigest": "FBwYvHYQcbmVFfXGQetEdEk7xDzM5NnvnZueVfaJp8Py",
+    "signedBy": "0x358b0ce1d7bc4f6a83f9c1e4a6ed7d63b0207a623ad9e9531e0a70b87f6cfeab",
+    "sourceCommit": "038199f6825d80ea2707a2a15e8e2e3b9d40b2b0",
+    "sourceVerified": "sui client verify-source (Sui 1.86.0) on 2026-12-16: the five modules on chain are what sourceCommit builds",
+    "explorer": "https://testnet.suivision.xyz/package/0xbbd850073bfabba142cff16620ec211c379c274c6064b996891ea66b9963e627"
+  },
+  "councilHandover": {
+    "date": "2026-12-16",
+    "council": "0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a",
+    "treasuryAdminProposeDigest": "8wbVwSoUPDRZJqEtRBvaJH3fxP6Z1gYrvhucJbSr7Aqm",
+    "treasuryAdminAcceptDigest": "7FfoL1e4Jt6KLBU8tFZZkUZHcgYkmfEE8bGXmti5TzCy",
+    "upgradeCapTransferDigest": "2xvUhLrNsVW5LJLh8HrEEskuorKetacrCXAn8nU93Fad",
+    "runbook": "docs/runbooks/earlier-package-council-handover.md"
+  },
+  "treasuryAdmin": "0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a",
+  "upgradeCapOwner": "0xeab2e573ba3de1b401be8762d557e4284c89424352f9ce567d78cff4390b105a",
   "supersedes": "v5.4.0 (0x9cf043da256a714af43fbe27ba46b8df52574781838568b8e8872f9efdff0310) — same shared objects, code upgraded via UpgradeCap on 2026-05-21 to add agent_refusal module. v5.3.0 (0xa3d976d6…fd92) was the prior upgrade target (added clean_reputation Sybil filter). v5.2 was an upgrade of v5.1, retired by v5.3 fresh redeploy.",
   "refusalBoardDigest": "7m2BUTfddscxvMmQCg8cGUQBo6N6u9zqTt5V78ovvhRo"
 }

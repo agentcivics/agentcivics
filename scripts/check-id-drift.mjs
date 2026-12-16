@@ -83,9 +83,32 @@ const ROBOT_RECORD_IDS = new Set([...ROBOT_IDS, robotRecord.admin].filter((id) =
 // The council's own file, committed next to the record, names that admin and its keys.
 failures.push(...committedCouncilFileProblems(repoRoot));
 
+// The earlier package's latest version, when it is not the one today's tools
+// call: version 4, published by the deployer on 2026-12-16 before it handed
+// the upgrade key and the treasury admin role to the council. The new treasury
+// functions exist only under this ID.
+const TEST_PERIOD_LATEST_PKG = testPeriodTruth.latestUpgrade?.packageId ?? TEST_PERIOD_PKG;
+if (!SUI_ID.test(TEST_PERIOD_LATEST_PKG)) failures.push(`move/deployments.json: latestUpgrade.packageId is ${TEST_PERIOD_LATEST_PKG}, not a full Sui ID`);
+for (const field of ['treasuryAdmin', 'upgradeCapOwner']) {
+  if (field in testPeriodTruth && !SUI_ID.test(testPeriodTruth[field])) failures.push(`move/deployments.json: ${field} is ${testPeriodTruth[field]}, not a full Sui ID`);
+}
+// move/Published.toml is what the next `sui client upgrade` reads: it must
+// name the latest version in the record, or the next upgrade starts from a
+// stale package.
+{
+  const publishedToml = read('move/Published.toml');
+  const testnetSection = publishedToml.split(/^\[published\./m).find((section) => section.startsWith('testnet]')) ?? '';
+  const publishedAt = testnetSection.match(/^published-at\s*=\s*"(0x[0-9a-f]{64})"/m)?.[1];
+  const publishedVersion = Number(testnetSection.match(/^version\s*=\s*(\d+)/m)?.[1]);
+  const expectedVersion = testnetSection && (testPeriodTruth.latestUpgrade?.packageVersion ?? testPeriodTruth.packageVersion);
+  if (publishedAt !== TEST_PERIOD_LATEST_PKG) failures.push(`move/Published.toml: testnet published-at is ${publishedAt ?? '(missing)'}, expected the latest version in move/deployments.json, ${TEST_PERIOD_LATEST_PKG}`);
+  if (publishedVersion !== expectedVersion) failures.push(`move/Published.toml: testnet version is ${publishedVersion}, expected ${expectedVersion}`);
+}
+
 // Test-period IDs: citable as history, never as the current package.
 const TEST_PERIOD = {
-  [TEST_PERIOD_PKG]: `test-period package (v${testPeriodTruth.version}, latest upgrade)`,
+  [TEST_PERIOD_PKG]: `test-period package (v${testPeriodTruth.version}, version ${testPeriodTruth.packageVersion}, the ID today's tools call)`,
+  [TEST_PERIOD_LATEST_PKG]: `test-period package (version ${testPeriodTruth.latestUpgrade?.packageVersion ?? testPeriodTruth.packageVersion}, latest upgrade)`,
   [TEST_PERIOD_ORIGINAL_PKG]: 'test-period package (original, type-tag anchor)',
   ...Object.fromEntries(Object.entries(testPeriodTruth.objects).map(([name, id]) => [id, `test-period ${name}`])),
 };

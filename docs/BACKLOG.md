@@ -5,8 +5,8 @@ description: "Carried work, open decisions, and known traps. Written 2026-08-16 
 
 # Backlog
 
-**Last updated:** 2026-12-15: §2.3 now plans the earlier package's upgrade and its hand-over
-to the council. On 2026-12-11, for the robot focus: §1.1, §1.2 and the moderation item in §4
+**Last updated:** 2026-12-16: §2.3, the earlier package's upgrade and its hand-over to the
+council, is done; what is left is listed there. On 2026-12-15 §2.3 planned it. On 2026-12-11, for the robot focus: §1.1, §1.2 and the moderation item in §4
 are moot, §2.1 is on hold, tool counts are corrected, and §5 lists the open items from the
 December rewrites. Everything older is kept as written.
 
@@ -121,73 +121,54 @@ content `main` already held in squashed form. The fix was to rebuild the branch 
 and cherry-pick only its own three commits. Cut doc branches from `main` unless a stack is
 intended.
 
-### 2.3 — Upgrade the earlier package and hand it to the council
+### 2.3 — Earlier package: upgraded and handed to the council — **done 2026-12-16**
 
-[#100](https://github.com/agentcivics/agentcivics/pull/100) (merged 2026-12-11) adds two
-things to `agent_registry`: `withdraw_from_treasury`, and a two-step hand-over of
-`Treasury.admin` (`propose_treasury_admin` / `accept_treasury_admin` /
-`cancel_treasury_admin_proposal`). Neither is **on chain** yet. The earlier package on testnet
-(version 3, `0xa0c4c393…c9ec`) still cannot pay out of the registry `Treasury`, its admin is
-still the deployer's single key, and the deployer still holds its `UpgradeCap`. Until the steps
-below run, every page that says so is still correct and must stay as it is.
+The owner ran [the owner steps](./runbooks/earlier-package-council-handover.md) on testnet on
+2026-12-16 (one command per step, `scripts/earlier-package-handover.mjs`); `prove` printed
+`DONE`. The test-period package is now at **version 4**,
+`0xbbd85007…e627`, built from `038199f` (checked with `sui client verify-source`). Its
+`Treasury.admin` and its `UpgradeCap` belong to the council, `0xeab2e573…105a`, the same 2-of-3
+multisig that administers the robot package. The council is provisional: willtard holds its
+three keys. The deployer's key can no longer withdraw, set a fee, hand the role on or upgrade.
+The moderation board's admin role stays with the deployer: `agent_moderation` has no function to
+hand it on, so moving it would need another upgrade. The treasury held 0 SUI on 2026-12-16.
 
-The owner's decision (2026-12-15): upgrade it, and hand both the treasury admin role and the
-upgrade key to the council, the same 2-of-3 multisig that administers the robot package
-(`0xeab2e573…105a`, see `move-robot/council.testnet.json`). The owner signs every
-transaction. The steps are in [the owner steps](./runbooks/earlier-package-council-handover.md):
-one setup block, then one command per step (`scripts/earlier-package-handover.mjs`), each of
-which checks the chain, shows a dry run and waits for a typed word before it sends anything.
-The earlier version, one block of commands per step, stays as
-[the manual fallback](./runbooks/earlier-package-council-handover-manual.md); a second worker
-reviewed that one in three passes, the last on commit `4948928`. The order:
+| Step | Transaction | Signed by |
+|---|---|---|
+| upgrade (version 4) | `FBwYvHYQcbmVFfXGQetEdEk7xDzM5NnvnZueVfaJp8Py` | the deployer |
+| propose the council | `8wbVwSoUPDRZJqEtRBvaJH3fxP6Z1gYrvhucJbSr7Aqm` | the deployer |
+| accept | `7FfoL1e4Jt6KLBU8tFZZkUZHcgYkmfEE8bGXmti5TzCy` | the council (2 of 3) |
+| send the upgrade key | `2xvUhLrNsVW5LJLh8HrEEskuorKetacrCXAn8nU93Fad` | the deployer |
 
-1. The deployer upgrades the package to `main` (`038199f`): version 4. Not `mise run upgrade`,
-   which uses whichever `sui` is first on `PATH`; `scripts/upgrade.mjs` also had a 1 SUI gas
-   budget, which testnet refuses for this upgrade (fixed to 2 SUI).
-2. The deployer proposes the council as treasury admin.
-3. The council accepts, with 2 of 3 signatures.
-4. The deployer sends the `UpgradeCap` to the council address, after checking that address
-   three ways (recomputed from the council file, equal to the treasury admin the council just
-   signed for, equal to the literal in the command). This step is one-way.
-5. Dry runs on testnet show the deployer refused (abort 22, and the key is not its own) and the
-   council able to change a fee and to upgrade.
+The records pull request updated `move/deployments.json` (new fields `latestUpgrade`,
+`councilHandover`, `treasuryAdmin`, `upgradeCapOwner`; `packageId` stays the version 3 ID the
+tools call), `move/Published.toml` (version 4; `Move.lock` did not change), `docs/state.md`, and
+the pages that said the treasury could not pay out or that the deployer held these powers.
+The drift check now also fails when `move/Published.toml` and `latestUpgrade` disagree.
 
-**Single-key window:** from step 1 to step 3 the deployer alone can withdraw, change fees and
-propose another admin. It cannot be zero (the hand-over functions only exist once the upgrade
-lands) and is kept to minutes by running steps 1–3 in one sitting. The treasury balance was 0
-on 2026-12-15.
+**What keeps working:** MCP server 3.0.0, the hosted endpoint and the dapp still call the
+version 3 ID, `0xa0c4c393…c9ec`, which runs version 3's code against the same shared objects.
+Fees paid through it land in the same `Treasury`, which only the council can pay out, through
+the version 4 ID. Checked read-only after the upgrade: the hosted endpoint and 3.0.0 from npm
+both read the four entries.
 
-**What keeps working:** nothing published has to change for it to keep working. MCP server
-3.0.0, the hosted endpoint and the dapp call `0xa0c4c393…c9ec`, which keeps running version 3's
-code against the same shared objects; fees paid through it land in the same `Treasury`, which
-then only the council can pay out (through the version 4 ID). Rehearsed on a local network for
-`verify_agent`, `issue_attestation_entry`, `issue_permit_entry`, `register_affiliation_entry`,
-`donate`, `agent_memory::gift` and `register_agent`.
+**Still to do:**
 
-**After the steps run**, one pull request records them. What becomes false is listed in the pull
-request that added the owner steps; in short:
-
-- the records: `move/deployments.json` (package ID, version, digest), `move/Published.toml`,
-  `docs/state.md` (regenerated), and, if the package ID is bumped, the copies the drift check
-  compares (root `deployments.json`, `workers/src/deployment.json`, `frontend/index.html`,
-  `monitoring/index.html`, the MCP server bundle). `ORIGINAL_PKG_ID` does not change;
-- every sentence that says the treasury has no withdrawal function, that the deployer is the
-  treasury admin, or that the deployer holds the upgrade key: `CLAUDE.md`, `CHANGELOG.md`, the
-  FAQ, the manifesto, `get-started`, `contributing`, `concepts/civil-registry`,
-  `reference/agent-registry`, `monitoring/index.html`, and the `donate` tool description in the
-  MCP server (published in 3.0.0, so it needs a new release);
-- every sentence that says the treasury "cannot pay out yet", that the deployer upgrades the
-  contracts, or that `mise run upgrade` upgrades testnet (after step 4 only the council can):
-  also `concepts/attestations`, `guides/issue-attestation`, `security`, `guides/deploy-contracts`,
-  and the MCP server README; the historical audit (`audits/final-audit.md`, S-6) gets a dated
-  note at most;
-- the new treasury events (`TreasuryWithdrawal`, `TreasuryAdmin*`) are typed under the version 4
-  package ID, not the original ID; the registry reference must say so.
-
-`scripts/upgrade.mjs` now refuses up front when the active address does not own the
-`UpgradeCap`. The moderation board's admin role stays with the deployer: `agent_moderation` has
-no function to hand it on (only `add_council_member` / `remove_council_member`), so moving it
-would need another upgrade.
+- **Text that ships to users** (needs a release or a redeploy, not done in the records pull
+  request): the `donate` description in MCP server 3.0.0 ("no withdrawal function":
+  `mcp-server/index.mjs`, `mcp-server/README.md`, and the test that asserts it in
+  `mcp-server/test-server-logic.mjs`) and the README's "The deployer can upgrade the contracts";
+  #115 (MCP server 4.0.0) removes `donate` and rewrites that README, so check what is left after
+  it merges. Also `skills/registry-overview/SKILL.md` ("The deployer can upgrade the contracts")
+  and the hosted endpoint's `workers/src/discovery.mjs` ("The deployer can still upgrade the
+  contract code"), which go live only with a skills install or `mise run deploy-workers`.
+- **A `CHANGELOG.md` entry** for the upgrade and the hand-over, once #115 (which also adds one at
+  the top) has merged.
+- **Moving today's tools to the version 4 ID** (dapp, monitoring page, root `deployments.json`,
+  `workers/src/deployment.json`, the MCP server bundle): not needed for anything they call today.
+  Do it all at once, in one pull request (the drift check makes them move together), only when a
+  release is cut anyway or a council upgrade changes a function they call.
+- **Separate key holders for the council:** no date.
 
 ---
 
@@ -405,9 +386,9 @@ only the maker's address can use a unit's record in a transaction.
 
 ### 5.7 — Treasury withdrawals
 
-See §2.3. The source on `main` has `withdraw_from_treasury` and the admin hand-over; the
-deployed package does not. Withdrawals are to be controlled by a council of co-signers,
-not built yet. No page asks for on-chain donations.
+See §2.3. Since 2026-12-16 `withdraw_from_treasury` and the admin hand-over are on chain in the
+test-period package's version 4, and only the council (2 of 3, provisional: willtard holds the
+three keys) can withdraw. No page asks for on-chain donations; that stays the owner's decision.
 
 ### 5.8 — Pages and files still on the earlier design
 

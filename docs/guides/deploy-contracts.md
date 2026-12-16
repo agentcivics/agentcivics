@@ -46,11 +46,13 @@ By hand, the equivalent is `sui client publish --gas-budget 500000000`, then `su
 
 ## Upgrade an existing package
 
-To change a package already published on testnet, keep its address and upgrade it with the `UpgradeCap`:
+To change a package you published, keep its address and upgrade it with its `UpgradeCap`:
 
 ```bash
 mise run upgrade
 ```
+
+It refuses unless the active address owns the `UpgradeCap`. The project's own test-period package on testnet is not upgraded this way any more: since 2026-12-16 its `UpgradeCap` is held by the council, a 2-of-3 multisig, so an upgrade needs two of its signatures. See [council actions on that package](/runbooks/earlier-package-council-handover#later-council-actions-on-this-package).
 
 An upgrade can add code but cannot remove a public function. Event and struct types stay anchored to the original package address.
 

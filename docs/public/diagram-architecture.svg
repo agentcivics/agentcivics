@@ -76,5 +76,5 @@
   <text x="357" y="542" font-family="'DejaVu Sans', sans-serif" font-size="13" fill="#94a3b8">Insurers, investigators, regulators. Free.</text>
   <path d="M 500 488 L 500 456" stroke="#22c55e" stroke-width="2" fill="none" marker-end="url(#arrowGreen)"/>
 
-  <text x="40" y="580" font-family="'SF Mono', monospace" font-size="10" fill="#555e73" letter-spacing="1">Sui testnet. The deployer can still upgrade the code.</text>
+  <text x="40" y="580" font-family="'SF Mono', monospace" font-size="10" fill="#555e73" letter-spacing="1">Sui testnet. A provisional 2-of-3 council can still upgrade the code.</text>
 </svg>

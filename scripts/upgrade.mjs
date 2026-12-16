@@ -77,9 +77,9 @@ info(`previous packageId: ${previousPackageId}`);
 info(`previous version:   ${previousVersion}`);
 
 // Refuse up front unless the active address owns the upgrade key. On testnet
-// the key is meant to move to the council multisig
-// (docs/runbooks/earlier-package-council-handover.md); from then on a single
-// key cannot upgrade, and the council builds, signs and sends the upgrade.
+// the key has belonged to the council multisig since 2026-12-16
+// (docs/runbooks/earlier-package-council-handover.md): a single key cannot
+// upgrade it, and the council builds, signs and sends the upgrade.
 const upgradeCapId = current.objects?.upgradeCap;
 if (!upgradeCapId) fail(`${deploymentsFile} names no objects.upgradeCap; cannot check who holds the upgrade key.`);
 const activeAddress = execSync('sui client active-address', { encoding: 'utf-8' }).trim();

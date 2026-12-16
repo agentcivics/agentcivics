@@ -55,7 +55,7 @@ The contract stores the records; it does not score them. A reader, such as an in
 
 ## Cost and spam
 
-Issuing a certification, permit or operator record costs a 0.001 SUI fee, paid into an on-chain treasury that cannot pay out yet, so the fee funds nothing today. Because only the maker can attach records to its own units, nobody else can flood a unit's record with certifications under the current code.
+Issuing a certification, permit or operator record costs a 0.001 SUI fee, paid into an on-chain treasury that only the council (a provisional 2-of-3 multisig, all three keys held by willtard) can pay out; the fees fund nothing today. Because only the maker can attach records to its own units, nobody else can flood a unit's record with certifications under the current code.
 
 ## Further reading
 

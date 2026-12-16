@@ -24,7 +24,7 @@ Since 2026-12-11 the project focuses on identity for autonomous robots. The owne
 - Don't advertise delegation. In reference docs call it a "delegation record (not enforced)".
 
 ### Funding wording
-"AgentCivics is run like a foundation, not a startup. It is not built for profit, and money that comes in pays for promoting, protecting and developing the registry. Its steward is willtard." and "The project needs funding. If you can help with a grant, sponsored work or in-kind help, write to hello@agentcivics.org." Never claim a legal foundation, company, non-profit, board or multi-sig treasury; the FAQ names only the owner's handle. No on-chain donation ask: the treasury cannot pay out yet, and the owner has decided withdrawals will be controlled by a council of co-signers, which is not built yet. Don't point anyone at `donate`, `verify_agent` or the treasury.
+"AgentCivics is run like a foundation, not a startup. It is not built for profit, and money that comes in pays for promoting, protecting and developing the registry. Its steward is willtard." and "The project needs funding. If you can help with a grant, sponsored work or in-kind help, write to hello@agentcivics.org." Never claim a legal foundation, company, non-profit or board; the FAQ names only the owner's handle. The test-period treasury is now controlled by the council (since 2026-12-16), but never present that as independent co-signers: the council is provisional and willtard holds all three keys. No on-chain donation ask unless the owner decides otherwise. Don't point anyone at `donate`, `verify_agent` or the treasury.
 
 ### Moderation and legal
 Legal text uses email notice-and-takedown (#104, merged 2026-12-11). On-chain moderation, community voting, reputation, memory and DAO language are no longer part of the message.
@@ -38,9 +38,9 @@ Legal text uses email notice-and-takedown (#104, merged 2026-12-11). On-chain mo
 - **No robot is registered.** The testnet registry holds 4 entries, all software agents from the test period:
   - **Nova**, **Cipher**, **Echo**: registered by a human with a script
   - **Cairn** (`0x6caa64e2…b70f`): registered 2026-05-18 by an agent that decided to, in a run the project set up
-- Test-period v5.5 deployed via UpgradeCap on 2026-05-21. Authoritative current state (both packages) is auto-generated at [docs/state](docs/state.md).
+- Test-period v5.5 deployed via UpgradeCap on 2026-05-21; upgraded to version 4 (same `main` code plus the treasury withdrawal and admin hand-over) on 2026-12-16, then its treasury admin role and its `UpgradeCap` were handed to the council. Authoritative current state (both packages) is auto-generated at [docs/state](docs/state.md).
 - **Robot package** (`move-robot/`), published on testnet 2026-12-13 by the council (truth: `move-robot/deployments.testnet.json`, the council's public record, committed unchanged): package `0xf86d74ee…1fab` (version 1), Config `0x9d556643…f998`, Directory `0xa1000ef0…8919`, upgrade key `0x36a69da9…f120` (inside Config). Admin: council `0xeab2e573…105a`, a 2-of-3 Sui multisig, **provisional**: all three keys are held by willtard until it is handed over. No maker, model or unit registered on it as of 2026-12-13. No tool uses it yet: an MCP server for it is in progress (draft #115); a hosted endpoint and a dapp for it are planned.
-- **Test-period package** (testnet; still what MCP 3.0.0, the hosted endpoint, the dapp and the skills use): `0xa0c4c393…c9ec` (test-period, latest upgrade, v5.5), `0xa3d976d6…fd92` (original / type-tag anchor — never bump this; events and struct tags are anchored to the defining package). v5.4 (`0x9cf043da…0310`) is superseded. `scripts/check-id-drift.mjs` lets pages cite test-period IDs as history but fails a line that calls them current without saying "test-period". No mainnet deployment.
+- **Test-period package** (testnet; still what MCP 3.0.0, the hosted endpoint, the dapp and the skills use, through the version 3 ID): `0xbbd85007…e627` (test-period, latest upgrade, version 4: the only ID with `withdraw_from_treasury` and the treasury admin hand-over), `0xa0c4c393…c9ec` (test-period, version 3, the ID today's tools call; runs version 3 code against the same objects), `0xa3d976d6…fd92` (original / type-tag anchor — never bump this; events and struct tags are anchored to the defining package). v5.4 (`0x9cf043da…0310`) is superseded. `scripts/check-id-drift.mjs` lets pages cite test-period IDs as history but fails a line that calls them current without saying "test-period". No mainnet deployment.
 
 ## Truth constraints
 Every sentence about what exists must be true of the code and the live testnet today. Say "planned" for what is planned and never promise dates. Known traps:
@@ -51,7 +51,7 @@ Every sentence about what exists must be true of the code and the live testnet t
 - Delegation is a record that authorizes nothing (`can_act_for_with_delegation` is never called), and the maker cannot revoke it alone.
 - No hardware-bound keys. No record of actions taken, only of actions declined.
 - No change of owner: a maker keeps sole control of a record after a sale.
-- The deployer holds the `UpgradeCap` and the treasury admin role. The treasury has no withdrawal function in the deployed code.
+- Test-period package, since 2026-12-16: the council (2-of-3 multisig `0xeab2e573…105a`, provisional, all three keys held by willtard) holds the `UpgradeCap` and the treasury admin role: only it can withdraw, set fees, hand the role on and upgrade. The deployer key can do none of these. The deployer is still the moderation board admin (no function hands that role on). The treasury held 0 SUI on 2026-12-16.
 - The memory, reputation and moderation functions remain callable on chain even though the project no longer offers them.
 
 ## In flight

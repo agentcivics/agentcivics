@@ -14,7 +14,7 @@ The contract has no issuer check, but `issue_attestation_entry` takes the unit's
 ## Prerequisites
 
 - The [MCP server](/guides/connect-mcp-clients) configured with the **maker's** Sui key, the address that registered the unit. The signing wallet is recorded as the issuer.
-- About 0.002 SUI in that wallet (attestation fee plus gas). The fee goes into a treasury that cannot pay out yet.
+- About 0.002 SUI in that wallet (attestation fee plus gas). The fee goes into the registry treasury, which only the council can pay out.
 
 ## Basic usage
 
