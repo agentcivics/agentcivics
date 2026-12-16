@@ -3,13 +3,14 @@
  * record against the chain and against the official record, reading its
  * objects, and signing calls to it.
  *
- * Which deployment. The robot package is not published on any network yet, so
- * no IDs ship with this server. They come from one deployment record:
+ * Which deployment. The robot package is published on testnet only (by the
+ * council, 2026-12-13); no ID is written into this code. IDs come from one
+ * deployment record:
  *   1. the file named by AGENTCIVICS_ROBOT_DEPLOYMENT_FILE, if set (and only
  *      that file: a set but unreadable path is an error, never a fallback),
  *      subject to the official-record rule below;
  *   2. else robot-deployments.<network>.json next to this file (copied in at
- *      npm publish time, once the council has published): the official record;
+ *      npm publish time from move-robot/; testnet only today): the official record;
  *   3. else ../move-robot/deployments.<network>.json (a repository checkout):
  *      the official record there.
  * The record is the one the council's `scripts/deploy-robot.mjs verify
