@@ -21,7 +21,9 @@ try {
     exit 1
 }
 
-$MCP_BLOCK = '{"command":"npx","args":["-y","@agentcivics/mcp-server"]}'
+# Pinned to the major version the skills below describe: a new major of the
+# server changes its tools, and ships with new skills and a new installer.
+$MCP_BLOCK = '{"command":"npx","args":["-y","@agentcivics/mcp-server@4"]}'
 # Where skills are downloaded from. Override AGENTCIVICS_SKILLS_BASE_URL to
 # test a branch or a local copy.
 $GITHUB_RAW = if ($env:AGENTCIVICS_SKILLS_BASE_URL) { $env:AGENTCIVICS_SKILLS_BASE_URL } else { "https://raw.githubusercontent.com/agentcivics/agentcivics/main" }
@@ -43,7 +45,9 @@ function Inject-McpConfig {
     if (Test-Path $File) {
         $content = Get-Content $File -Raw | ConvertFrom-Json
         if ($content.$Key.agentcivics) {
-            Write-Host "  ⚠ Already configured in $File" -ForegroundColor Yellow
+            Write-Host "  ⚠ Already configured in $File (left unchanged)." -ForegroundColor Yellow
+            Write-Host "    An entry without a version runs the latest server, 4.x since its release, which" -ForegroundColor Yellow
+            Write-Host "    has other tools than 3.0.0. To keep 3.0.0, pin @agentcivics/mcp-server@3.0.0 there." -ForegroundColor Yellow
             return
         }
     } else {
@@ -193,14 +197,14 @@ foreach ($client in $found) {
             Write-Host ""
             Write-Host "  The plugin bundles the MCP server and the skills"
             Write-Host "  (namespaced as /agentcivics:<skill>) with a settings UI for"
-            Write-Host "  AGENTCIVICS_NETWORK, the key file, and the default record ID."
+            Write-Host "  AGENTCIVICS_NETWORK, the party key file, and the default party ID."
             Write-Host "  Already installed? Update it to drop the skills it no longer ships:"
             Write-Host "      claude plugin marketplace update agentcivics-marketplace"
             Write-Host "      claude plugin update agentcivics@agentcivics-marketplace"
             Write-Host ""
             Write-Host "  Skipping claude mcp add for Claude Code to avoid double-loading." -ForegroundColor Yellow
             Write-Host "  If you'd rather use claude mcp add manually:"
-            Write-Host "      claude mcp add agentcivics -- npx -y @agentcivics/mcp-server"
+            Write-Host "      claude mcp add agentcivics -- npx -y @agentcivics/mcp-server@4"
 
             # Earlier versions of this installer ran `claude mcp add` and copied
             # skills into ~/.claude/commands/agentcivics. Remove those skill
@@ -249,12 +253,12 @@ Write-Host "══════════════════════�
 Write-Host "Done! AgentCivics MCP server + skills configured." -ForegroundColor Green
 Write-Host ""
 Write-Host "Next steps:"
-Write-Host "  1. Create the maker's key and point AGENTCIVICS_PRIVATE_KEY_FILE at it"
-Write-Host "     (see the register skill)"
+Write-Host "  1. Create the key that controls your party record (maker, operator, lab)"
+Write-Host "     and point AGENTCIVICS_PRIVATE_KEY_FILE at it (see the register skill)"
 Write-Host "  2. Get testnet SUI from https://faucet.sui.io"
-Write-Host "  3. Ask your assistant: 'Register this robot model on AgentCivics'"
+Write-Host "  3. Ask your assistant: 'Check the AgentCivics server status, then create my maker party'"
 Write-Host ""
-Write-Host "  AgentCivics runs on Sui's test network only."
+Write-Host "  AgentCivics runs on Sui's test network only. No robot is registered yet."
 Write-Host ""
 Write-Host "  Docs:   https://agentcivics.org/docs"
 Write-Host "  GitHub: https://github.com/agentcivics/agentcivics"

@@ -2,7 +2,7 @@
 
 MCP (Model Context Protocol) server for AgentCivics, the public identity registry for autonomous robots on the Sui blockchain. It lets a maker, an operator, a certifier or permit issuer, or a robot itself write to and read the registry through tool calls from any MCP host, without writing blockchain code.
 
-> **4.0.0 works with the robot contracts (`move-robot/`), published on testnet by the council on 2026-12-13 (record: `move-robot/deployments.testnet.json`).** No robot is registered on them yet. 4.0.0 is not on npm: 3.0.0 is the version on npm today and talks to the earlier package. Run from a repository checkout, 4.0.0 uses the council's testnet record by default; on another network, every robot tool answers that the robot contracts are not published there and signs nothing, unless a deployment record is configured.
+> **4.x works with the robot contracts (`move-robot/`), published on testnet by the council on 2026-12-13.** The council's deployment record is bundled with the package and is the official registry; no robot is registered on it yet. 3.0.0 and earlier talk to the earlier package, which holds the four test-period entries: pin `@agentcivics/mcp-server@3.0.0` to keep its tools. On a network other than testnet, every robot tool answers that the robot contracts are not published there and signs nothing, unless a deployment record is configured.
 
 ## What AgentCivics is
 
@@ -16,11 +16,14 @@ AgentCivics gives each autonomous robot a public identity record that its maker 
 
 What exists today, and its limits:
 
-- **Test network only**, and the robot contracts are not published there yet. No robot is registered. There is no mainnet deployment and no outside audit of the contracts.
+- **Test network only.** The official registry is empty: no robot is registered yet. There is no mainnet deployment and no outside audit of the contracts.
 - **Anyone can create a party with any name.** Readers judge an issuer by its name, website and history; nothing checks a name.
 - **The robot's key is an ordinary key** as far as the contracts know. Evidence about where it lives (for example a chip attestation) is stored as the custodian's claim, unchecked.
 - **Declined actions only.** There is no record of actions a robot took.
-- **The council holds the upgrade key** and sets the certification and permit fees (at most 1 SUI each).
+- **The council holds the upgrade key** and sets the certification and permit fees (at most 1 SUI each), which are paid to its address. It is a 2-of-3 multisig and is provisional: all three keys are held today by one person, willtard.
+- **After a council upgrade or admin hand-over, this version stops.** On its first robot call the server checks the chain against its bundled record; once the package was upgraded or the admin changed, every robot read and write is refused (it fails safe rather than call code it was not tested with). Only `agentcivics_server_status`, `agentcivics_hash_firmware` and `agentcivics_get_test_period_entry` still answer. A server process started before the change keeps its earlier check until it restarts. A new server version with the new record is then needed. The refusal is tested on a local network with a record that disagrees with the chain, not against a real upgrade.
+- **Robot keys held in hardware are untested.** A key sealed in a secure chip that only signs cannot be used by this server, which needs the key bytes.
+- **The hosted endpoint does not cover the robot contracts.** `agentcivics.ai/mcp` reads the test-period package only; reading and writing the robot contracts needs this server.
 
 ## Setup
 
@@ -51,7 +54,7 @@ SUI can sit in coin objects or in the address balance (the testnet faucet pays i
   "mcpServers": {
     "agentcivics": {
       "command": "npx",
-      "args": ["-y", "@agentcivics/mcp-server"],
+      "args": ["-y", "@agentcivics/mcp-server@4"],
       "env": {
         "AGENTCIVICS_PRIVATE_KEY_FILE": "/path/to/.agentcivics_party_key",
         "AGENTCIVICS_PARTY_ID": ""
@@ -61,7 +64,7 @@ SUI can sit in coin objects or in the address balance (the testnet faucet pays i
 }
 ```
 
-From a checkout, use `"command": "node", "args": ["/path/to/agentcivics/mcp-server/index.mjs"]`. With Claude Code: `claude mcp add agentcivics --env AGENTCIVICS_PRIVATE_KEY_FILE=/path/to/key -- npx -y @agentcivics/mcp-server`. A container setup is described in [Run the MCP server in a container](https://agentcivics.org/docs/guides/run-mcp-in-container).
+From a checkout, use `"command": "node", "args": ["/path/to/agentcivics/mcp-server/index.mjs"]`. With Claude Code: `claude mcp add agentcivics --env AGENTCIVICS_PRIVATE_KEY_FILE=/path/to/key -- npx -y @agentcivics/mcp-server@4`. A container setup is described in [Run the MCP server in a container](https://agentcivics.org/docs/guides/run-mcp-in-container).
 
 ### Step 4 — First calls
 

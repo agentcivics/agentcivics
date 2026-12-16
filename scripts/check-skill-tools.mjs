@@ -2,15 +2,17 @@
 // Keeps the skills, the one-line installers and the Claude Code plugin files in
 // step with the MCP server they install.
 //
-// They install the version on npm. While the source is ahead of it (4.0.0 in
-// the source, 3.0.0 on npm), mcp-server/published-tools.json holds the tool
-// list of the published version, read from the npm package itself, and the
-// public files are checked against that list instead of mcp-server/index.mjs.
-// The snapshot cannot claim to describe the version in the source: if
-// mcp-server/package.json has the snapshot's version, index.mjs must define
-// exactly the snapshot's tools. Publishing the source's version means
-// rewriting the skills, installers and plugin files and replacing or deleting
-// the snapshot in the same change.
+// They install the version on npm. While the source is ahead of it,
+// mcp-server/published-tools.json holds the tool list of the published
+// version, read from the npm package itself, and the public files are checked
+// against that list instead of mcp-server/index.mjs. The snapshot cannot claim
+// to describe the version in the source: if mcp-server/package.json has the
+// snapshot's version, index.mjs must define exactly the snapshot's tools.
+// Publishing the source's version means rewriting the skills, installers and
+// plugin files and deleting the snapshot in the same change. With no snapshot
+// (the source is the version being published, or the one on npm), the public
+// files are checked against mcp-server/index.mjs. The 3.0.0 snapshot was
+// deleted by the 4.0.0 release pull request.
 //
 // It fails when:
 //   - an installed skill, an installer or a plugin file names an
@@ -40,8 +42,9 @@ const readRepoFile = (relativePath) => readFileSync(join(repoRoot, relativePath)
 const HISTORY_SKILLS = new Set(['agent-self-registration', 'register-runbook']);
 const HISTORY_NOTE = 'Dated note, 2026-12-11';
 
-// Tools that exist but that skills must not point anyone at.
-const UNADVERTISED_TOOLS = new Set(['agentcivics_donate']);
+// Tools that exist but that skills must not point anyone at. Empty since
+// 4.0.0 removed agentcivics_donate.
+const UNADVERTISED_TOOLS = new Set();
 
 const failures = [];
 

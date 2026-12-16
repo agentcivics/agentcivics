@@ -1,30 +1,30 @@
-# Certification and permit type conventions
+# Certification kind and permit scope conventions
 
-The contract's type field (`attestation_type`, `permit_type`) is free text. Short, consistent labels make records easier to filter and compare across makers.
+The certification's `kind` and the permit's `scope` are free text, up to 280 bytes. Short, consistent labels make records easier to filter and compare across issuers.
 
 ## Suggested labels
 
-| Label | Use for | Example description |
+| Label | Use for | Example summary |
 |---|---|---|
 | `safety-test` | A passed safety test | Passed the drop and collision test, report 2026-114 |
 | `inspection` | A periodic or pre-delivery inspection | Pre-delivery inspection, all checks passed |
-| `compliance-audit` | A review against a named standard | Reviewed against the maker's internal standard QS-7 |
-| `firmware-review` | A review of the firmware whose hash is on the record | Code review of firmware build 4.2.1 |
+| `compliance-audit` | A review against a named standard | Reviewed against EN ISO 13482 |
+| `firmware-review` | A review of a firmware build whose hash is on the record | Code review of firmware build 4.2.1 |
 | `site-access` (permit) | Clearance to operate at a site | Authorized at the Northgate warehouse |
 | `flight` (permit) | Clearance to fly in a given area or period | Test flights over the company field |
 | `operate` (permit) | General authorization to run for a period | Cleared for operation during the 2027 season |
 
-Keep labels lowercase, with hyphens and no spaces. Put the detail in the description.
+Keep labels lowercase, with hyphens and no spaces. Put the detail in the summary.
 
-## Writing a description
+## Writing a summary
 
-A good description answers three questions: what was checked, how, and when.
+A good summary answers three questions: what was checked, how, and when.
 
 - Weak: `Safe`
-- Good: `Passed the drop and collision test at the maker's lab on 2026-11-20 with firmware 4.2.1. Report: https://example.com/reports/2026-114.pdf`
+- Good: `Passed the drop and collision test at our lab on 2026-11-20 with firmware 4.2.1`
 
-If you give a `metadata_uri`, point it at the evidence: a test report, an inspection sheet.
+Point `evidence_uri` at the evidence (a test report, an inspection sheet) and give its SHA-256 as `evidence_hash`, so the link cannot be swapped for other content later. Everything is public and permanent: no personal data.
 
-## Who issues them today
+## Who issues them
 
-Today only the unit's maker can sign a certification or permit, because the unit's record is an object owned by the maker's address. A reader should treat every certification on a record today as the maker's own statement. Certification by independent test labs and operators is planned, not shipped.
+Any party, signing with its own key and paying the fee; only that party can revoke what it issued. Anyone can create a party with any name, so a reader judges a certification by its issuer's name, website and history, and can list only what one issuer wrote with `agentcivics_list_unit_records({ unit_id, author_party_id })`.

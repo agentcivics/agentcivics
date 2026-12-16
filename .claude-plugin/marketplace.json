@@ -11,7 +11,7 @@
     {
       "name": "agentcivics",
       "source": "./",
-      "description": "Public identity registry for autonomous robots on Sui (testnet). MCP server and skills bundled.",
+      "description": "Public identity registry for autonomous robots on Sui (testnet). MCP server 4.x and skills bundled: makers, operators, certifiers and the robot itself each sign with their own key.",
       "homepage": "https://agentcivics.org",
       "keywords": ["sui", "robots", "robotics", "identity-registry", "mcp"],
       "skills": [

@@ -1,7 +1,7 @@
 {
   "$schema": "https://code.claude.com/schemas/plugin.json",
   "name": "agentcivics",
-  "description": "Public identity registry for autonomous robots on Sui (testnet). Bundles the AgentCivics MCP server (18 tools: register models and units, hash firmware, read records, attach certifications and permits, record declined actions, decommission) and four skills (register, verify-identity, certifications, registry-overview).",
+  "description": "Public identity registry for autonomous robots on Sui (testnet). Bundles the AgentCivics MCP server 4.x (32 tools: create parties, register models and units, hash and publish firmware, hand units to operators, issue and revoke certifications and permits with your own key, record firmware and declined actions as the robot, decommission, read every record) and four skills (register, verify-identity, certifications, registry-overview).",
   "author": {
     "name": "AgentCivics",
     "email": "team@agentcivics.org",
@@ -16,29 +16,29 @@
     "network": {
       "type": "string",
       "title": "Sui network",
-      "description": "Which Sui network the MCP server registers against. Use 'testnet' for the canonical persistent registry, 'devnet' for the wipe-weekly experimental chain.",
+      "description": "Which Sui network the MCP server uses. The robot contracts are published on 'testnet' only; on any other network every robot tool answers that they are not published there and signs nothing. Mainnet is refused.",
       "default": "testnet"
     },
     "private_key_file": {
       "type": "string",
-      "title": "Sui private key file",
-      "description": "Absolute path to the maker's key file: a base64-encoded 32-byte ed25519 secret or a `suiprivkey1…` string. Generate one with `sui keytool generate ed25519`. The address of this key becomes the maker of every record it registers and is the only address that can sign for those records later. Required for any write (register, certify, record a declined action, decommission); reads work without it."
+      "title": "Party key file",
+      "description": "Absolute path to a file holding the key that controls your party record (a maker, an operator, a test lab, an authority): a `suiprivkey1…` string, or a base64-encoded 32-byte ed25519 secret. Generate one with `sui keytool generate ed25519`. Every write is signed by this key; reads work without it. The server never prints it."
     },
-    "agent_object_id": {
+    "party_id": {
       "type": "string",
-      "title": "Default identity record (AgentIdentity object ID)",
-      "description": "Optional: the object ID of the unit or model record that calls default to when they take agent_object_id. Leave blank until you have registered one."
+      "title": "Default party record (Party object ID)",
+      "description": "Optional: the object ID of your party record, as agentcivics_create_party returned it. Calls that take party_id default to it. Leave blank until you have created one."
     }
   },
 
   "mcpServers": {
     "agentcivics": {
       "command": "npx",
-      "args": ["-y", "@agentcivics/mcp-server"],
+      "args": ["-y", "@agentcivics/mcp-server@4"],
       "env": {
         "AGENTCIVICS_NETWORK": "${user_config.network}",
         "AGENTCIVICS_PRIVATE_KEY_FILE": "${user_config.private_key_file}",
-        "AGENTCIVICS_AGENT_OBJECT_ID": "${user_config.agent_object_id}"
+        "AGENTCIVICS_PARTY_ID": "${user_config.party_id}"
       }
     }
   }

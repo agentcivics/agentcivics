@@ -14,7 +14,9 @@ RED='\033[0;31m'
 NC='\033[0m'
 BOLD='\033[1m'
 
-MCP_BLOCK='{"command":"npx","args":["-y","@agentcivics/mcp-server"]}'
+# Pinned to the major version the skills below describe: a new major of the
+# server changes its tools, and ships with new skills and a new installer.
+MCP_BLOCK='{"command":"npx","args":["-y","@agentcivics/mcp-server@4"]}'
 
 echo ""
 echo -e "${BOLD}╔═══════════════════════════════════════════╗${NC}"
@@ -104,7 +106,9 @@ inject_json_config() {
 
   # Check if already configured
   if grep -q "agentcivics" "$file" 2>/dev/null; then
-    echo -e "  ${YELLOW}⚠${NC} Already configured in $file"
+    echo -e "  ${YELLOW}⚠${NC} Already configured in $file (left unchanged)."
+    echo -e "    An entry without a version runs the latest server, 4.x since its release, which"
+    echo -e "    has other tools than 3.0.0. To keep 3.0.0, pin @agentcivics/mcp-server@3.0.0 there."
     return
   fi
 
@@ -239,14 +243,14 @@ for client in "${FOUND[@]}"; do
       echo ""
       echo -e "  The plugin bundles the MCP server and the skills"
       echo -e "  (namespaced as /agentcivics:<skill>) with a settings UI for"
-      echo -e "  AGENTCIVICS_NETWORK, the key file, and the default record ID."
+      echo -e "  AGENTCIVICS_NETWORK, the party key file, and the default party ID."
       echo -e "  Already installed? Update it to drop the skills it no longer ships:"
       echo -e "      ${BOLD}claude plugin marketplace update agentcivics-marketplace${NC}"
       echo -e "      ${BOLD}claude plugin update agentcivics@agentcivics-marketplace${NC}"
       echo ""
       echo -e "  ${YELLOW}Skipping${NC} ${YELLOW}claude mcp add${NC} ${YELLOW}for Claude Code to avoid double-loading.${NC}"
       echo -e "  If you'd rather use ${BOLD}claude mcp add${NC} manually:"
-      echo -e "      ${BOLD}claude mcp add agentcivics -- npx -y @agentcivics/mcp-server${NC}"
+      echo -e "      ${BOLD}claude mcp add agentcivics -- npx -y @agentcivics/mcp-server@4${NC}"
       ;;
 
     openclaw)
@@ -281,7 +285,7 @@ for client in "${FOUND[@]}"; do
 
     zed)
       echo -e "  ${YELLOW}→${NC} Add to ~/.config/zed/settings.json under context_servers:"
-      echo "    \"agentcivics\": { \"command\": { \"path\": \"npx\", \"args\": [\"-y\", \"@agentcivics/mcp-server\"] } }"
+      echo "    \"agentcivics\": { \"command\": { \"path\": \"npx\", \"args\": [\"-y\", \"@agentcivics/mcp-server@4\"] } }"
       ;;
 
     continue)
@@ -298,12 +302,12 @@ echo -e "${BOLD}═════════════════════�
 echo -e "${GREEN}Done!${NC} AgentCivics MCP server + skills configured."
 echo ""
 echo "Next steps:"
-echo "  1. Create the maker's key and point AGENTCIVICS_PRIVATE_KEY_FILE at it"
-echo "     (see the register skill)"
+echo "  1. Create the key that controls your party record (maker, operator, lab)"
+echo "     and point AGENTCIVICS_PRIVATE_KEY_FILE at it (see the register skill)"
 echo "  2. Get testnet SUI from https://faucet.sui.io"
-echo "  3. Ask your assistant: \"Register this robot model on AgentCivics\""
+echo "  3. Ask your assistant: \"Check the AgentCivics server status, then create my maker party\""
 echo ""
-echo "  AgentCivics runs on Sui's test network only."
+echo "  AgentCivics runs on Sui's test network only. No robot is registered yet."
 echo ""
 echo "  Docs:   https://agentcivics.org/docs"
 echo "  GitHub: https://github.com/agentcivics/agentcivics"
