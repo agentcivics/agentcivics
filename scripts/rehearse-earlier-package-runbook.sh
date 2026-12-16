@@ -9,7 +9,7 @@ SUI=${SUI:-/opt/homebrew/bin/sui}
 HARNESS=$(mktemp -d -t agentcivics-rehearsal)
 echo "working folder: $HARNESS"
 REPO=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
-RUNBOOK=$REPO/docs/runbooks/earlier-package-council-handover.md
+RUNBOOK=$REPO/docs/runbooks/earlier-package-council-handover-manual.md
 RPC=http://127.0.0.1:9300
 FAUCET=http://127.0.0.1:9323/v2/gas
 FAKE_HOME=$HARNESS/home
