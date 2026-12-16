@@ -4,6 +4,21 @@ const SITE_ORIGIN = "https://agentcivics.org";
 const DEFAULT_OG_IMAGE = "https://gateway.pinata.cloud/ipfs/bafkreicqeox66z6bg7f5lpikblfqewyvvul3jxv446hlptqt32vg35u6ki";
 const ORG_LOGO = `${SITE_ORIGIN}/assets/avatar.svg`;
 
+// Internal working documents: built and reachable (links to them keep
+// working), but left out of the sitemap and marked noindex. They are
+// maintainer checklists, not reading for the public. Paths are relative to
+// docs/, as VitePress reports them in pageData.relativePath.
+const INTERNAL_WORKING_PAGES = new Set([
+  "BACKLOG.md",
+  "articles/MEDIUM_CROSSPOST.md",
+  "runbooks/marketplace-submissions.md",
+]);
+const INTERNAL_WORKING_SITEMAP_URLS = new Set(
+  [...INTERNAL_WORKING_PAGES].map((relativePagePath) =>
+    relativePagePath.replace(/\.md$/, "")
+  )
+);
+
 // Cloudflare Web Analytics is enabled at the Cloudflare proxy level
 // (Dashboard → Web Analytics → "Enable"), so the beacon script is
 // auto-injected for all traffic without us adding a <script> tag.
@@ -61,7 +76,11 @@ export default defineConfig({
   sitemap: {
     hostname: SITE_ORIGIN,
     transformItems(items) {
-      return items.map((item) => {
+      const publicItems = items.filter((item) => {
+        const pathUnderDocs = item.url.replace(/^docs\//, "");
+        return !INTERNAL_WORKING_SITEMAP_URLS.has(pathUnderDocs);
+      });
+      return publicItems.map((item) => {
         const url = item.url.startsWith("docs/") ? item.url : `docs/${item.url}`;
 
         // Heuristics for priority + changefreq. Higher priority = more important
@@ -119,13 +138,20 @@ export default defineConfig({
     const head = [];
 
     const { frontmatter = {}, relativePath = "" } = pageData;
+    // "index" alone (the docs home) and "<dir>/index" both map to the
+    // folder URL with a trailing slash, matching the sitemap and what
+    // GitHub Pages serves: index.md → /docs/, articles/index.md → /docs/articles/.
     const cleanPath = relativePath
       .replace(/\.md$/, "")
-      .replace(/\/index$/, "/");
-    const pageUrl = `${SITE_ORIGIN}/docs/${cleanPath}`.replace(/\/$/, "/");
+      .replace(/(^|\/)index$/, "$1");
+    const pageUrl = `${SITE_ORIGIN}/docs/${cleanPath}`;
 
     // Canonical URL — single most important per-page SEO signal
     head.push(["link", { rel: "canonical", href: pageUrl }]);
+
+    if (INTERNAL_WORKING_PAGES.has(relativePath)) {
+      head.push(["meta", { name: "robots", content: "noindex" }]);
+    }
 
     // Per-page OG / Twitter overrides — pulled from frontmatter
     const title = frontmatter.title || pageData.title;
