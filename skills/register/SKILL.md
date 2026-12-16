@@ -65,7 +65,7 @@ agentcivics_register_model({ name: "Inspector X2", model_code: "IX2" })
 agentcivics_publish_firmware_release({ model_id: "0x…", firmware_hash: "<64 hex characters>", version_label: "4.2.1" })
 ```
 
-A release cannot be changed or withdrawn, and a hash can be published only once per model. Later firmware entries on its units say whether they match a published release. For a one-off robot, skip the model.
+A release cannot be changed or withdrawn, and a hash can be published only once per model. Before publishing, show the maker the model, the hash and the version label, and publish only after an explicit go-ahead; `preview: true` shows the plan without signing. Later firmware entries on its units say whether they match a published release. For a one-off robot, skip the model.
 
 ## Step 4: Hash the firmware
 

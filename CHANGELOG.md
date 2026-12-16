@@ -17,7 +17,8 @@ Breaking release of `@agentcivics/mcp-server`. 4.0.0 works with the robot contra
 ### What a 3.0.0 user must do
 - **To keep the old tools, pin `@agentcivics/mcp-server@3.0.0`** in your MCP configuration. An entry without a version (`npx -y @agentcivics/mcp-server`, as the installers and the plugin wrote before 4.0.0) starts 4.0.0 once npx fetches the new latest version, and a call to a removed tool then fails with `Unknown tool`.
 - **To move to 4.0.0:** records on the test-period package do not carry over; the robot contracts are a separate registry. Create your party with `agentcivics_create_party`, set its ID as `AGENTCIVICS_PARTY_ID`, then register models and units with the new tools. Skills, prompts and configs that call the old tools need the 4.0.0 ones.
-- **Installers and the Claude Code plugin** now pin `@agentcivics/mcp-server@4` and ship skills for the 4.0.0 tools. Re-run the installer, or update the plugin (`claude plugin marketplace update agentcivics-marketplace`, then `claude plugin update agentcivics@agentcivics-marketplace`). The plugin's settings are now the network, the party key file and the default party ID.
+- **Installers.** A new install writes `npx -y @agentcivics/mcp-server@4`. Re-running the installer adds the skills for the 4.0.0 tools, but it leaves an existing `agentcivics` entry as it is (it prints a warning if that entry has no version): edit that entry yourself to pin `@agentcivics/mcp-server@4` or `@agentcivics/mcp-server@3.0.0`.
+- **Claude Code plugin.** It now starts `@agentcivics/mcp-server@4` and ships the 4.0.0 skills. Update it with `claude plugin marketplace update agentcivics-marketplace`, then `claude plugin update agentcivics@agentcivics-marketplace`. Its settings are now the network, the party key file and the default party ID.
 
 ### Not proven
 - **A council upgrade or admin hand-over stops 4.0.0.** On its first robot call, the server checks the chain against its bundled record. Once the robot contracts are upgraded or their admin changes, every robot read and write is refused (it fails safe rather than call code it was not tested with) until a new server version with the new record ships; only `agentcivics_server_status`, `agentcivics_hash_firmware` and `agentcivics_get_test_period_entry` still answer. A server process started before the change keeps its earlier check until it restarts. This was tested on a local network with a record that disagrees with the chain; the server has never run against a real upgraded package.
@@ -26,7 +27,14 @@ Breaking release of `@agentcivics/mcp-server`. 4.0.0 works with the robot contra
 - **No write on the official registry yet.** Every tool was proven on throwaway local networks (end-to-end, one server per role) and the writes were rehearsed on a throwaway copy of the robot package on testnet, marked unofficial. No write has been sent to the official registry. Not rehearsed on testnet: confirming `agentcivics_release_operator` and a fee change by the council.
 - **The published package** was checked with `npm publish --dry-run` and `npm pack` before publishing; it has not run from npm before its release.
 - **`agentcivics_get_test_period_entry`** was checked by hand against testnet; CI only checks that it refuses off testnet.
-- **Known and accepted:** anyone can create a party with any name, and a look-alike party differs only by its ID, which every plan shows; `agentcivics_hash_firmware` reads any path it is given on the server's machine, so it also tells whether a path exists; the public fullnode can lag, and a transaction the server cannot read yet is reported with its digest, so check that digest before retrying; on devnet and localnet no record is bundled, so every robot tool refuses there unless a record is configured.
+- **The Windows installer (`install.ps1`) has not been run on Windows.** It was run under PowerShell 7 on macOS only; Windows PowerShell 5.1 (the default on Windows) is untested, and a review found that it wrote an empty server list into a new config file, fixed before this release.
+- **No outside audit** of the Sui code or of the server.
+- **Known and accepted:**
+  - anyone can create a party with any name, and a look-alike party differs only by its ID, which every plan shows;
+  - `agentcivics_hash_firmware` reads any path it is given on the server's machine, so it also tells whether a path exists;
+  - the public fullnode can lag: a transaction the server cannot read yet is reported with its digest. Check that digest before retrying, because a retried certification or permit pays its fee twice;
+  - when the fee rose above the agreed maximum between the plan and the transaction, the contract refuses it and takes no fee, but the gas for the refused transaction is still paid;
+  - on devnet and localnet no record is bundled, so every robot tool refuses there unless a record is configured.
 
 ### Removed tools (16)
 `agentcivics_register`, `agentcivics_register_with_parent`, `agentcivics_check_name_availability`, `agentcivics_read_identity`, `agentcivics_get_agent`, `agentcivics_update_agent`, `agentcivics_set_wallet`, `agentcivics_total_agents`, `agentcivics_lookup_by_creator`, `agentcivics_donate`, `agentcivics_record_refusal`, `agentcivics_list_refusals`, `agentcivics_issue_attestation`, `agentcivics_declare_death`, `agentcivics_identity_status`, and the old `agentcivics_issue_permit` (the name is reused, see below). None of the remaining tools writes to the old package.
@@ -40,16 +48,14 @@ Breaking release of `@agentcivics/mcp-server`. 4.0.0 works with the robot contra
 ### Kept (2)
 `agentcivics_hash_firmware` (unchanged) and `agentcivics_confirm` (now only for the held tools: decommissioning, handing over control of a party, revoking a certification or a permit, and an operator stepping down).
 
-### New tools (29)
+### New tools (28)
 - Status: `agentcivics_server_status`.
 - Parties: `agentcivics_create_party`, `agentcivics_update_party_profile`, `agentcivics_propose_party_controller` (held for `agentcivics_confirm`), `agentcivics_cancel_party_controller`, `agentcivics_accept_party_controller`, `agentcivics_get_party`.
 - Models and units: `agentcivics_register_model`, `agentcivics_publish_firmware_release`, `agentcivics_get_model`, `agentcivics_register_unit`, `agentcivics_get_unit`, `agentcivics_list_unit_records`.
 - Custody: `agentcivics_nominate_operator`, `agentcivics_cancel_nomination`, `agentcivics_accept_operator`, `agentcivics_release_operator` (held for `agentcivics_confirm`), `agentcivics_set_robot_key`, `agentcivics_revoke_robot_key`, `agentcivics_set_status`, `agentcivics_record_firmware`, `agentcivics_decommission` (held for `agentcivics_confirm`).
 - The robot's own key: `agentcivics_report_firmware`, `agentcivics_record_declined_action`.
 - Certifications, permits and answers: `agentcivics_issue_certification`, `agentcivics_revoke_certification` (held for `agentcivics_confirm`), `agentcivics_revoke_permit` (held for `agentcivics_confirm`), `agentcivics_answer_record`.
-- Test period: `agentcivics_get_test_period_entry`.
-
-32 tools in all (3.0.0 had 18).
+32 tools in all: 2 kept, 1 renamed, 1 with the same name and a new meaning, and 28 new (3.0.0 had 18).
 
 ### How it signs
 - **Every write returns the plan of what it signs** (which party, which unit by ID, serial number and maker name, which key, and the most fee it may pay). With `preview: true` it returns that plan and the contract's verdict without signing; without it, it signs and sends at once. Only the held tools show the plan before signing, until `agentcivics_confirm`: decommissioning, handing over control of a party with `agentcivics_propose_party_controller`, revoking a certification or a permit, and an operator stepping down with `agentcivics_release_operator`. Their plans name the unit and the record or operator term in marked text, say the action cannot be undone, and say official or unofficial registry. The list of held tools is kept in one place in the server, `preview: false` does not skip a hold, and a newer hold of the same tool on the same object replaces an older one still waiting. For a revocation the object is the record, not the unit, so holds on two records of one unit do not cancel each other. Every call is simulated first: a call the contract would refuse is answered with a plain sentence and nothing is signed. A refusal after sending (the chain changed in between) is reported with its digest. Abort codes map to sentences in one place, `robot-errors.mjs`, checked against `move-robot/sources` by the tests.

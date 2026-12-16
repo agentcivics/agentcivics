@@ -4,10 +4,13 @@
 multisig that is the package's admin. The IDs are in
 [`deployments.testnet.json`](deployments.testnet.json), the council's public
 record, and on the [on-chain state](../docs/state.md) page. It is not on
-mainnet or devnet. Nothing in `mcp-server/`, `workers/` or `frontend/` calls
-it yet: the tools people use today still run on the earlier test-period
-package in [`move/`](../move/). An MCP server for this package is in
-progress; a hosted endpoint and a dapp for it are planned. This directory is the source of the robot contracts, with their tests
+mainnet or devnet. Version 4.0.0 and later of the MCP server in
+[`mcp-server/`](../mcp-server/) (`@agentcivics/mcp-server@4`) read and write
+it, from a copy of the public record bundled at publish; after an upgrade or
+an admin hand-over they refuse every robot call until a version with the new
+record is published. `workers/` (the hosted endpoint), `frontend/` (the dapp)
+and MCP server 3.0.0 and earlier run on the earlier test-period package in
+[`move/`](../move/); a hosted endpoint and a dapp for this package are planned. This directory is the source of the robot contracts, with their tests
 and a role check that runs on a throwaway local network.
 
 The council is provisional: its three keys are held today by one person,

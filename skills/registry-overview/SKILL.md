@@ -49,7 +49,7 @@ Models and units:
 | Tool | Does |
 |---|---|
 | `agentcivics_register_model` / `agentcivics_get_model` | Register a model / read it with its releases |
-| `agentcivics_publish_firmware_release` | Publish a firmware release of a model |
+| `agentcivics_publish_firmware_release` | Publish a firmware release of a model (permanent: get the maker's go-ahead first) |
 | `agentcivics_register_unit` | Register a unit: serial number and shipped firmware hash, optionally of a model |
 | `agentcivics_get_unit` | Read a unit, by ID or by maker and serial number |
 | `agentcivics_list_unit_records` | Certifications, permits, answers, firmware entries, declined actions, operator terms, robot-key history |

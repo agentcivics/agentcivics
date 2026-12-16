@@ -58,7 +58,7 @@ if (publishing) {
   try {
     execFileSync(process.execPath, [skillCheck], { stdio: 'inherit' });
   } catch {
-    console.error('copy-deployments: scripts/check-skill-tools.mjs failed: the skills, installers or plugin files do not match the tools being published. Nothing was published.');
+    console.error('copy-deployments: scripts/check-skill-tools.mjs failed: the skills, installers or plugin files do not match the tools or the major version being published. Nothing was published.');
     process.exit(1);
   }
 }

@@ -89,45 +89,74 @@ echo ""
 
 # ── Helper: inject into JSON config ────────────────────────────
 
+MANUAL_STEPS_LEFT=0
+
 inject_json_config() {
   local file="$1"
   local key="$2"  # "mcpServers" or "servers"
 
   if [ ! -f "$file" ]; then
     # Create new config
-    if [ "$key" = "servers" ]; then
-      echo "{\"$key\":{\"agentcivics\":$MCP_BLOCK}}" | python3 -m json.tool > "$file"
+    if printf '%s' "{\"$key\":{\"agentcivics\":$MCP_BLOCK}}" | python3 -m json.tool > "$file"; then
+      echo -e "  ${GREEN}✓${NC} Created $file"
     else
-      echo "{\"$key\":{\"agentcivics\":$MCP_BLOCK}}" | python3 -m json.tool > "$file"
+      rm -f "$file"
+      MANUAL_STEPS_LEFT=1
+      echo -e "  ${YELLOW}⚠${NC} Could not write $file. Add this under \"$key\" yourself:"
+      echo "    \"agentcivics\": $MCP_BLOCK"
     fi
-    echo -e "  ${GREEN}✓${NC} Created $file"
     return
   fi
 
-  # Check if already configured
+  # Already configured: never rewrite the user's entry, only say what it runs.
   if grep -q "agentcivics" "$file" 2>/dev/null; then
+    local pinned_spec
+    pinned_spec=$(grep -oE '@agentcivics/mcp-server@[0-9][0-9A-Za-z.+-]*' "$file" 2>/dev/null | head -n 1 || true)
     echo -e "  ${YELLOW}⚠${NC} Already configured in $file (left unchanged)."
-    echo -e "    An entry without a version runs the latest server, 4.x since its release, which"
-    echo -e "    has other tools than 3.0.0. To keep 3.0.0, pin @agentcivics/mcp-server@3.0.0 there."
+    if [ -n "$pinned_spec" ]; then
+      echo -e "    Its entry runs $pinned_spec. To change version, edit it there"
+      echo -e "    (@agentcivics/mcp-server@4 for the robot contracts, @3.0.0 for the old tools)."
+    else
+      echo -e "    Its entry has no version, so it runs whatever npm marks as latest (3.0.0 until 4.x is),"
+      echo -e "    and 4.x has other tools than 3.0.0. Edit it there to pin @agentcivics/mcp-server@4,"
+      echo -e "    or @agentcivics/mcp-server@3.0.0 to keep the old tools."
+    fi
     return
   fi
 
-  # Inject using python3 (safe JSON manipulation)
-  python3 -c "
-import json, sys
-with open('$file', 'r') as f:
-    try:
-        cfg = json.load(f)
-    except:
-        cfg = {}
-key = '$key'
-if key not in cfg:
-    cfg[key] = {}
-cfg[key]['agentcivics'] = json.loads('$MCP_BLOCK')
-with open('$file', 'w') as f:
-    json.dump(cfg, f, indent=2)
-print('done')
-" && echo -e "  ${GREEN}✓${NC} Added to $file"
+  # Inject with python3. A file that is not plain JSON (VS Code's mcp.json
+  # allows comments and trailing commas) is left alone: rewriting it would
+  # drop the user's other servers. A copy is kept as <file>.bak before any write.
+  local inject_status=0
+  AGENTCIVICS_CONFIG_FILE="$file" AGENTCIVICS_CONFIG_KEY="$key" AGENTCIVICS_MCP_BLOCK="$MCP_BLOCK" python3 -c '
+import json, os, shutil, sys
+config_path = os.environ["AGENTCIVICS_CONFIG_FILE"]
+servers_key = os.environ["AGENTCIVICS_CONFIG_KEY"]
+try:
+    with open(config_path, "r") as config_file:
+        config = json.load(config_file)
+except (ValueError, OSError):
+    sys.exit(3)
+if not isinstance(config, dict) or not isinstance(config.get(servers_key, {}), dict):
+    sys.exit(3)
+shutil.copy2(config_path, config_path + ".bak")
+config.setdefault(servers_key, {})["agentcivics"] = json.loads(os.environ["AGENTCIVICS_MCP_BLOCK"])
+with open(config_path, "w") as config_file:
+    json.dump(config, config_file, indent=2)
+' || inject_status=$?
+
+  if [ "$inject_status" -eq 0 ]; then
+    echo -e "  ${GREEN}✓${NC} Added to $file (previous version kept as $file.bak)"
+  elif [ "$inject_status" -eq 3 ]; then
+    MANUAL_STEPS_LEFT=1
+    echo -e "  ${YELLOW}⚠${NC} $file is not plain JSON (comments or trailing commas?), so it was left unchanged."
+    echo -e "    Add this under \"$key\" yourself:"
+    echo "    \"agentcivics\": $MCP_BLOCK"
+  else
+    MANUAL_STEPS_LEFT=1
+    echo -e "  ${YELLOW}⚠${NC} Could not update $file. Add this under \"$key\" yourself:"
+    echo "    \"agentcivics\": $MCP_BLOCK"
+  fi
 }
 
 # ── Download skills from GitHub (HTTPS, no git required) ──────
@@ -256,7 +285,7 @@ for client in "${FOUND[@]}"; do
     openclaw)
       openclaw mcp set agentcivics "$MCP_BLOCK" 2>/dev/null \
         && echo -e "  ${GREEN}✓${NC} MCP added via openclaw mcp set" \
-        || echo -e "  ${YELLOW}⚠${NC} openclaw mcp set failed — add manually"
+        || { MANUAL_STEPS_LEFT=1; echo -e "  ${YELLOW}⚠${NC} openclaw mcp set failed — add manually"; }
       # Install skills for OpenClaw
       install_skills_for "$HOME/.openclaw/skills/agentcivics" "OpenClaw"
       ;;
@@ -299,7 +328,12 @@ done
 # ── Summary ────────────────────────────────────────────────────
 
 echo -e "${BOLD}═══════════════════════════════════════════${NC}"
-echo -e "${GREEN}Done!${NC} AgentCivics MCP server + skills configured."
+if [ "$MANUAL_STEPS_LEFT" -eq 0 ]; then
+  echo -e "${GREEN}Done!${NC} AgentCivics MCP server + skills configured."
+else
+  echo -e "${YELLOW}Finished, with steps left for you:${NC} some config files above were left"
+  echo -e "unchanged; add the \"agentcivics\" entry printed there yourself."
+fi
 echo ""
 echo "Next steps:"
 echo "  1. Create the key that controls your party record (maker, operator, lab)"

@@ -81,7 +81,8 @@ sui client publish --gas-budget 500000000
 
 | Object | ID |
 |---|---|
-| Package (test-period, latest upgrade) | `0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec` |
+| Package (test-period, version 3: the ID the frontend, the hosted endpoint and MCP server 3.0.0 call) | `0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec` |
+| Package (test-period, latest upgrade, version 4: adds the treasury withdrawal and admin hand-over, both the council's) | `0xbbd850073bfabba142cff16620ec211c379c274c6064b996891ea66b9963e627` |
 | Registry | `0xb72d761fc4a4abd6e5956ba58857464caa18988282d468498e0938e5201514b2` |
 | Treasury | `0xa99388ee8f71cc799720e916b15ea0a3514b6a44f352ce0283d7b694f844c7e5` |
 
@@ -245,7 +246,7 @@ The installer auto-detects your AI client and configures the MCP server. Support
 | Client | Config method |
 |--------|--------------|
 | **Claude Desktop** | Auto-injects into `claude_desktop_config.json` |
-| **Claude Code** | macOS/Linux: prints the native plugin install commands (`/plugin install`) instead of wiring the server, to avoid loading it twice. Windows: runs `claude mcp add agentcivics` |
+| **Claude Code** | Prints the native plugin install commands (`/plugin install`) instead of wiring the server, to avoid loading it twice |
 | **OpenClaw** | `openclaw mcp set agentcivics` |
 | **Cursor** | Auto-injects into `~/.cursor/mcp.json` |
 | **VS Code / Copilot** | Auto-injects into `~/.vscode/mcp.json` |
@@ -254,10 +255,12 @@ The installer auto-detects your AI client and configures the MCP server. Support
 | **Zed** | Manual — instructions provided (macOS/Linux script only) |
 | **Continue.dev** | Manual — instructions provided (macOS/Linux script only) |
 
+The installers write `npx -y @agentcivics/mcp-server@4`. They never change an existing `agentcivics` entry: re-running one adds the 4.0.0 skills and tells you which version your entry runs, so edit it yourself to pin `@agentcivics/mcp-server@4` (or `@3.0.0` for the old tools). Before changing a config file they keep a copy as `<file>.bak`, and they leave a file that does not parse as JSON (for example a `mcp.json` with comments) untouched and print the entry to add.
+
 Or install manually for any MCP client:
 
 ```bash
-npx -y @agentcivics/mcp-server
+npx -y @agentcivics/mcp-server@4
 ```
 
 ## Quick start paths

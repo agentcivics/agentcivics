@@ -351,7 +351,7 @@ marked **decision**.
 
 ### 5.1 — MCP server 3.0.0: end-to-end run on devnet
 
-MCP server 3.0.0 (18 tools) was on npm as `latest` until 4.0.0; 2.12.1 is the last version
+MCP server 3.0.0 (18 tools) is npm's `latest` until 4.0.0 is marked `latest`; 2.12.1 is the last version
 with the earlier tools. The removal plan asks for an end-to-end run of the 3.0.0 write tools on devnet against a
 real key; record the result here when it happens. Since 4.0.0 this matters only to users who
 pin 3.0.0. For 4.0.0, the open review items are listed under "Not proven" in its
