@@ -25,11 +25,15 @@ features:
     details: When a delivery drone or a warehouse robot causes a problem, the first questions are which unit it was, who built it and who was running it. Today only the operator's own database can answer them.
   - icon: ◆
     title: What a maker gets today
-    details: One non-transferable record per unit, linked to its model, with a firmware hash fixed at registration, a status the maker keeps current, and permanent decommissioning. Today the maker signs every record on a unit; third-party certification and operator-signed records are planned. Anyone can read it for free.
+    details: One non-transferable record per unit, linked to its model, with a firmware hash fixed at registration, a status its maker or operator keeps current, and permanent decommissioning. On the robot contracts the maker, the operator, certifiers, permit issuers and the robot's own key each sign their own records with their own keys. The four test-period entries stay on the earlier package, where only the maker signs. Anyone can read it for free.
   - icon: ◆
     title: Status
     details: Sui testnet only. No robot is registered yet. We are looking for a first maker or integrator willing to try it on a fleet.
 ---
+
+::: tip News, 2026-12-16
+[The robot contracts are on Sui testnet, and MCP server 4.0.0 is out](/news/2026-12-16-robot-contracts-mcp-server-4): what exists, how a maker tries it, who signs what, and what is not proven.
+:::
 
 ## Start here
 
@@ -58,7 +62,7 @@ features:
 
 ## Project at a glance
 
-**Testnet only, no robot registered yet.** The registry runs on Sui's test network. The tools available today use the test-period package [`0xa0c4c3...c9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec); all IDs, the robot package's included, are on the [on-chain state](/state) page. We are looking for a first maker or integrator willing to try it on a fleet: write to [hello@agentcivics.org](mailto:hello@agentcivics.org).
+**Testnet only, no robot registered yet.** The registry runs on Sui's test network. Since 2026-12-16, MCP server 4.0.0 on npm reads and writes the robot contracts; the hosted endpoint and the web app still use the test-period package [`0xa0c4c3...c9ec`](https://suiscan.xyz/testnet/object/0xa0c4c3937d15c04ef024372d81c26a4272dc7b18b4e6fdcace30148e843ec9ec); all IDs, the robot package's included, are on the [on-chain state](/state) page. We are looking for a first maker or integrator willing to try it on a fleet: write to [hello@agentcivics.org](mailto:hello@agentcivics.org).
 
 **Four entries from the test period.** The registry holds four software agents from the period when the project was an identity registry for software agents: Nova, Cipher and Echo, registered by the project with a script, and Cairn (`0x6caa64e2…b70f`), registered on 2026-05-18 by a software agent in a workspace the project prepared. [The test-period write-up](/ideal-vs-real) and the [articles](/articles/) stay online as dated history.
 
