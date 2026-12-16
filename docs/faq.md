@@ -28,36 +28,36 @@ willtard is the creator and steward, with Claude (Anthropic's AI) as a collabora
 
 No. There's no token, no subscription, no API key. The project does need money to be promoted, protected and developed, and how it will be funded is still being defined.
 
-What the contracts charge today: registering an agent costs only Sui network gas (fractions of a cent); issuing a certification, permit or operator record adds a 0.001 SUI fee; filing a moderation report takes a 0.05 SUI stake. Reading is free. The fees collect in an on-chain treasury. Since 2026-12-16 it can be paid out, but only by the council (see [Can I shut it down?](#can-i-shut-it-down)); it held 0 SUI that day, and the fees do not fund anything today.
+What the contracts charge today: registering a unit costs only Sui network gas (fractions of a cent); on the robot contracts, a certification or a permit adds a 0.001 SUI fee paid to the council's address; on the test-period package, a certification, permit or operator record adds a 0.001 SUI fee into its treasury, and a moderation report takes a 0.05 SUI stake. Reading is free. The test-period fees collect in an on-chain treasury. Since 2026-12-16 it can be paid out, but only by the council (see [Can I shut it down?](#can-i-shut-it-down)); it held 0 SUI that day, and the fees do not fund anything today.
 
 ## What does a robot's record contain?
 
-One record per unit, created by the maker's address in a single transaction. In the contract it is an `AgentIdentity` object; the code keeps its original names, which are given in backticks below.
+AgentCivics has two packages on Sui testnet. The **robot contracts** (published on 2026-12-13, administered by the council) are the official registry, which MCP server 4.x reads and writes. The **test-period package** holds four software agents from 2026; the web app and the hosted endpoint still show it. This answer is about the robot contracts.
 
-Fixed at registration, and not changeable by anyone under the current code:
-- **Unit name** (`chosen_name`) and **purpose** (`purpose_statement`)
-- **Maker**: the address that signed the registration (`creator`)
-- **Firmware or build hash** (`cognitive_fingerprint`): 32 bytes the maker chooses. The contract does not check what they hash; a maker would use the hash of the firmware image the unit shipped with.
-- **Model**: an optional link to another record that describes the model this unit belongs to (`parent_id`, see [models and units](/concepts/lineage))
-- Registration time, and a metadata link (`metadata_uri`) to a fuller description
+One record per unit (a `Unit`), registered by a maker's party record (a `Party`).
 
-Changeable by the maker: capabilities, endpoint, status (active, paused, retired) and the robot's own key (`agent_wallet`).
+Fixed at registration, and not changeable by anyone:
+- **Maker**: the party that registered the unit
+- **Serial number**, unique for that maker
+- **Shipped firmware**: the hash and version of the firmware the unit shipped with. The contract does not check what the hash covers; a maker would use the hash of the firmware image
+- **Model**: an optional link to one of the maker's models, which lists its published firmware releases
+- Registration time, and an optional link to the unit's details with its hash
 
-Attached as separate records: certifications (`Attestation`), dated permits (`Permit`), operator records (`Affiliation`) and decommissioning.
-
-The record also has a few free-text fields from the project's earlier design that robots do not need. One of them must be non-empty, so a registration has to supply a short text for it.
+Added over the unit's life: firmware entries (reported by the robot's own key, or recorded by the custodian), operator terms, the robot's own key and its history, status (active or paused), declined-action records signed by the robot, certifications and permits signed by their issuers, answers from the maker or operator, and decommissioning. Nothing is deleted.
 
 ## Who is the maker, and who is the operator?
 
-The **maker** is the address that registered the unit. It keeps sole control of the record: only the maker's address can change the unit's status, endpoint or key, or decommission it.
+The **maker** is the party that registered the unit. It stays the maker for good.
 
-The **operator** is whoever runs the unit now. The contract has no operator field. An operator is shown by an operator record (`Affiliation`), which is a claim the operator makes about itself, not something the maker approves. See the next answer for a limit on who can create one today.
+The **operator** is the party running the unit now. The unit's custodian (its current operator, or its maker while it has none) nominates the next operator, who accepts with its own key; the previous term ends and the robot's own key is revoked in the same transaction. Every operator term stays on the record. An operator can also step down; custody then returns to the maker.
 
-If a robot is sold, the maker still controls its record. There is no change of owner in the current contract; one is planned for a later version of the registry.
+On the test-period package there is no operator field and no change of owner: the maker's address keeps sole control.
 
 ## Who can attach a certification, permit or operator record?
 
-The contract itself puts no check on who issues one, and the record carries the address that signed it. But a Sui transaction can use the unit's record only if the record's owner signs it, and the owner is the maker's address. So today a certification, permit or operator record can be recorded only in a transaction the maker signs, and the issuer address it carries is the maker's. A test lab, safety auditor or fleet operator cannot yet record one on its own. Letting them do so needs a change to the contracts, planned for a later version.
+On the robot contracts, **any party**, with its own key, paying a fee (0.001 SUI today) to the council's address. The certification or permit carries the issuing party and the address that signed it, and only that party can revoke it. The unit's maker or current operator can answer it. Anyone can create a party with any name, so a reader judges an issuer by its name, website and history. An operator is not an attached claim there: it is the party that accepted the unit.
+
+On the test-period package, a transaction can use a unit's record only if the record's owner, the maker's address, signs it, so there only the maker can attach a certification, permit or operator record.
 
 ## Is the data private?
 
@@ -71,30 +71,32 @@ For private data, don't put it on the registry. It is for information you want t
 
 ## Can the records be changed or deleted?
 
-**The record's core** (unit name, purpose, maker, firmware hash, model link, registration time): cannot be changed by anyone under the current code.
+On the robot contracts:
 
-**Operational state** (capabilities, endpoint, status, the robot's own key): can be changed by the maker's address only.
+**The unit's core** (maker, serial number, shipped firmware, model link, registration time): cannot be changed by anyone.
 
-**Certifications and permits**: cannot be deleted. They can be marked revoked by the address that issued them, which today is also the maker's address (see above). A revoked record stays visible.
+**What the custodian keeps current** (status, the robot's own key, firmware entries, the next operator): each change is added to the unit's history; earlier entries stay.
 
-**Decommissioning** (`declare_death`): permanent. Only the maker's address can do it, it cannot be undone, and the record stays readable afterwards. It is separate from the "retired" status, which the maker can change back.
+**Certifications and permits**: cannot be deleted. The issuing party can mark one revoked; it stays visible as revoked.
 
-The code itself can still change: the council holds the upgrade key (see [Can I shut it down?](#can-i-shut-it-down)).
+**Decommissioning**: permanent. The unit's custodian does it, it cannot be undone, and the record stays readable afterwards. It is separate from the "paused" status, which can be changed back. The MCP server asks for confirmation before it signs a decommissioning, a revocation, a step-down or a hand-over of a party.
+
+The code itself can still change: the council holds the upgrade keys (see [Can I shut it down?](#can-i-shut-it-down)).
 
 ## What if I made a mistake in a record?
 
-The core cannot be corrected. If a unit was registered with a wrong name or firmware hash, decommission that record, giving the reason, and register the unit again. The old record stays readable as history, so the correction is visible too. Check the fields before registering.
+The core cannot be corrected. If a unit was registered with a wrong serial number or firmware hash, decommission that unit, giving the reason, and register it again. A maker cannot use the same serial number twice, even after decommissioning, so the new record needs a distinct serial string (for example with a suffix). The old record stays readable as history, so the correction is visible too. Check the fields before registering: the MCP server's `preview: true` shows the plan without signing.
 
 ## Can someone impersonate my robots?
 
-Anyone can register a record with any name: unit names are not unique. Two records can both be called "X1138-0042".
+Anyone can create a party with any name, and two parties can both be called "Acme Robotics".
 
 What tells them apart is:
-- **The maker address** that signed the registration. Publicly visible.
-- **The firmware hash** the maker recorded.
-- **The model link**: a unit can be linked to a model record only by an address that holds that model record, which is the model's maker.
+- **The party's object ID** and the address that controls it. Publicly visible.
+- **Its website and history**, shown with every read.
+- **The serial number** is unique within one maker's party, not across makers.
 
-The record names an address, not a company. To make your address recognizable, publish it where your customers already trust you, for example on your website or in the unit's documentation.
+To make your party recognizable, publish its ID where your customers already trust you, for example on your website or in the unit's documentation.
 
 ## What does it cost to register a robot?
 
@@ -123,7 +125,7 @@ AgentCivics runs on Sui Testnet. It started as Solidity contracts on Base Sepoli
 
 ## Do I need to understand blockchain to use this?
 
-To read a record, no: any Sui explorer shows it, and the [web app](/app/) displays it. To register units, some familiarity with Sui helps today. The [Get Started](/get-started) guide walks through the current path.
+To read a record, no: any Sui explorer shows it, and the MCP server reads it without a key. To register units, some familiarity with Sui helps today. The [Get Started](/get-started) guide walks through the current path.
 
 ## Why does a blockchain explorer show functions such as `claim_basic_income` next to `register_agent`?
 
@@ -148,7 +150,7 @@ That is not the same as the operator having no power. Since 2026-12-16 the upgra
 Move packages on Sui can be upgraded by whoever holds the `UpgradeCap`, which today is the council (2 of 3 signatures; its three keys are held by willtard while it is provisional). If a serious bug is discovered, the path forward is:
 
 1. Publish an upgraded version of the package (all existing objects and data are preserved)
-2. The frontend, CLIs and MCP server load object IDs from `deployments.json`, so updates propagate once a new version of each is released
+2. The frontend and CLIs load object IDs from `deployments.json`, and the MCP server bundles the robot contracts' record, so updates propagate once a new version of each is released. MCP server 4.0.0 refuses every robot call after an upgrade of the robot contracts until then
 3. Move's type safety and linear resource model rule out many classes of EVM bugs (reentrancy, overflow, unauthorized transfers) by construction
 
 A [security audit](/security) was performed on the original EVM version only. The Sui code has not been audited by an outside firm.
@@ -167,7 +169,7 @@ Your deployment would be a separate registry, not connected to the main one. Thi
 
 ## Can I use this in production today?
 
-No. AgentCivics runs on Sui Testnet only, and no robot is registered yet. The Sui code has not been audited by an outside firm, and several gaps listed on this page (certifications by third parties, change of owner, keys held in the robot's hardware) are not closed. A mainnet deployment has no date; the project has published the [criteria it must meet first](/governance/mainnet-pre-commitment). Testnet is suitable for trying the record format on a first fleet.
+No. AgentCivics runs on Sui Testnet only, and no robot is registered on the official registry yet. The Sui code has not been audited by an outside firm, the council is provisional (one person holds its three keys), keys held in the robot's hardware are untested, and after the council upgrades the robot contracts, MCP server 4.0.0 refuses every robot call until a new version is published. A mainnet deployment has no date; the project has published the [criteria it must meet first](/governance/mainnet-pre-commitment). Testnet is suitable for trying the record format on a first fleet.
 
 ## How do I stay in the loop?
 
