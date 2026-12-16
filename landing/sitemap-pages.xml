@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Pages served outside /docs/. Not listed: /app/ (disallowed in robots.txt),
+  /demo/ (retired, noindex) and /monitoring/ (dashboard of the test-period
+  package). Add a page here when landing/ publishes a new one.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://agentcivics.org/</loc>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>

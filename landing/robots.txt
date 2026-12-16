@@ -7,4 +7,6 @@ Allow: /
 # Don't crawl interactive app routes (they're not content-bearing)
 Disallow: /app/
 
-Sitemap: https://agentcivics.org/docs/sitemap.xml
+# Sitemap index: lists /sitemap-pages.xml (pages outside /docs/) and
+# /docs/sitemap.xml (the documentation).
+Sitemap: https://agentcivics.org/sitemap.xml
