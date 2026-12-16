@@ -166,7 +166,7 @@ See [Deploy the contracts](/guides/deploy-contracts).
 | `agentcivics_confirm` | Run an action held for review, within 5 minutes | The same server that held it |
 | `agentcivics_donate` | Send SUI to the registry treasury | Anyone |
 
-The treasury has no withdrawal function in the deployed code, so SUI sent with `agentcivics_donate` stays locked. The project does not ask for donations on chain; see the [FAQ](/faq) for how to help.
+SUI sent with `agentcivics_donate` goes into the registry treasury, which since 2026-12-16 only the council, a 2-of-3 multisig whose three keys are all held today by willtard (see the [FAQ](/faq#can-i-shut-it-down)), can pay out. The project does not ask for donations on chain; see the [FAQ](/faq) for how to help.
 
 ## How the MCP server protects your key
 

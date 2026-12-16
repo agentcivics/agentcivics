@@ -74,14 +74,39 @@ function fmtNetwork(deployment, heading) {
   const objLink = (id) => `[${shorten(id)}](${explorerBase}/object/${id})`;
   const pkgLink = (id) => `[${shorten(id)}](${explorerBase}/package/${id})`;
 
+  const accountLink = (id) => `[${shorten(id)}](${explorerBase}/account/${id})`;
+  const txLink = (digest) => `[${digest.slice(0, 8)}…](${explorerBase}/txblock/${digest})`;
+  const { latestUpgrade, councilHandover, treasuryAdmin, upgradeCapOwner, moderationAdmin, deployer, packageVersion } = deployment;
+  const whoIs = (address) => {
+    if (councilHandover && address === councilHandover.council) return `the council, ${accountLink(address)}`;
+    if (address === deployer) return `the deployer, ${accountLink(address)}`;
+    return accountLink(address);
+  };
+
   const lines = [];
   lines.push(`### ${heading} — v${version}`);
   lines.push('');
-  lines.push(`- **Package** (test-period, latest upgrade): ${pkgLink(packageId)}`);
+  if (latestUpgrade && latestUpgrade.packageId !== packageId) {
+    lines.push(`- **Package** (test-period, latest upgrade, version ${latestUpgrade.packageVersion}): ${pkgLink(latestUpgrade.packageId)}. The treasury withdrawal and the treasury admin hand-over exist only under this ID.`);
+    lines.push(`- **Package** (test-period, version ${packageVersion}, the ID today's tools call): ${pkgLink(packageId)}. It runs version ${packageVersion}'s code against the same shared objects.`);
+  } else {
+    lines.push(`- **Package** (test-period, latest upgrade): ${pkgLink(packageId)}`);
+  }
   if (originalPackageId && originalPackageId !== packageId) {
     lines.push(`- **Package** (test-period, original, type-tag anchor): ${pkgLink(originalPackageId)}`);
   }
-  lines.push(`- **Deployed:** ${deployedAt}${upgradedAt && upgradedAt !== deployedAt ? ` (last upgrade ${upgradedAt})` : ''}${freshDeploy ? ' — fresh deploy' : ''}`);
+  const lastUpgradedAt = latestUpgrade?.upgradedAt ?? upgradedAt;
+  lines.push(`- **Deployed:** ${deployedAt}${lastUpgradedAt && lastUpgradedAt !== deployedAt ? ` (last upgrade ${lastUpgradedAt})` : ''}${freshDeploy ? ' — fresh deploy' : ''}`);
+  if (latestUpgrade) {
+    lines.push(`- **Version ${latestUpgrade.packageVersion}:** published ${latestUpgrade.upgradedAt} by the deployer, transaction ${txLink(latestUpgrade.upgradeDigest)}; built from commit [\`${latestUpgrade.sourceCommit.slice(0, 7)}\`](https://github.com/agentcivics/agentcivics/commit/${latestUpgrade.sourceCommit}) (checked with \`sui client verify-source\`).`);
+  }
+  if (treasuryAdmin) lines.push(`- **Treasury admin** (sets the fees, withdraws, hands the role on): ${whoIs(treasuryAdmin)}`);
+  if (upgradeCapOwner) lines.push(`- **Upgrade key owner** (publishes a new version): ${whoIs(upgradeCapOwner)}`);
+  // Shown next to the hand-over only: it says which admin role did not move.
+  if (moderationAdmin && councilHandover) lines.push(`- **Moderation board admin** (not handed over: \`agent_moderation\` has no function to hand it on): ${whoIs(moderationAdmin)}`);
+  if (councilHandover) {
+    lines.push(`- **Handed to the council** on ${councilHandover.date}: proposed ${txLink(councilHandover.treasuryAdminProposeDigest)}, accepted by the council ${txLink(councilHandover.treasuryAdminAcceptDigest)}, upgrade key sent ${txLink(councilHandover.upgradeCapTransferDigest)}. The council is the same provisional 2-of-3 multisig that administers the robot package. Steps: [the owner steps](/runbooks/earlier-package-council-handover).`);
+  }
   lines.push('');
   lines.push('Shared objects:');
   lines.push('');
@@ -176,7 +201,7 @@ function buildContent({ robotTestnet, robotCouncilTestnet, testnet, devnet }) {
 
   sections.push('## Test-period package (earlier)');
   sections.push('');
-  sections.push('The package from the period when the project was an identity registry for software agents. It holds the four test-period entries listed below. The tools people use today (the MCP server 3.0.0 on npm, the hosted endpoint, the dapp, the skills and installers) still run on this package.');
+  sections.push('The package from the period when the project was an identity registry for software agents. It holds the four test-period entries listed below. The tools people use today (the MCP server 3.0.0 on npm, the hosted endpoint, the dapp, the skills and installers) still run on this package, through its version 3 ID.');
   sections.push('');
 
   if (testnet) {

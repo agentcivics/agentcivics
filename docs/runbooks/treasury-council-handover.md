@@ -1,15 +1,20 @@
 ---
 title: Treasury council hand-over runbook
-description: Operator-facing. How to move the registry Treasury admin role from the deployer's single key to a council multisig, how the council signs withdrawals, and how to rotate a member. Applies only once the treasury-withdraw upgrade is on-chain.
+description: Operator-facing. How the registry Treasury admin role moves from one address to a council multisig, how the council signs withdrawals, and how to rotate a member. On testnet the hand-over to the council was done on 2026-12-16.
 ---
 
 # Treasury council hand-over runbook
 
-::: warning Not usable yet
-Everything on this page needs the `agent_registry` upgrade from
-[#100](https://github.com/agentcivics/agentcivics/pull/100). Until it is on-chain, the live
-package has no `withdraw_from_treasury`, `propose_treasury_admin` or `accept_treasury_admin`.
-See [the backlog](../BACKLOG), §2.3.
+::: info Done on testnet on 2026-12-16
+The `agent_registry` functions from
+[#100](https://github.com/agentcivics/agentcivics/pull/100) are on chain in the test-period
+package's version 4 (`0xbbd850073bfabba142cff16620ec211c379c274c6064b996891ea66b9963e627`),
+and only under that ID. On 2026-12-16 the deployer proposed the council
+(`0xeab2e573…105a`, 2 of 3) and the council accepted; the deployer then sent it the
+`UpgradeCap`. The council is provisional: its three keys are held by one person, willtard.
+Steps 1–3 below are therefore done for testnet. The commands as they were run, with every
+value filled in, and the council's later actions (withdraw, change a fee, upgrade) are in
+[the owner steps](./earlier-package-council-handover.md).
 :::
 
 ## What the admin role controls
@@ -28,10 +33,11 @@ Out of scope for this runbook:
 
 - **The moderation board** has its own `admin` and its own `council` list in
   `agent_moderation.move`. This hand-over does not touch them.
-- **The `UpgradeCap`** stays where it is. Whoever holds it can publish an upgrade that changes
-  these rules, so the council's control of the treasury is only as strong as the custody of
-  the `UpgradeCap`. The cap has `store`, so it can be transferred to the same multisig address
-  with an ordinary transfer.
+- **The `UpgradeCap`** is not moved by these functions. Whoever holds it can publish an upgrade
+  that changes these rules, so the council's control of the treasury is only as strong as the
+  custody of the `UpgradeCap`. The cap has `store`, so it can be sent to the same multisig
+  address with an ordinary transfer. On testnet that was done on 2026-12-16, after the
+  council had accepted: see [the owner steps](./earlier-package-council-handover.md).
 
 ## How the hand-over works
 
@@ -49,7 +55,8 @@ Before acceptance, the current admin can call `cancel_treasury_admin_proposal`, 
 ## Variables
 
 ```sh
-PACKAGE=<packageId from move/deployments.json after the upgrade>
+# The version 4 ID (latestUpgrade.packageId in move/deployments.json): the only one with these functions
+PACKAGE=0xbbd850073bfabba142cff16620ec211c379c274c6064b996891ea66b9963e627
 TREASURY=0xa99388ee8f71cc799720e916b15ea0a3514b6a44f352ce0283d7b694f844c7e5
 ```
 
